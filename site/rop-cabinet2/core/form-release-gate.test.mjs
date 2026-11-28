@@ -30,3 +30,18 @@ test('unofficial HTTPS and official-looking lookalikes fail closed', () => {
     assert.equal(check([good],[{...proof,officialSourceUrl}]).formMatricesReady,false,officialSourceUrl);
   }
 });
+
+test('official locator refuses altered publication paths and URL metadata', () => {
+  for (const officialSourceUrl of [
+    'https://publication.pravo.gov.ru/document/0001202611180029?download=1',
+    'https://publication.pravo.gov.ru:8443/document/0001202611180029',
+    'https://publication.pravo.gov.ru/document/0001202611180029/extra',
+    'https://publication.pravo.gov.ru/document/000120261118002',
+    'https://publication.pravo.gov.ru/document/00012026111800290',
+    'https://publication.pravo.gov.ru/document/0001202611180029%2Fextra',
+    'https://user:password@publication.pravo.gov.ru/document/0001202611180029',
+    'https://publication.pravo.gov.ru/document/0001202611180029#section',
+  ]) {
+    assert.equal(check([good],[{...proof,officialSourceUrl}]).formMatricesReady,false,officialSourceUrl);
+  }
+});
