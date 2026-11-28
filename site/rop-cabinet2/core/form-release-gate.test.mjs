@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assessFormReleaseGate } from './form-release-gate.mjs';
 const good = {id:'pp1486-app1',status:'VERIFIED',legallyVerified:true,fields:['one','two']};
-const proof = {formId:'pp1486-app1',independentlyReviewed:true,allFootnotesChecked:true,effectiveEditionChecked:true,officialSourceUrl:'https://publication.pravo.gov.ru/example'};
+const proof = {formId:'pp1486-app1',independentlyReviewed:true,allFootnotesChecked:true,effectiveEditionChecked:true,officialSourceUrl:'https://publication.pravo.gov.ru/document/0001202611180029'};
 const check = (matrices=[good], evidence=[proof], requiredForms=['pp1486-app1']) => assessFormReleaseGate({matrices,evidence,requiredForms});
 test('requires nonempty scope',()=>assert.equal(check([],[],[]).formMatricesReady,false));
 test('fully verified synthetic matrix passes isolated form gate only',()=>assert.equal(check().formMatricesReady,true));
@@ -17,3 +17,16 @@ test('missing source fails',()=>assert.equal(check([good],[{...proof,officialSou
 test('duplicate evidence fails',()=>assert.equal(check([good],[proof,proof]).formMatricesReady,false));
 test('invalid required IDs fail',()=>assert.throws(()=>check([],[],['../bad']),/INVALID_REQUIRED_FORM/));
 test('duplicate required IDs fail',()=>assert.throws(()=>check([],[],['a','a']),/INVALID_REQUIRED_FORM/));
+
+test('unofficial HTTPS and official-looking lookalikes fail closed', () => {
+  for (const officialSourceUrl of [
+    'https://example.com/document/0001202611180029',
+    'https://publication.pravo.gov.ru.evil.test/document/0001202611180029',
+    'https://publication.pravo.gov.ru@example.com/document/0001202611180029',
+    'http://publication.pravo.gov.ru/document/0001202611180029',
+    'https://publication.pravo.gov.ru/example',
+    'https://publication.pravo.gov.ru/document/0001202611180029#fake',
+  ]) {
+    assert.equal(check([good],[{...proof,officialSourceUrl}]).formMatricesReady,false,officialSourceUrl);
+  }
+});
