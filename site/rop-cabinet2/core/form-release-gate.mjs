@@ -9,7 +9,7 @@ export function isOfficialPublicationLocator(value) {
       url.hostname === 'publication.pravo.gov.ru' &&
       url.username === '' && url.password === '' &&
       url.port === '' && url.search === '' && url.hash === '' &&
-      /^\\/document\\/000120[0-9]{10}$/.test(url.pathname);
+      /^\/document\/000120[0-9]{10}$/.test(url.pathname);
   } catch { return false; }
 }
 export function assessFormReleaseGate({ matrices, requiredForms, evidence } = {}) {
