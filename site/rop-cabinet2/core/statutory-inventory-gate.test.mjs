@@ -25,7 +25,7 @@ test('missing official report forms fail closed, even when some staging forms ex
 });
 
 test('one verified appendix cannot authorize an entire multi-appendix act', () => {
-  const evidence=[{formId:'pp1486-app1',independentlyReviewed:true,allFootnotesChecked:true,effectiveEditionChecked:true,officialSourceUrl:'https://publication.pravo.gov.ru/fixture-not-a-verified-source'}];
+  const evidence=[{formId:'pp1486-app1',independentlyReviewed:true,allFootnotesChecked:true,effectiveEditionChecked:true,officialSourceUrl:'https://publication.pravo.gov.ru/document/0001202611180029'}];
   const result=assessFormReleaseGate({
     requiredForms:['pp1486-app1','pp1486-app2','pp1486-app3'],
     matrices:[{id:'pp1486-app1',status:'VERIFIED',legallyVerified:true,fields:['netKg']}],
