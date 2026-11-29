@@ -73,3 +73,18 @@ test('null and primitive appendix entries produce diagnostics, never exceptions'
   assert.ok(result.issues.some(x=>x.includes('INVALID_PART_ROWS')));
  }
 });
+
+test('tracked appendix omission is diagnosed even when other appendices remain',()=>{
+ const copy=structuredClone(docs);
+ copy[0].data.forms=copy[0].data.forms.filter(f=>f.appendix!==2);
+ const result=inspectStagingFormInventory(copy);
+ assert.ok(result.issues.includes('PP1486:MISSING_EXPECTED_PART:appendix_2'));
+ assert.equal(result.ready,false);
+});
+test('tracked separate share procedure omission is diagnosed',()=>{
+ const copy=structuredClone(docs);
+ delete copy[2].data.extractAppendix2;
+ const result=inspectStagingFormInventory(copy);
+ assert.ok(result.issues.includes('PP1991_SHARE:MISSING_EXPECTED_PART:extractAppendix2'));
+ assert.equal(result.ready,false);
+});
