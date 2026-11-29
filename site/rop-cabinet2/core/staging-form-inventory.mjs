@@ -9,7 +9,7 @@ export function inspectStagingFormInventory(documents) {
     seen.add(id);
     if (!data || typeof data !== 'object' || Array.isArray(data)) {issues.push('INVALID_DOCUMENT');continue;}
     const groups = Array.isArray(data.forms)
-      ? data.forms.map(f=>({part:'appendix_'+f.appendix,rows:f.fields,kind:'fields'}))
+      ? data.forms.map(f=>({part:f && typeof f==='object' && !Array.isArray(f) ? 'appendix_'+f.appendix : 'appendix_invalid',rows:f && typeof f==='object' && !Array.isArray(f) ? f.fields : null,kind:'fields'}))
       : ['sectionI','sectionII','extractAppendix2'].filter(k=>Array.isArray(data[k])).map(k=>({part:k,rows:data[k],kind:k==='sectionII'?'columns':'fields'}));
     if (groups.length===0) issues.push(id+':MISSING_PARTS');
     const partsSeen=new Set();
