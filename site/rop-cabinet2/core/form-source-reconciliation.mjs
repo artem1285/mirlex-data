@@ -5,6 +5,7 @@ export function reconcileFormSource(source, matrix) {
   if (!source || typeof source !== 'object' || !Array.isArray(source.columns) || !Array.isArray(source.footnotes)) errors.push('INVALID_SOURCE');
   if (!matrix || typeof matrix !== 'object' || !Array.isArray(matrix.columns) || !Array.isArray(matrix.footnotes)) errors.push('INVALID_MATRIX');
   if (errors.length) return { matched: false, errors };
+  if (!source.columns.length || !matrix.columns.length) errors.push('EMPTY_COLUMNS');
   if (source.columns.length !== matrix.columns.length) errors.push('COLUMN_COUNT_MISMATCH');
   const seen = new Set();
   for (const [i, col] of source.columns.entries()) {
@@ -21,6 +22,15 @@ export function reconcileFormSource(source, matrix) {
     notes.set(f.id, f.text);
   }
   if (notes.size !== matrix.footnotes.length) errors.push('FOOTNOTE_COUNT_MISMATCH');
+  const matrixNoteIds = new Set();
+  for (const f of matrix.footnotes) {
+    if (!f || typeof f.id !== 'string' || !f.id.trim() || typeof f.text !== 'string' || !f.text.trim()) {
+      errors.push('INVALID_MATRIX_FOOTNOTE');
+      continue;
+    }
+    if (matrixNoteIds.has(f.id)) errors.push('DUPLICATE_MATRIX_FOOTNOTE');
+    matrixNoteIds.add(f.id);
+  }
   for (const f of matrix.footnotes) {
     if (!f || !notes.has(f.id) || notes.get(f.id) !== f.text) errors.push('FOOTNOTE_MISMATCH');
   }
