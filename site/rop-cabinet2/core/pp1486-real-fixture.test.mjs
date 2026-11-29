@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import {audit1486TrackedForms} from './pp1486-matrix-audit.mjs';
+import {compare1486TrackedFieldOrder} from './pp1486-tracked-fields.mjs';
+
+// Unlike synthetic unit fixtures, this test reads the actual tracked staging JSON.
+// Passing does not establish that its columns match an official signed form.
+const path=fileURLToPath(new URL('../data/pp1486-forms.staging.json',import.meta.url));
+const load=()=>JSON.parse(readFileSync(path,'utf8'));
+
+test('actual PP1486 staging JSON satisfies both independent internal audits',()=>{
+  const data=load();
+  const shape=audit1486TrackedForms(data);
+  const order=compare1486TrackedFieldOrder(data);
+  assert.deepEqual(shape.errors,[]);
+  assert.deepEqual(order.errors,[]);
+  assert.equal(shape.valid,true);
+  assert.equal(order.matched,true);
+  assert.equal(shape.releaseAllowed,false);
+  assert.equal(order.releaseAllowed,false);
+});
+
+test('actual fixture detects changed source pointer without legal promotion',()=>{
+  const data=load();
+  data.forms[0].source='';
+  const r=audit1486TrackedForms(data);
+  assert.ok(r.errors.includes('MISSING_SOURCE:1'));
+  assert.equal(r.releaseAllowed,false);
+});
+
+test('actual fixture detects altered internal column order',()=>{
+  const data=load();
+  const fields=data.forms[2].fields;
+  [fields[0],fields[1]]=[fields[1],fields[0]];
+  const r=compare1486TrackedFieldOrder(data);
+  assert.ok(r.errors.some(e=>e.startsWith('FIELD_ORDER_OR_ID_MISMATCH:3:')));
+  assert.equal(r.releaseAllowed,false);
+});
+
+test('actual fixture detects orphan note',()=>{
+  const data=load();
+  data.forms[1].notes.untracked='invented';
+  const r=audit1486TrackedForms(data);
+  assert.ok(r.errors.includes('INVALID_NOTE:2:untracked'));
+  assert.equal(r.releaseAllowed,false);
+});
