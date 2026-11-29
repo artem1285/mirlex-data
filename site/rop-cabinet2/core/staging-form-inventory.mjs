@@ -12,6 +12,12 @@ export function inspectStagingFormInventory(documents) {
       ? data.forms.map(f=>({part:'appendix_'+f.appendix,rows:f.fields,kind:'fields'}))
       : ['sectionI','sectionII','extractAppendix2'].filter(k=>Array.isArray(data[k])).map(k=>({part:k,rows:data[k],kind:k==='sectionII'?'columns':'fields'}));
     if (groups.length===0) issues.push(id+':MISSING_PARTS');
+    const partsSeen=new Set();
+    for (const g of groups) {
+      if (!g.part || partsSeen.has(g.part)) issues.push(id+':DUPLICATE_OR_INVALID_PART');
+      partsSeen.add(g.part);
+    }
+    if (Array.isArray(data.forms) && groups.some(g=>!/^appendix_[1-9][0-9]*$/.test(g.part))) issues.push(id+':INVALID_APPENDIX_ID');
     for (const g of groups) {
       const fields=g.rows.map(x=>typeof x==='string'?x:x?.field);
       const numbers=g.kind==='columns'?g.rows.map(x=>x?.column):null;
