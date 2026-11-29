@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reconcileFormSource } from './form-source-reconciliation.mjs';
+const src = { columns: [{number:1,heading:'Fixture A'},{number:2,heading:'Fixture B'}], footnotes:[{id:'1',text:'Fixture note'}] };
+const clone = x => structuredClone(x);
+test('synthetic exact match never grants legal release',()=>{ const r=reconcileFormSource(src,clone(src));assert.equal(r.matched,true);assert.equal(r.legallyVerified,false);assert.equal(r.releaseAllowed,false); });
+test('different heading fails',()=>{const m=clone(src);m.columns[0].heading='Other';assert.ok(reconcileFormSource(src,m).errors.includes('COLUMN_MISMATCH'));});
+test('missing column fails',()=>{const m=clone(src);m.columns.pop();assert.ok(reconcileFormSource(src,m).errors.includes('COLUMN_COUNT_MISMATCH'));});
+test('different footnote fails',()=>{const m=clone(src);m.footnotes[0].text='Other';assert.ok(reconcileFormSource(src,m).errors.includes('FOOTNOTE_MISMATCH'));});
+test('duplicate source footnote fails',()=>{const s=clone(src);s.footnotes.push(clone(s.footnotes[0]));assert.ok(reconcileFormSource(s,src).errors.includes('DUPLICATE_SOURCE_FOOTNOTE'));});
+test('invalid source fails closed',()=>assert.deepEqual(reconcileFormSource(null,src).errors,['INVALID_SOURCE']));
+test('invalid matrix fails closed',()=>assert.deepEqual(reconcileFormSource(src,null).errors,['INVALID_MATRIX']));
+test('out of order source fails',()=>{const s=clone(src);s.columns.reverse();assert.ok(reconcileFormSource(s,src).errors.includes('INVALID_SOURCE_COLUMN'));});
