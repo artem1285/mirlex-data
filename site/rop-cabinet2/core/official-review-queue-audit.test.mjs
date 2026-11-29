@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {auditOfficialReviewQueue, REQUIRED_ACTS} from './official-review-queue-audit.mjs';
+const source=JSON.parse(readFileSync(new URL('../data/official-form-review-queue.staging.json',import.meta.url),'utf8'));
+const clone=()=>structuredClone(source);
+test('tracked staging queue is valid but never release-ready',()=>{const r=auditOfficialReviewQueue(clone());assert.deepEqual(r.errors,[]);assert.equal(r.ready,false);});
+test('all six distinct procedures are required',()=>{for(const act of REQUIRED_ACTS){const q=clone();q.documents=q.documents.filter(x=>x.act!==act);assert.ok(auditOfficialReviewQueue(q).errors.includes('MISSING_ACT:'+act));}});
+test('duplicates cannot replace missing procedures',()=>{const q=clone();q.documents[0]=structuredClone(q.documents[1]);const r=auditOfficialReviewQueue(q);assert.ok(r.errors.includes('DUPLICATE_ACT:PP742'));assert.ok(r.errors.includes('MISSING_ACT:PP741'));});
+test('unverified official claims fail closed',()=>{const q=clone();q.documents[0].reviewStatus='VERIFIED';q.releaseAllowed=true;const r=auditOfficialReviewQueue(q);assert.ok(r.errors.includes('UNSAFE_QUEUE_STATUS'));assert.ok(r.errors.includes('UNSUPPORTED_VERIFIED_CLAIM:PP741'));});
+test('malformed entries and unsafe matrix paths are rejected',()=>{const q=clone();q.documents[0]=null;q.documents[3].trackedMatrix='data/../secret.json';const r=auditOfficialReviewQueue(q);assert.ok(r.errors.includes('INVALID_DOCUMENT:0'));assert.ok(r.errors.includes('INVALID_MATRIX_PATH:PP1486'));});
+test('missing review criteria cannot be treated as complete',()=>{const q=clone();q.documents[2].requiredChecks=[];assert.ok(auditOfficialReviewQueue(q).errors.includes('INCOMPLETE_CHECKLIST:PP1990'));});
