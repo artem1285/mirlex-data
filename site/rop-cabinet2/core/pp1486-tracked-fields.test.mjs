@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compare1486TrackedFieldOrder,TRACKED_1486_FIELDS} from './pp1486-tracked-fields.mjs';
+const fixture=()=>({status:'STAGING',resolution:'1486',forms:[1,2,3].map(appendix=>({appendix,fields:[...TRACKED_1486_FIELDS[appendix]]}))});
+test('tracked staging fields match without granting legal release',()=>{const r=compare1486TrackedFieldOrder(fixture());assert.equal(r.matched,true);assert.equal(r.releaseAllowed,false)});
+test('removed middle field is detected',()=>{const x=fixture();x.forms[0].fields.splice(2,1);const r=compare1486TrackedFieldOrder(x);assert.ok(r.errors.includes('FIELD_COUNT_MISMATCH:1'));assert.equal(r.matched,false)});
+test('reordered columns are detected',()=>{const x=fixture();[x.forms[1].fields[1],x.forms[1].fields[2]]=[x.forms[1].fields[2],x.forms[1].fields[1]];assert.ok(compare1486TrackedFieldOrder(x).errors.some(e=>e.startsWith('FIELD_ORDER_OR_ID_MISMATCH:2:')))});
+test('duplicate appendix is detected',()=>{const x=fixture();x.forms.push({...x.forms[0]});assert.ok(compare1486TrackedFieldOrder(x).errors.includes('DUPLICATE_APPENDIX:1'))});
+test('missing appendix is detected',()=>{const x=fixture();x.forms.pop();assert.ok(compare1486TrackedFieldOrder(x).errors.includes('MISSING_APPENDIX:3'))});
+test('malformed field array is detected',()=>{const x=fixture();x.forms[2].fields=null;assert.ok(compare1486TrackedFieldOrder(x).errors.includes('INVALID_FIELDS:3'))});
