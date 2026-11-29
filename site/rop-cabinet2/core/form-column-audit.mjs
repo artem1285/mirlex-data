@@ -18,9 +18,14 @@ export function auditFormColumns(matrix) {
   }
   if (!Array.isArray(matrix.officialFootnotes)) issues.push('MISSING_FOOTNOTE_INVENTORY');
   else if (Array.isArray(matrix.columns)) {
-    const known = new Set(matrix.officialFootnotes.map(f => f && f.id));
+    const footnoteIds = matrix.officialFootnotes.map(f => f && f.id);
+    const known = new Set(footnoteIds);
+    if (known.size !== footnoteIds.length) issues.push('DUPLICATE_FOOTNOTE_ID');
     const referenced = new Set(matrix.columns.flatMap(c => Array.isArray(c?.footnoteIds) ? c.footnoteIds : []));
     for (const id of referenced) if (!known.has(id)) issues.push('UNKNOWN_FOOTNOTE');
+    for (const c of matrix.columns) {
+      if (Array.isArray(c?.footnoteIds) && new Set(c.footnoteIds).size !== c.footnoteIds.length) issues.push('DUPLICATE_COLUMN_FOOTNOTE');
+    }
     for (const f of matrix.officialFootnotes) {
       if (!f || typeof f.id !== 'string' || !f.id.trim() || typeof f.officialText !== 'string' || !f.officialText.trim()) issues.push('INVALID_FOOTNOTE');
       if (f && !referenced.has(f.id) && f.appliesToWholeForm !== true) issues.push('UNMAPPED_FOOTNOTE');
