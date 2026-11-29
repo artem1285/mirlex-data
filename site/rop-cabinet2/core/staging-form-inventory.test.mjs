@@ -88,3 +88,15 @@ test('tracked separate share procedure omission is diagnosed',()=>{
  assert.ok(result.issues.includes('PP1991_SHARE:MISSING_EXPECTED_PART:extractAppendix2'));
  assert.equal(result.ready,false);
 });
+
+
+test('present but malformed share section is reported rather than silently omitted',()=>{
+ for (const invalid of [null, 17, {}, 'bad']) {
+  const copy=structuredClone(docs);
+  copy[2].data.extractAppendix2=invalid;
+  const result=inspectStagingFormInventory(copy);
+  assert.equal(result.ready,false);
+  assert.ok(result.issues.some(x=>x.includes('PP1991_SHARE:extractAppendix2:INVALID_PART_ROWS')));
+  assert.ok(!result.issues.includes('PP1991_SHARE:MISSING_EXPECTED_PART:extractAppendix2'));
+ }
+});
