@@ -12,3 +12,6 @@ test('unmapped source footnote blocks',()=>assert.ok(auditFormColumns({...valid,
 test('unknown footnote reference blocks',()=>assert.ok(auditFormColumns({...valid,columns:[{...valid.columns[0],footnoteIds:['n9']},valid.columns[1]]}).issues.includes('UNKNOWN_FOOTNOTE')));
 test('missing edition verification blocks',()=>assert.ok(auditFormColumns({...valid,sourceEditionVerified:false}).issues.includes('INCOMPLETE_SOURCE_REVIEW')));
 test('no footnote inventory blocks',()=>assert.ok(auditFormColumns({...valid,officialFootnotes:undefined}).issues.includes('MISSING_FOOTNOTE_INVENTORY')));
+
+test('duplicate official footnote identifiers block',()=>assert.ok(auditFormColumns({...valid,officialFootnotes:[...valid.officialFootnotes,{id:'n1',officialText:'Другой текст'}]}).issues.includes('DUPLICATE_FOOTNOTE_ID')));
+test('repeated column footnote reference blocks',()=>assert.ok(auditFormColumns({...valid,columns:[{...valid.columns[0],footnoteIds:['n1','n1']},valid.columns[1]]}).issues.includes('DUPLICATE_COLUMN_FOOTNOTE')));
