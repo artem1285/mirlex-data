@@ -47,3 +47,18 @@ test('invalid appendix identifiers are rejected',()=>{
  copy[0].data.forms[0].appendix='../../unexpected';
  assert.ok(inspectStagingFormInventory(copy).issues.includes('PP1486:INVALID_APPENDIX_ID'));
 });
+
+test('malformed appendix rows fail closed without throwing',()=>{
+ const copy=structuredClone(docs);
+ copy[0].data.forms[0].fields=null;
+ const result=inspectStagingFormInventory(copy);
+ assert.equal(result.ready,false);
+ assert.ok(result.issues.some(x=>x.includes('INVALID_PART_ROWS')));
+});
+test('malformed section rows fail closed without throwing',()=>{
+ const copy=structuredClone(docs);
+ copy[1].data.sectionII=[null];
+ const result=inspectStagingFormInventory(copy);
+ assert.equal(result.ready,false);
+ assert.ok(result.issues.some(x=>x.includes('INVALID_FIELDS')));
+});
