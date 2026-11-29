@@ -18,3 +18,6 @@ test('malformed matrix footnote fails closed',()=>{const m=clone(src);m.footnote
 
 test('malformed candidate columns fail closed',()=>{for(const bad of [null,{}, {number:1,heading:''},{number:1,heading:'Duplicate'}]){const m=clone(src);m.columns[1]=bad;assert.ok(reconcileFormSource(src,m).errors.includes('INVALID_MATRIX_COLUMN'));}});
 test('candidate column number cannot be a numeric string',()=>{const m=clone(src);m.columns[0].number='1';assert.ok(reconcileFormSource(src,m).errors.includes('INVALID_MATRIX_COLUMN'));});
+
+test('reordered footnotes cannot pass an exact transcription check',()=>{const s=clone(src);s.footnotes.push({id:'2',text:'Second fixture note'});const m=clone(s);m.footnotes.reverse();const r=reconcileFormSource(s,m);assert.equal(r.matched,false);assert.ok(r.errors.includes('FOOTNOTE_ORDER_MISMATCH'));});
+test('matching ordered footnotes remain a structural match only',()=>{const s=clone(src);s.footnotes.push({id:'2',text:'Second fixture note'});const r=reconcileFormSource(s,clone(s));assert.equal(r.matched,true);assert.equal(r.legallyVerified,false);assert.equal(r.releaseAllowed,false);});
