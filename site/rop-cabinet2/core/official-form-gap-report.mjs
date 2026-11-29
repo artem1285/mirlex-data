@@ -9,7 +9,7 @@ export function buildOfficialFormGapReport(queue) {
     const required=doc && Array.isArray(doc.requiredChecks)?doc.requiredChecks:[];
     return {act, status:doc?.reviewStatus??'MISSING_OR_DUPLICATED',
       trackedMatrix:typeof doc?.trackedMatrix==='string'?doc.trackedMatrix:null,
-      pendingChecks:REQUIRED_CHECKS.filter(c=>!required.includes(c) || doc?.reviewStatus!=='VERIFIED'),
+      pendingChecks:REQUIRED_CHECKS.filter(c=>!required.includes(c) || doc?.reviewStatus!=='VERIFIED' || audit.errors.length>0),
       evidenceRequired:['signed official publication','effective consolidated edition','complete form sections','exact ordered columns','all footnotes']};
   });
   return {ready:false, releaseAllowed:false, queueErrors:audit.errors, gaps,
