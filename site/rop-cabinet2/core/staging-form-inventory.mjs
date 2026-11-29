@@ -19,9 +19,11 @@ export function inspectStagingFormInventory(documents) {
     }
     if (Array.isArray(data.forms) && groups.some(g=>!/^appendix_[1-9][0-9]*$/.test(g.part))) issues.push(id+':INVALID_APPENDIX_ID');
     for (const g of groups) {
-      const fields=g.rows.map(x=>typeof x==='string'?x:x?.field);
-      const numbers=g.kind==='columns'?g.rows.map(x=>x?.column):null;
+      const rows=Array.isArray(g.rows)?g.rows:[];
+      const fields=rows.map(x=>typeof x==='string'?x:x?.field);
+      const numbers=g.kind==='columns'?rows.map(x=>x?.column):null;
       const structuralIssues=[];
+      if (!Array.isArray(g.rows)) structuralIssues.push('INVALID_PART_ROWS');
       if (!fields.length || fields.some(x=>typeof x!=='string'||!x.trim())) structuralIssues.push('INVALID_FIELDS');
       if (new Set(fields).size!==fields.length) structuralIssues.push('DUPLICATE_FIELDS');
       if (numbers && numbers.some((n,i)=>!Number.isSafeInteger(n)||n!==i+1)) structuralIssues.push('COLUMN_ORDER');
