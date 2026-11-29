@@ -6,9 +6,15 @@ export function auditOfficialReviewQueue(queue) {
   if (!queue || typeof queue !== 'object' || Array.isArray(queue)) return {ready:false,errors:['INVALID_QUEUE']};
   if (queue.status !== 'STAGING_NOT_LEGALLY_VERIFIED' || queue.releaseAllowed !== false) errors.push('UNSAFE_QUEUE_STATUS');
   if (Array.isArray(queue.sourceAttempts)) {
+    if (queue.sourceAttempts.length === 0) errors.push('EMPTY_SOURCE_ATTEMPTS');
     for (const [index,attempt] of queue.sourceAttempts.entries()) {
       if (!attempt || typeof attempt !== 'object' || Array.isArray(attempt) ||
           attempt.verifiedFormText !== false) errors.push('UNSUPPORTED_SOURCE_VERIFICATION:'+index);
+      if (attempt && typeof attempt === 'object' && !Array.isArray(attempt) &&
+          (!/^\d{4}-\d{2}-\d{2}$/.test(attempt.date ?? '') ||
+           !['official-domain search','official publication direct read','official PDF direct read'].includes(attempt.method) ||
+           typeof attempt.query !== 'string' || !attempt.query.trim() ||
+           typeof attempt.result !== 'string' || !attempt.result.trim())) errors.push('INCOMPLETE_SOURCE_ATTEMPT:'+index);
     }
   } else errors.push('INVALID_SOURCE_ATTEMPTS');
   if (!Array.isArray(queue.documents)) return {ready:false,errors:[...errors,'INVALID_DOCUMENTS']};
