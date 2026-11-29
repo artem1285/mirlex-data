@@ -1,6 +1,14 @@
 // Diagnostic-only staging inventory gate. Never certifies legal form content.
 export const REQUIRED_ACTS = Object.freeze(['PP741','PP742','PP1990','PP1486','PP1991_ROP','PP1991_SHARE']);
 export const REQUIRED_CHECKS = Object.freeze(['official_signed_publication','effective_edition','all_form_sections','verbatim_column_headings','all_footnotes']);
+function validCalendarDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year,month,day]=value.split('-').map(Number);
+  if (year<2000 || month<1 || month>12 || day<1) return false;
+  const leap=year%4===0 && (year%100!==0 || year%400===0);
+  const days=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31];
+  return day<=days[month-1];
+}
 export function auditOfficialReviewQueue(queue) {
   const errors = [];
   if (!queue || typeof queue !== 'object' || Array.isArray(queue)) return {ready:false,errors:['INVALID_QUEUE']};
