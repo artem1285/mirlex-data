@@ -5,6 +5,12 @@ export function auditOfficialReviewQueue(queue) {
   const errors = [];
   if (!queue || typeof queue !== 'object' || Array.isArray(queue)) return {ready:false,errors:['INVALID_QUEUE']};
   if (queue.status !== 'STAGING_NOT_LEGALLY_VERIFIED' || queue.releaseAllowed !== false) errors.push('UNSAFE_QUEUE_STATUS');
+  if (Array.isArray(queue.sourceAttempts)) {
+    for (const [index,attempt] of queue.sourceAttempts.entries()) {
+      if (!attempt || typeof attempt !== 'object' || Array.isArray(attempt) ||
+          attempt.verifiedFormText !== false) errors.push('UNSUPPORTED_SOURCE_VERIFICATION:'+index);
+    }
+  } else errors.push('INVALID_SOURCE_ATTEMPTS');
   if (!Array.isArray(queue.documents)) return {ready:false,errors:[...errors,'INVALID_DOCUMENTS']};
   const seen = new Set();
   for (const [index,doc] of queue.documents.entries()) {
@@ -12,6 +18,7 @@ export function auditOfficialReviewQueue(queue) {
     if (seen.has(doc.act)) errors.push('DUPLICATE_ACT:'+doc.act);
     seen.add(doc.act);
     if (!REQUIRED_ACTS.includes(doc.act)) errors.push('UNEXPECTED_ACT:'+doc.act);
+    if (doc.officialVerified === true || doc.legallyVerified === true || doc.releaseAllowed === true) errors.push('UNSUPPORTED_DOCUMENT_RELEASE:'+doc.act);
     if (doc.reviewStatus === 'VERIFIED') errors.push('UNSUPPORTED_VERIFIED_CLAIM:'+doc.act);
     if (!Array.isArray(doc.requiredChecks) || REQUIRED_CHECKS.some(x=>!doc.requiredChecks.includes(x))) errors.push('INCOMPLETE_CHECKLIST:'+doc.act);
     if (doc.trackedMatrix !== null && (typeof doc.trackedMatrix !== 'string' || !/^data\/[a-z0-9._-]+\.json$/.test(doc.trackedMatrix) || doc.trackedMatrix.includes('..'))) errors.push('INVALID_MATRIX_PATH:'+doc.act);
