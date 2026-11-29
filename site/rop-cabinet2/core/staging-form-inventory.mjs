@@ -2,6 +2,8 @@
 export function inspectStagingFormInventory(documents) {
   if (!Array.isArray(documents) || documents.length === 0) return {ready:false,forms:[],issues:['MISSING_INVENTORY']};
   const forms=[], issues=[], seen=new Set();
+  // Tracked staging contract only; this is not an exhaustive statutory form inventory.
+  const expectedParts={PP1486:['appendix_1','appendix_2','appendix_3'],PP1991_ROP:['sectionII'],PP1991_SHARE:['sectionI','sectionII','extractAppendix2']};
   for (const item of documents) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {issues.push('INVALID_DOCUMENT');continue;}
     const {id,data}=item;
@@ -12,6 +14,10 @@ export function inspectStagingFormInventory(documents) {
       ? data.forms.map(f=>({part:f && typeof f==='object' && !Array.isArray(f) ? 'appendix_'+f.appendix : 'appendix_invalid',rows:f && typeof f==='object' && !Array.isArray(f) ? f.fields : null,kind:'fields'}))
       : ['sectionI','sectionII','extractAppendix2'].filter(k=>Array.isArray(data[k])).map(k=>({part:k,rows:data[k],kind:k==='sectionII'?'columns':'fields'}));
     if (groups.length===0) issues.push(id+':MISSING_PARTS');
+    const presentParts=new Set(groups.map(g=>g.part));
+    for (const required of expectedParts[id]||[]) {
+      if (!presentParts.has(required)) issues.push(id+':MISSING_EXPECTED_PART:'+required);
+    }
     const partsSeen=new Set();
     for (const g of groups) {
       if (!g.part || partsSeen.has(g.part)) issues.push(id+':DUPLICATE_OR_INVALID_PART');
