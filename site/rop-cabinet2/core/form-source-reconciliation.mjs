@@ -7,6 +7,17 @@ export function reconcileFormSource(source, matrix) {
   if (errors.length) return { matched: false, errors };
   if (!source.columns.length || !matrix.columns.length) errors.push('EMPTY_COLUMNS');
   if (source.columns.length !== matrix.columns.length) errors.push('COLUMN_COUNT_MISMATCH');
+  // Validate candidate independently; source comparison alone is insufficient for malformed rows.
+  const matrixNumbers = new Set();
+  for (const [i, col] of matrix.columns.entries()) {
+    if (!col || !Number.isSafeInteger(col.number) || col.number !== i + 1 ||
+        typeof col.heading !== 'string' || !col.heading.trim()) {
+      errors.push('INVALID_MATRIX_COLUMN');
+      continue;
+    }
+    if (matrixNumbers.has(col.number)) errors.push('DUPLICATE_MATRIX_COLUMN');
+    matrixNumbers.add(col.number);
+  }
   const seen = new Set();
   for (const [i, col] of source.columns.entries()) {
     if (!col || !Number.isSafeInteger(col.number) || col.number !== i + 1 || typeof col.heading !== 'string' || !col.heading.trim()) { errors.push('INVALID_SOURCE_COLUMN'); continue; }
