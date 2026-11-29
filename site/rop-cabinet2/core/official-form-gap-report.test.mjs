@@ -22,3 +22,13 @@ test('duplicate procedure cannot create false evidence',()=>{
  assert.ok(r.queueErrors.includes('DUPLICATE_ACT:PP741'));
  assert.equal(r.gaps.find(g=>g.act==='PP741').trackedMatrix,null);
 });
+
+test('unsupported VERIFIED claim cannot erase pending legal evidence',()=>{
+ const q=structuredClone(queue);
+ const d=q.documents.find(d=>d.act==='PP741');
+ d.reviewStatus='VERIFIED';
+ const r=buildOfficialFormGapReport(q);
+ assert.ok(r.queueErrors.includes('UNSUPPORTED_VERIFIED_CLAIM:PP741'));
+ assert.equal(r.gaps.find(g=>g.act==='PP741').pendingChecks.length,5);
+ assert.equal(r.ready,false);
+});
