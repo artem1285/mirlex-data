@@ -62,3 +62,14 @@ test('malformed section rows fail closed without throwing',()=>{
  assert.equal(result.ready,false);
  assert.ok(result.issues.some(x=>x.includes('INVALID_FIELDS')));
 });
+
+test('null and primitive appendix entries produce diagnostics, never exceptions',()=>{
+ for (const invalid of [null, 7, 'bad', []]) {
+  const copy=structuredClone(docs);
+  copy[0].data.forms[0]=invalid;
+  const result=inspectStagingFormInventory(copy);
+  assert.equal(result.ready,false);
+  assert.ok(result.issues.includes('PP1486:INVALID_APPENDIX_ID'));
+  assert.ok(result.issues.some(x=>x.includes('INVALID_PART_ROWS')));
+ }
+});
