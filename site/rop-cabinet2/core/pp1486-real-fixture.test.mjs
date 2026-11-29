@@ -46,3 +46,25 @@ test('actual fixture detects orphan note',()=>{
   assert.ok(r.errors.includes('INVALID_NOTE:2:untracked'));
   assert.equal(r.releaseAllowed,false);
 });
+
+test('actual fixture detects removed appendix in both audits',()=>{
+  const data=load();
+  data.forms=data.forms.filter(form=>form.appendix!==2);
+  const shape=audit1486TrackedForms(data);
+  const order=compare1486TrackedFieldOrder(data);
+  assert.ok(shape.errors.includes('MISSING_APPENDIX:2'));
+  assert.ok(order.errors.includes('MISSING_APPENDIX:2'));
+  assert.equal(shape.releaseAllowed,false);
+  assert.equal(order.releaseAllowed,false);
+});
+
+test('actual fixture detects duplicate field in structural audit and ordered contract',()=>{
+  const data=load();
+  data.forms[0].fields[1]=data.forms[0].fields[0];
+  const shape=audit1486TrackedForms(data);
+  const order=compare1486TrackedFieldOrder(data);
+  assert.ok(shape.errors.includes('DUPLICATE_FIELD:1'));
+  assert.ok(order.errors.some(e=>e.startsWith('FIELD_ORDER_OR_ID_MISMATCH:1:')));
+  assert.equal(shape.releaseAllowed,false);
+  assert.equal(order.releaseAllowed,false);
+});
