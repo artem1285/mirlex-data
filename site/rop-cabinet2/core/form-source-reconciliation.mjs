@@ -42,8 +42,10 @@ export function reconcileFormSource(source, matrix) {
     if (matrixNoteIds.has(f.id)) errors.push('DUPLICATE_MATRIX_FOOTNOTE');
     matrixNoteIds.add(f.id);
   }
-  for (const f of matrix.footnotes) {
+  for (const [i, f] of matrix.footnotes.entries()) {
     if (!f || !notes.has(f.id) || notes.get(f.id) !== f.text) errors.push('FOOTNOTE_MISMATCH');
+    // Matching note sets are not enough: order is part of the transcribed form.
+    if (f && source.footnotes[i]?.id !== f.id) errors.push('FOOTNOTE_ORDER_MISMATCH');
   }
   return { matched: errors.length === 0, errors: [...new Set(errors)], legallyVerified: false, releaseAllowed: false };
 }
