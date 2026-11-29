@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {inspectStagingFormInventory} from './staging-form-inventory.mjs';
+const read=p=>JSON.parse(readFileSync(new URL('../data/'+p,import.meta.url),'utf8'));
+const docs=[
+{id:'PP1486',data:read('pp1486-forms.staging.json')},
+{id:'PP1991_ROP',data:read('pp1991-rop-form.staging.json')},
+{id:'PP1991_SHARE',data:read('pp1991-share-form.v2026-09-01.json')}
+];
+test('real tracked staging form inventory cannot authorize release',()=>{
+ const result=inspectStagingFormInventory(docs);
+ assert.equal(result.ready,false);
+ assert.equal(result.forms.length,7);
+ assert.deepEqual(result.forms.filter(f=>f.id==='PP1486').map(f=>f.fieldCount),[7,7,6]);
+ assert.equal(result.forms.find(f=>f.id==='PP1991_ROP'&&f.part==='sectionII').fieldCount,16);
+ assert.equal(result.forms.find(f=>f.id==='PP1991_SHARE'&&f.part==='sectionII').fieldCount,14);
+ assert.equal(result.issues.length,0);
+ assert.ok(result.releaseBlockers.includes('OFFICIAL_FOOTNOTES_NOT_RECONCILED'));
+});
+test('duplicate machine field in tracked appendix is detected',()=>{
+ const copy=structuredClone(docs);
+ copy[0].data.forms[0].fields[1]=copy[0].data.forms[0].fields[0];
+ assert.ok(inspectStagingFormInventory(copy).issues.some(x=>x.includes('DUPLICATE_FIELDS')));
+});
+test('missing section column is detected without claiming legal completeness',()=>{
+ const copy=structuredClone(docs);
+ copy[1].data.sectionII[1].column=5;
+ assert.ok(inspectStagingFormInventory(copy).issues.some(x=>x.includes('COLUMN_ORDER')));
+});
+test('duplicate document identity and missing inventory fail closed',()=>{
+ assert.ok(inspectStagingFormInventory([...docs,docs[0]]).issues.includes('DUPLICATE_OR_INVALID_DOCUMENT_ID'));
+ assert.equal(inspectStagingFormInventory([]).ready,false);
+});
+test('invalid document and absent sections fail closed',()=>{
+ const result=inspectStagingFormInventory([{id:'broken',data:{status:'STAGING'}}]);
+ assert.ok(result.issues.includes('broken:MISSING_PARTS'));
+});
