@@ -17,3 +17,12 @@ test('per-document release flags cannot bypass staging queue',()=>{const q=clone
 
 test('empty source history cannot be presented as reviewed',()=>{const q=clone();q.sourceAttempts=[];assert.ok(auditOfficialReviewQueue(q).errors.includes('EMPTY_SOURCE_ATTEMPTS'));});
 test('incomplete source attempt provenance is rejected',()=>{for(const change of [{date:'not-a-date'},{method:'untracked'},{query:' '},{result:''}]){const q=clone();Object.assign(q.sourceAttempts[0],change);assert.ok(auditOfficialReviewQueue(q).errors.includes('INCOMPLETE_SOURCE_ATTEMPT:0'));}});
+
+test('impossible source-attempt calendar dates fail closed',()=>{
+ for(const date of ['2026-02-29','2026-13-01','2026-04-31','2026-00-10','2026-11-00']){
+  const q=clone();q.sourceAttempts[0].date=date;
+  assert.ok(auditOfficialReviewQueue(q).errors.includes('INCOMPLETE_SOURCE_ATTEMPT:0'),date);
+ }
+ const q=clone();q.sourceAttempts[0].date='2024-02-29';
+ assert.ok(!auditOfficialReviewQueue(q).errors.includes('INCOMPLETE_SOURCE_ATTEMPT:0'));
+});
