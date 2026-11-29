@@ -15,3 +15,6 @@ test('out of order source fails',()=>{const s=clone(src);s.columns.reverse();ass
 test('empty source and matrix columns never match',()=>{const s={columns:[],footnotes:[]};assert.ok(reconcileFormSource(s,s).errors.includes('EMPTY_COLUMNS'));});
 test('duplicate matrix footnote IDs are rejected',()=>{const s=clone(src);s.footnotes.push({id:'2',text:'Another'});const m=clone(s);m.footnotes[1]={id:'1',text:'Fixture note'};assert.ok(reconcileFormSource(s,m).errors.includes('DUPLICATE_MATRIX_FOOTNOTE'));});
 test('malformed matrix footnote fails closed',()=>{const m=clone(src);m.footnotes[0]=null;assert.ok(reconcileFormSource(src,m).errors.includes('INVALID_MATRIX_FOOTNOTE'));});
+
+test('malformed candidate columns fail closed',()=>{for(const bad of [null,{}, {number:1,heading:''},{number:1,heading:'Duplicate'}]){const m=clone(src);m.columns[1]=bad;assert.ok(reconcileFormSource(src,m).errors.includes('INVALID_MATRIX_COLUMN'));}});
+test('candidate column number cannot be a numeric string',()=>{const m=clone(src);m.columns[0].number='1';assert.ok(reconcileFormSource(src,m).errors.includes('INVALID_MATRIX_COLUMN'));});
