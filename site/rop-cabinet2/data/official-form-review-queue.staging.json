@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "status": "STAGING_NOT_LEGALLY_VERIFIED",
+  "asOf": "2026-11-29",
+  "purpose": "Source-by-source extraction queue; no entries are certified official form text",
+  "releaseAllowed": false,
+  "documents": [
+    {
+      "act": "PP741",
+      "trackedMatrix": null,
+      "reviewStatus": "NOT_EXTRACTED",
+      "requiredChecks": [
+        "official_signed_publication",
+        "effective_edition",
+        "all_form_sections",
+        "verbatim_column_headings",
+        "all_footnotes"
+      ]
+    },
+    {
+      "act": "PP742",
+      "trackedMatrix": null,
+      "relatedMetadata": "data/pp742-routing.v2026-05-30.json",
+      "reviewStatus": "NOT_EXTRACTED",
+      "requiredChecks": [
+        "official_signed_publication",
+        "effective_edition",
+        "all_form_sections",
+        "verbatim_column_headings",
+        "all_footnotes"
+      ]
+    },
+    {
+      "act": "PP1990",
+      "trackedMatrix": null,
+      "reviewStatus": "NOT_EXTRACTED",
+      "requiredChecks": [
+        "official_signed_publication",
+        "effective_edition",
+        "all_form_sections",
+        "verbatim_column_headings",
+        "all_footnotes"
+      ]
+    },
+    {
+      "act": "PP1486",
+      "trackedMatrix": "data/pp1486-forms.staging.json",
+      "trackedParts": [
+        "appendix_1",
+        "appendix_2",
+        "appendix_3"
+      ],
+      "reviewStatus": "STRUCTURE_ONLY",
+      "requiredChecks": [
+        "official_signed_publication",
+        "effective_edition",
+        "all_form_sections",
+        "verbatim_column_headings",
+        "all_footnotes"
+      ]
+    },
+    {
+      "act": "PP1991_ROP",
+      "trackedMatrix": "data/pp1991-rop-form.staging.json",
+      "trackedParts": [
+        "sectionII"
+      ],
+      "reviewStatus": "STRUCTURE_ONLY",
+      "requiredChecks": [
+        "official_signed_publication",
+        "effective_edition",
+        "all_form_sections",
+        "verbatim_column_headings",
+        "all_footnotes"
+      ]
+    },
+    {
+      "act": "PP1991_SHARE",
+      "trackedMatrix": "data/pp1991-share-form.v2026-09-01.json",
+      "trackedParts": [
+        "sectionI",
+        "sectionII",
+        "extractAppendix2"
+      ],
+      "reviewStatus": "STRUCTURE_ONLY",
+      "requiredChecks": [
+        "official_signed_publication",
+        "effective_edition",
+        "all_form_sections",
+        "verbatim_column_headings",
+        "all_footnotes"
+      ]
+    }
+  ],
+  "sourceAttempts": [
+    {
+      "date": "2026-11-29",
+      "method": "official-domain search",
+      "query": "site:publication.pravo.gov.ru PP741 PP742 31.05.2024",
+      "result": "NO_MATCHING_OFFICIAL_DOCUMENT_RETURNED",
+      "verifiedFormText": false
+    }
+  ],
+  "note": "Part lists describe tracked repository data only; they are not an exhaustive statement of legal appendices. No verified statutory columns, edition dates, or official publication IDs are asserted."
+}
