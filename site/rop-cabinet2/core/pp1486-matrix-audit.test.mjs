@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {audit1486TrackedForms} from './pp1486-matrix-audit.mjs';
+const fixture=()=>({status:'STAGING',resolution:'1486',forms:[1,2,3].map(appendix=>({appendix,source:'https://example.org/source',fields:['tnved','netKg'],notes:{tnved:'source label'}}))});
+test('three staging appendices structurally valid but not release ready',()=>{const r=audit1486TrackedForms(fixture());assert.equal(r.valid,true);assert.equal(r.releaseAllowed,false)});
+test('missing appendix rejected',()=>assert.ok(audit1486TrackedForms({...fixture(),forms:fixture().forms.slice(0,2)}).errors.includes('MISSING_APPENDIX:3')));
+test('duplicate appendix rejected',()=>{const x=fixture();x.forms.push({...x.forms[0]});assert.ok(audit1486TrackedForms(x).errors.includes('DUPLICATE_APPENDIX:1'))});
+test('duplicate field rejected',()=>{const x=fixture();x.forms[0].fields.push('tnved');assert.ok(audit1486TrackedForms(x).errors.includes('DUPLICATE_FIELD:1'))});
+test('orphan note rejected',()=>{const x=fixture();x.forms[0].notes={unknown:'note'};assert.ok(audit1486TrackedForms(x).errors.includes('INVALID_NOTE:1:unknown'))});
+test('missing source rejected',()=>{const x=fixture();x.forms[0].source='';assert.ok(audit1486TrackedForms(x).errors.includes('MISSING_SOURCE:1'))});
