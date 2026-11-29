@@ -19,7 +19,7 @@ export function auditOfficialReviewQueue(queue) {
       if (!attempt || typeof attempt !== 'object' || Array.isArray(attempt) ||
           attempt.verifiedFormText !== false) errors.push('UNSUPPORTED_SOURCE_VERIFICATION:'+index);
       if (attempt && typeof attempt === 'object' && !Array.isArray(attempt) &&
-          (!/^\d{4}-\d{2}-\d{2}$/.test(attempt.date ?? '') ||
+          (!validCalendarDate(attempt.date) ||
            !['official-domain search','official publication direct read','official PDF direct read'].includes(attempt.method) ||
            typeof attempt.query !== 'string' || !attempt.query.trim() ||
            typeof attempt.result !== 'string' || !attempt.result.trim())) errors.push('INCOMPLETE_SOURCE_ATTEMPT:'+index);
