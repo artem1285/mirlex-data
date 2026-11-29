@@ -36,3 +36,14 @@ test('invalid document and absent sections fail closed',()=>{
  const result=inspectStagingFormInventory([{id:'broken',data:{status:'STAGING'}}]);
  assert.ok(result.issues.includes('broken:MISSING_PARTS'));
 });
+
+test('duplicate appendix identifiers cannot silently masquerade as complete forms',()=>{
+ const copy=structuredClone(docs);
+ copy[0].data.forms[1].appendix=copy[0].data.forms[0].appendix;
+ assert.ok(inspectStagingFormInventory(copy).issues.includes('PP1486:DUPLICATE_OR_INVALID_PART'));
+});
+test('invalid appendix identifiers are rejected',()=>{
+ const copy=structuredClone(docs);
+ copy[0].data.forms[0].appendix='../../unexpected';
+ assert.ok(inspectStagingFormInventory(copy).issues.includes('PP1486:INVALID_APPENDIX_ID'));
+});
