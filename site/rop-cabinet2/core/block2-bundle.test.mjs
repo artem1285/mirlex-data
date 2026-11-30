@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateBlock2Bundle} from './block2-bundle.mjs';
+
+const rateData={years:[2026],revision:'integration-test',groups:{
+ '1':{base:{'2026':10000},table_coefficient:{'2026':1}}
+}};
+const annualMass={organizationId:'o',productKey:'p',table:'T1',year:2026,
+ scopeVerified:true,massEvidenceVerified:true,normVerified:true,grossKg:'100000',
+ exportKg:'0',componentsKg:'0',normPercent:50,secondaryMode:'none'};
+const baseRow={id:'a',organizationId:'o',productKey:'p',year:2026,
+ priorYear:2025,group:1,groupScopeVerified:true,route:'PP742_APP1',
+ formId:'APP1_T1',formRouteVerified:true,currentKg:'0',priorKg:'0',
+ identityVerified:true,currentMassVerified:true,evidenceVerified:true,
+ allocationVerified:true,massInput:annualMass,
+ originEvidence:{verified:true,organizationId:'o',productKey:'p',year:2026,
+  eventDate:'2026-10-01',origin:'production_rf'}};
+const base={organizationId:'o',year:2026,serverEvidenceVerified:true,
+ rows:[baseRow],decisions:[]};
+const run=(patch={},data=rateData,catalog=null)=>
+ calculateBlock2Bundle({...base,...patch},data,catalog);
+
+test('2.1 / 2.2 / 2.17 annual domestic route gives exact provisional kopecks',()=>{
+ const x=run();
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.settlement.totalPayableKopecks,'50000000');
+ assert.equal(x.publicationAllowed,false);
+ assert.equal(x.officialReportAllowed,false);
+ assert.equal(x.canFileWithAuthority,false);
+ assert.equal(x.requiresPersistentClaimReservation,true);
+});
+
+test('2.3 EAEU and 2.4 non-EAEU verified transition route',()=>{
+ const e=baseRow.originEvidence;
+ assert.equal(run({rows:[{...baseRow,originEvidence:{...e,origin:'import_eaeu'}}]}).status,'STAGING_BLOCK2_BUNDLE');
+ const foreign={...e,origin:'import_non_eaeu',transitionVerified:true,
+  shipment:{origin:'import_non_eaeu',releaseDate:e.eventDate,kind:'goods',
+   productListed:false,classificationVerified:true}};
+ assert.equal(run({rows:[{...baseRow,originEvidence:foreign}]}).status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(run({rows:[{...baseRow,originEvidence:{...foreign,transitionVerified:false}}]}).reason,'ANNUAL_ROUTE_CONFLICT');
+});
+
+test('2.5 experiment 750 and per-release 1990 computation remain separately routed',()=>{
+ const shipment={origin:'import_non_eaeu',releaseDate:'2026-09-01',
+  kind:'goods',productListed:true,classificationVerified:true};
+ const e={verified:true,organizationId:'o',productKey:'p',year:2026,
+  eventDate:'2026-09-01',origin:'import_non_eaeu',shipment};
+ const r={...baseRow,id:'e',route:'PP750',formId:'APP3_T1',
+  shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,
+  shipment,experimentAmounts:{requiredKg:10000,prepaidKg:2000,creditedKg:0,
+   guaranteeFeeKopecks:0,keyRateBasisPoints:1500,securityScope:'none'},
+  originEvidence:e};
+ const x=run({rows:[r]});
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.settlement.totalPayableKopecks,'8000000');
+ assert.equal(run({rows:[{...r,route:'PP742_APP1'}]}).status,'BLOCKED');
+});
+
+test('2.6 / 2.10 / 2.11 credits require matching actual source allocation mass',()=>{
+ const row={...baseRow,currentKg:'4000'};
+ const evidence={id:'act-1',maximumKg:'4000',officialVerified:true,
+  registryVerified:true,classificationVerified:true,
+  legalPeriodVerified:true,documentVerified:true};
+ const allocation={id:'allocation-1',evidenceId:'act-1',kg:'4000',
+  reportingYear:2026,obligationId:'a',periodEligibilityVerified:true,
+  groupEligibilityVerified:true,carryoverEligibilityVerified:true,
+  externalPriorUseChecked:true};
+ const allocationControl={evidence:[evidence],allocations:[allocation],
+  serverReservationVerified:true};
+ assert.equal(run({rows:[row]}).reason,'RECYCLING_ALLOCATION_CONTROL_REQUIRED');
+ const ok=run({rows:[row],allocationControl});
+ assert.equal(ok.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(ok.results.settlement.totalPayableKopecks,'46000000');
+ assert.equal(run({rows:[row],allocationControl:{...allocationControl,allocations:[{...allocation,kg:'3000'}]}}).reason,'RECYCLING_CLAIM_MASS_MISMATCH');
+ assert.equal(run({rows:[row],allocationControl:{...allocationControl,serverReservationVerified:false}}).status,'BLOCKED');
+});
+
+test('2.7 previous-year export candidate is calculated but not silently deducted',()=>{
+ const lot={id:'lot1',organizationId:'o',productKey:'p',year:2025,
+  verified:true,originalMassGrams:'100000000',previouslyExportedGrams:'0',
+  homogeneousSettlementVerified:true,settlement:'fee_paid',
+  originalPaidKopecks:'50000000',paymentReference:'pay',paymentVerified:true};
+ const allocation={id:'e1',sourceKey:'dt:1',lotId:'lot1',organizationId:'o',
+  productKey:'p',exportYear:2026,evidenceVerified:true,previouslyClaimed:false,
+  grams:'20000000'};
+ const priorExports=[{id:'p1',organizationId:'o',year:2026,calculationYear:2026,
+  lot,allocations:[allocation]}];
+ const out=run({priorExports});
+ assert.equal(out.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(out.results.priorExports[0].candidateKopecks.numerator,'1000000000000000');
+ assert.equal(out.results.priorExports[0].candidateKopecks.denominator,'100000000');
+ assert.equal(out.results.priorExports[0].appliedToPayable,false);
+ assert.equal(out.results.settlement.totalPayableKopecks,'50000000');
+ assert.equal(run({priorExports:[priorExports[0],{...priorExports[0],id:'p2'}]}).reason,'EXPORT_EVIDENCE_REUSED');
+});
+
+test('2.8 / 2.9 secondary, normative share and separate evidence paths',()=>{
+ const catalog={rows:[{id:13,codes:['23.13.11'],footnotes:[],minPercent:15}]};
+ const shareChecks=[{id:'s',organizationId:'o',year:2026,
+  okpd2:'23.13.11',positionId:13,scopeVerified:true,
+  dateApplicabilityVerified:true,shareBasisVerified:true,
+  totalGrams:'1000',eligibleGrams:'150'}];
+ const x=run({shareChecks},rateData,catalog);
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.shareChecks[0].meetsThreshold,true);
+ assert.equal(x.results.shareChecks[0].appliedAsRopCoefficient,false);
+ assert.equal(run({shareChecks},rateData).reason,'SHARE_SCOPE_OR_CATALOG');
+ assert.equal(run({rows:[{...baseRow,massInput:{...annualMass,secondaryMode:'confirmed'}}]}).status,'BLOCKED');
+});
+
+test('2.10 uploaded act must pass shape, period and registry; no unverified act credits',()=>{
+ const bad=run({actChecks:[{id:'act1',organizationId:'o',year:2026,act:{}}]});
+ assert.equal(bad.reason,'ACT_SHAPE_REVIEW');
+ assert.equal(bad.at,'actChecks');
+});
+
+test('2.12 carryover and 2.14 approved offset affect only their verified scopes',()=>{
+ const decisions=[{id:'d',organizationId:'o',status:'approved',verified:true,
+  reference:'rpn',applicableYear:2026,availableKopecks:10000,
+  targetForm:'APP1_T1'}];
+ assert.equal(run({decisions}).results.settlement.totalPayableKopecks,'49990000');
+ assert.equal(run({decisions:[{...decisions[0],verified:false}]}).status,'BLOCKED');
+});
+
+test('2.13 guarantee scoped to experiment remains a separate candidate, not an extra discount',()=>{
+ const shipment={origin:'import_non_eaeu',releaseDate:'2026-09-01',
+  kind:'goods',productListed:true,classificationVerified:true};
+ const r={...baseRow,id:'e',route:'PP750',formId:'APP3_T1',
+  shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,
+  shipment,experimentAmounts:{requiredKg:10000,prepaidKg:2000,creditedKg:0,
+   guaranteeFeeKopecks:0,keyRateBasisPoints:1500,securityScope:'none'},
+  originEvidence:{verified:true,organizationId:'o',productKey:'p',year:2026,
+   eventDate:'2026-09-01',origin:'import_non_eaeu',shipment}};
+ const guaranteeClaims=[{id:'gc1',organizationId:'o',year:2026,verified:true,
+  rows:[{id:'e',organizationId:'o',year:2026,table:'T1',
+   requiredKg:10000,prepaidKg:2000,creditedKg:0,grossKopecks:8000000}],
+  guarantees:[{id:'g1',organizationId:'o',claimYear:2026,verified:true,
+   previouslyClaimed:false,rowIds:['e'],feeKopecks:1000000,rateBasisPoints:1500}]}];
+ const x=run({rows:[r],guaranteeClaims});
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.guaranteeClaims[0].appliedToPayable,false);
+ assert.equal(x.results.settlement.totalPayableKopecks,'8000000');
+ assert.equal(run({guaranteeClaims}).reason,'GUARANTEE_EXPERIMENT_SCOPE');
+});
+
+test('2.15 technical aggregation and 2.16 financial comparison are isolated from official fee',()=>{
+ const massEntries=[{id:'m1',organizationId:'o',year:2026,
+  sourceLineKey:'doc:1',reportForm:'741:1',reportTable:'1',
+  reportRowKey:'p',massField:'grossMass',mass:'1.234',unit:'kg',verified:true}];
+ const costQuotes=[{id:'quote',organizationId:'o',year:2026,group:1,
+  remainingKg:50000,plannedCreditedKg:20000,
+  quoteRubPerCreditedTonne:3000,additionalRub:1000}];
+ const out=run({massEntries,costQuotes});
+ assert.equal(out.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(out.results.massAggregation.rows[0].exactGrams,'1234');
+ assert.equal(out.results.costQuotes[0].status,'PRELIMINARY');
+ assert.equal(out.results.costQuotes[0].appliedToPayable,false);
+ assert.equal(out.results.settlement.totalPayableKopecks,'50000000');
+ assert.equal(run({massEntries:[massEntries[0],massEntries[0]]}).status,'BLOCKED');
+});
+
+test('mixed-org rows and unsupported context always fail closed',()=>{
+ assert.equal(run({serverEvidenceVerified:false}).status,'BLOCKED');
+ assert.equal(run({rows:[baseRow,{...baseRow,id:'b',organizationId:'foreign'}]}).status,'BLOCKED');
+ assert.equal(run({rows:[baseRow,baseRow]}).status,'BLOCKED');
+ assert.equal(run({year:2024}).status,'BLOCKED');
+});
