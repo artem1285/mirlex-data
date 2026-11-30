@@ -7,6 +7,7 @@ export function settlementPreview(input,rateData){
  const deny=reason=>({status:"BLOCKED",reason,publicationAllowed:false});
  if(!input?.organizationId||!Number.isInteger(input.year)||input.serverEvidenceVerified!==true||!Array.isArray(input.rows)||!input.rows.length||!Array.isArray(input.decisions))return deny("CONTEXT_REQUIRED");
  const ids=new Set(), totals=new Map(), details=[];
+ const gcd=(a,b)=>{while(b){[a,b]=[b,a%b]}return a||1n;};
  for(const r of input.rows){
   if(!r?.id||ids.has(r.id)||r.organizationId!==input.organizationId||r.year!==input.year||r.formRouteVerified!==true)return deny("ROW_IDENTITY_OR_ROUTE");
   ids.add(r.id);
@@ -27,7 +28,7 @@ export function settlementPreview(input,rateData){
   }else return deny("UNSUPPORTED_ROUTE");
   const n=BigInt(fee.numerator),d=BigInt(fee.denominator);
   if(d<=0n||n<0n)return deny("INVALID_FEE");
-  const t=totals.get(form)||[0n,1n];totals.set(form,[t[0]*d+n*t[1],t[1]*d]);
+  const t=totals.get(form)||[0n,1n];const nn=t[0]*d+n*t[1],dd=t[1]*d,g=gcd(nn,dd);totals.set(form,[nn/g,dd/g]);
  }
  const forms=[];
  for(const [id,[n,d]] of totals){
