@@ -96,3 +96,21 @@ test('calendar gate accepts valid leap day without granting legal approval',()=>
   assert.deepEqual(r.errors,[]);
   assert.equal(r.releaseAllowed,false);
 });
+
+test('actual PP1486 staging effective dates pass Gregorian syntax gate',()=>{
+  const data=load();
+  const result=audit1486TrackedForms(data);
+  assert.equal(result.errors.includes('INVALID_EFFECTIVE_WINDOW'),false);
+  assert.equal(result.releaseAllowed,false);
+});
+
+test('Gregorian century boundary is not treated as leap year',()=>{
+  for(const date of ['1900-02-29','2100-02-29','2026-02-29']){
+    const data=load();
+    data.effectiveFrom=date;
+    assert.ok(audit1486TrackedForms(data).errors.includes('INVALID_EFFECTIVE_WINDOW'),date);
+  }
+  const data=load();
+  data.effectiveFrom='2000-02-29';
+  assert.equal(audit1486TrackedForms(data).errors.includes('INVALID_EFFECTIVE_WINDOW'),false);
+});
