@@ -52,3 +52,13 @@ test('invalid or non-official evidence URLs cannot claim independent review',()=
   assert.equal(r.releaseAllowed,false);
  }
 });
+
+test('malformed dataset input fails closed without throwing',()=>{
+ for(const input of [null,undefined,{}, {forms:{}}, {forms:'not-an-array'}]) {
+  const r=build1486LegalReviewBacklog(input);
+  assert.ok(r.errors.includes('INVALID_DATASET'));
+  assert.equal(r.trackedFieldCount,0);
+  assert.equal(r.awaitingReview,0);
+  assert.equal(r.releaseAllowed,false);
+ }
+});
