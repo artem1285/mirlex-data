@@ -108,6 +108,36 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   massAggregation:null,shareChecks:[],costQuotes:[]
  };
  const adjustments=[],massReductions=new Map();
+ let massBoundRows=input.rows;
+ if((input.massEntries||[]).length||input.rows.some(r=>r.massEntryMapping!==undefined)){
+  const entries=input.massEntries||[];
+  if(entries.some(r=>!r||r.organizationId!==input.organizationId||r.year!==input.year))
+   return deny('MASS_SOURCE_SCOPE','massEntries');
+  const aggregation=aggregateMass(entries);
+  if(aggregation.status!=='STAGING')return deny(aggregation.reason,'massEntries');
+  results.massAggregation=aggregation;
+  const byKey=new Map(aggregation.rows.map(x=>[JSON.stringify(x.key),x])),used=new Set();
+  massBoundRows=[];
+  for(const row of input.rows){
+   const map=row.massEntryMapping;
+   if(map===undefined){massBoundRows.push(row);continue;}
+   if(row.route!=='PP742_APP1'||!row.massInput||map?.mappingVerified!==true||
+      map.reportForm!=='741:1'||map.reportTable!==String(row.massInput.table).slice(1)||
+      !safeId(map.reportRowKey)||!map.fields||typeof map.fields!=='object'||
+      !Object.keys(map.fields).length||!Object.hasOwn(map.fields,'grossKg')||
+      Object.keys(map.fields).some(k=>!['grossKg','exportKg','componentsKg'].includes(k)))
+    return deny('MASS_ROUNDING_MAPPING_REQUIRED','massEntries');
+   const massInput={...row.massInput};
+   for(const [field,sourceField] of Object.entries(map.fields)){
+    const key=JSON.stringify([input.organizationId,input.year,map.reportForm,map.reportTable,map.reportRowKey,sourceField]);
+    const entry=byKey.get(key);
+    if(!entry||used.has(key))return deny('MASS_SOURCE_MISSING_OR_REUSED','massEntries');
+    if(massInput[field]!=null&&massInput[field]!==entry.roundedKg)return deny('ROUNDED_MASS_INPUT_CONFLICT','massEntries');
+    used.add(key);massInput[field]=entry.roundedKg;
+   }
+   massBoundRows.push({...row,massInput});
+  }
+ }
  const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set(),priorLotTotals=new Map();
  for(const p of input.priorExports||[]) {
   if(!p || !safeId(p.id) || usedPriorIds.has(p.id) || p.organizationId!==input.organizationId ||
@@ -168,7 +198,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   results.priorExports.push({id:p.id,...r,appliedToPayable:applied});
  }
 
- const effectiveRows=input.rows.map(r=>{
+ const effectiveRows=massBoundRows.map(r=>{
   const m=massReductions.get(r.id);
   if(!m)return r;
   return {...r,verifiedPriorExportReduction:{grams:m.grams.toString(),
@@ -247,14 +277,6 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   }
  }
 
- if((input.massEntries||[]).length) {
-  const entries=input.massEntries;
-  if(entries.some(r=>!r||r.organizationId!==input.organizationId||r.year!==input.year))
-   return deny('MASS_SOURCE_SCOPE','massEntries');
-  const aggregation=aggregateMass(entries);
-  if(aggregation.status!=='STAGING')return deny(aggregation.reason,'massEntries');
-  results.massAggregation=aggregation;
- }
 
  const shareIds=new Set();
  for(const c of input.shareChecks||[]){
@@ -298,7 +320,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    recyclingClaims:input.allocationControl?'STAGING_RECONCILED':'NO_CURRENT_CLAIMS',
    guarantee:results.guaranteeClaims?.some(x=>x.appliedToPayable)?'VERIFIED_ADJUSTMENT_APPLIED':'CANDIDATE_NOT_APPLIED',
    offsets:'SERVER_DECISIONS_ONLY',
-   massRounding:'TECHNICAL_AGGREGATION_ONLY',
+   massRounding:input.rows.some(r=>r.massEntryMapping!==undefined)?'VERIFIED_ROW_MAPPING_APPLIED':'TECHNICAL_AGGREGATION_ONLY',
    comparison:'INFORMATION_ONLY'
   },
   publicationAllowed:false,officialReportAllowed:false,
