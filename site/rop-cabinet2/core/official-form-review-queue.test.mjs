@@ -16,7 +16,10 @@ test('all queued forms require independent signed-source and complete column/foo
   }
 });
 test('missing official matrices cannot be represented as completed review', () => {
-  for (const act of ['PP741','PP742','PP1990']) {
+  const pp741 = queue.documents.find(x => x.act === 'PP741');
+  assert.equal(pp741.trackedMatrix, 'data/pp741-form.v2026-05-30.json');
+  assert.equal(pp741.reviewStatus, 'STRUCTURE_ONLY');
+  for (const act of ['PP742','PP1990']) {
     const doc = queue.documents.find(x => x.act === act);
     assert.ok(doc);
     assert.equal(doc.trackedMatrix, null);

@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "status": "STAGING_NOT_LEGALLY_VERIFIED",
-  "asOf": "2026-11-29",
+  "asOf": "2026-11-30",
   "purpose": "Source-by-source extraction queue; no entries are certified official form text",
   "releaseAllowed": false,
   "documents": [
     {
       "act": "PP741",
-      "trackedMatrix": null,
-      "reviewStatus": "NOT_EXTRACTED",
+      "trackedMatrix": "data/pp741-form.v2026-05-30.json",
+      "reviewStatus": "STRUCTURE_ONLY",
       "requiredChecks": [
         "official_signed_publication",
         "effective_edition",

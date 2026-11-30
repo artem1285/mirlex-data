@@ -28,7 +28,7 @@ export function exportRevisionMetadata(revision){
  return [['Редакция',String(revision.version)],['Контрольная сумма SHA-256',revision.digest],['Предыдущая редакция SHA-256',revision.previousDigest??'Первая редакция'],['Статус','Черновик — не для подачи']];
 }
 function sheets(d,revision){
- const result=[{name:'Сведения',rows:[[warning],...exportRevisionMetadata(revision),['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.attachments||[],'Приложения')]}];
+ const result=[{name:'Сведения',rows:[[warning],...exportRevisionMetadata(revision),['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.footnotes?[]:d.attachments||[],'Приложения')]}];
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
@@ -37,6 +37,16 @@ function sheets(d,revision){
   let lastGroup=null;const rows=physicalRows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
    if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [['Группа № '+String(r.group)],values];}return [values];});
   result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(t.massHeader?[[t.massHeader]]:[]),cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+ }
+ if(d.footnotes){
+  result.push({name:'Прилагаемые документы',rows:[
+   [warning],
+   ['№ п/п','Наименование прилагаемого документа'],
+   ...d.attachments.map((attachment,index)=>[String(index+1),attachment.name]),
+   ['Должностное лицо, ответственное за представление отчётности',d.signatory?.name??''],
+   ['Дата',d.signatory?.date??'']
+  ]});
+  result.push({name:'Сноски',rows:[[warning],...Object.entries(d.footnotes).map(([number,note])=>['<'+number+'>',note])]});
  }
  return result;
 }

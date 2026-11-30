@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build741Draft,PP741_TABLES} from './pp741-report.mjs';
+import {buildDraftRevision} from './draft-revisions.mjs';
+import {prepareProtectedReport} from './protected-report-preparation.mjs';
+import {exportPreparedReport} from './prepared-report-export.mjs';
 import {build742Draft,PP742_TABLES} from './pp742-report.mjs';
 import {calculateBlock2Bundle} from './block2-bundle.mjs';
 import {block2Fixture} from '../server/block2-integration-fixture.mjs';
@@ -31,6 +34,78 @@ test('PP741 appendix 2 only verified experiment pre-release or prospective post-
  assert.equal(cell(x,1,'requiredKg'),'50000');
  const invalid={...r,releaseDate:'2026-08-31'};
  assert.equal(build741Draft({...scope,appendix:2,releaseDate:invalid.releaseDate,rows:[invalid]}).reason,'PRE_RELEASE_EXPERIMENT_SCOPE');
+});
+test('PP741 annual draft transfers verified accounting mass and rounds after summing',()=>{
+ const massEntryMapping={mappingVerified:true,reportForm:'741:1',reportTable:'1',reportRowKey:'p',fields:{grossKg:'grossMass'}};
+ const mappedRow={...row,massEntryMapping,grossKg:undefined};
+ const source={organizationId:'org',year:2026,reportForm:'741:1',reportTable:'1',reportRowKey:'p',massField:'grossMass',verified:true};
+ const massEntries=[
+  {...source,id:'a',sourceLineKey:'invoice-1:1',mass:'0.3',unit:'kg'},
+  {...source,id:'b',sourceLineKey:'invoice-1:2',mass:'0.0003',unit:'t'}
+ ];
+ const input={...scope,rows:[mappedRow],massEntries};
+ const draft=build741Draft(input);
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.equal(cell(draft,1,'grossKg'),'1');
+ assert.equal(cell(draft,1,'requiredKg'),'0.5');
+ assert.equal(build741Draft({...input,rows:[{...mappedRow,grossKg:'0'}]}).reason,'ROUNDED_MASS_INPUT_CONFLICT');
+ assert.equal(build741Draft({...input,rows:[mappedRow,{...mappedRow,id:'r2'}]}).reason,'MASS_SOURCE_MISSING_OR_REUSED');
+ assert.equal(build741Draft({...input,massEntries:[massEntries[0],{...massEntries[1],organizationId:'other'}]}).reason,'MASS_SOURCE_SCOPE');
+ assert.equal(build741Draft({...input,massEntries:[...massEntries,massEntries[0]]}).reason,'DUPLICATE_SOURCE');
+ assert.equal(build741Draft({...input,rows:[row]}).reason,'UNMAPPED_MASS_SOURCE');
+});
+test('PP741 protected draft groups accounting rows and exports source headings for both appendices',async()=>{
+ const packaging={...row,id:'p1',table:2,origin:'import_non_eaeu',name:'Упаковка ввезённого товара',materialLetter:'PAP',materialCode:'20'};
+ const annualRows=[
+  {...row,group:31,name:'Упаковка, произведённая в России'},
+  {...row,id:'r2',group:1},
+  {...row,id:'r3',group:31},
+  {...packaging,origin:'import_eaeu'}
+ ];
+ const releaseDate='2026-09-01';
+ const shipment={kind:'goods',productListed:true,classificationVerified:true};
+ const shipmentRows=[
+  {...row,origin:'import_non_eaeu',tnName:'Товар',tnved:'1234567890',shipment},
+  {...packaging,shipment:{...shipment,kind:'packaging_of_goods',packagingRopListed:true}}
+ ].map(r=>({...r,releaseDate,preRelease741RouteVerified:true}));
+ for(const [appendix,rows] of [[1,annualRows],[2,shipmentRows]]){
+  const formId='PP741_APP'+appendix;
+  const session={authenticated:true,subjectId:'subject'};
+  const request={organizationId:'org',year:2026,formId,sourceIds:['invoice-1']};
+  const prepared=await prepareProtectedReport({session,request,authorize:async()=>true,
+   loadReportContext:async()=>({...session,...request,serverEvidenceVerified:true,
+    input:{organization,attachments:[{documentId:'invoice-1',name:'Подтверждающий документ',verified:true}],
+     signatory:{name:'Тестовый подписант',date:'2026-11-30'},releaseDate,rows}})});
+  assert.equal(prepared.draft?.signatory.name,'Тестовый подписант');
+  assert.notEqual(prepared.draft.signatory.name,prepared.draft.organization.preparerName);
+  assert.equal(prepared.status,'STAGING_PREPARED_REPORT',prepared.reason);
+  const notes=prepared.draft.footnotes;
+  assert.equal(Object.keys(notes).length,appendix===1?37:12);
+  for(const table of prepared.draft.tables)for(const col of table.columns){
+   const reference=col.statutoryHeading.match(/<(\d+)>$/);
+   if(reference)assert.ok(notes[reference[1]],col.statutoryHeading);
+  }
+  const [products,packages]=prepared.draft.tables;
+  assert.deepEqual(products.rows.map(r=>[r.id,r.cells[0].value]),
+   appendix===1?[['r2','1'],['r1','2'],['r3','3']]:[['r1','1']]);
+  assert.equal(packages.rows[0].id,'p1');
+  const revision={...buildDraftRevision({...request,reportId:'mass-'+appendix,body:prepared}),persisted:true};
+  for(const format of ['html','xls','xlsx']){
+   const output=exportPreparedReport({prepared,revision,format});
+   assert.equal(output.status,'STAGING_EXPORT_PACKAGE',output.reason);
+   assert.equal(output.canFileWithAuthority,false);
+   const content=format==='xlsx'?Buffer.from(output.content,'base64').toString('utf8'):output.content;
+   assert.match(content,appendix===1?/Наименование товара &lt;2&gt;/:/Наименование товара, упаковки &lt;2&gt;/);
+   assert.match(content,appendix===1?/Наименование упаковки &lt;28&gt;/:/Наименование упаковки &lt;8&gt;/);
+   assert.match(content,/Подтверждающий документ/);
+   assert.match(content,/Тестовый подписант/);
+   assert.match(content,appendix===1?/копии документов, подтверждающих вывоз/:/уведомление о намерении самостоятельной утилизации/);
+   if(appendix===1){
+    const firstBand=content.split('Графы 15–30')[0];
+    assert.equal(firstBand.split('Группа № 31').length,2);
+   }
+  }
+ }
 });
 test('PP742 current-year rows auto-fill from actual PP741 draft and Block2 calculation',()=>{
  const massReport=build741Draft({...scope,rows:[row]});
