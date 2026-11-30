@@ -1,3 +1,4 @@
+import {attachCalculationReview} from './block2-exceptions.mjs';
 // Protected server adapter for Cabinet 2 block 2. Not an HTTP route.
 // The transport authenticates the session; browser supplies only opaque row IDs.
 import {principalContextLoader} from './principal-context-loader.mjs';
@@ -46,7 +47,7 @@ export async function authorizedBlock2Bundle(request,principal,authorize,loadRow
   shareChecks:trusted.shareChecks,costQuotes:trusted.costQuotes
  };
  const result=calculateBlock2Bundle(source,trusted.rateData,trusted.shareCatalog);
- if(result.status!=='STAGING_BLOCK2_BUNDLE')return deny(result.reason);
+ if(result.status!=='STAGING_BLOCK2_BUNDLE')return attachCalculationReview(deny(result.reason));
  return {...result,evidenceManifest:manifest,publicationAllowed:false,
   officialReportAllowed:false,canFileWithAuthority:false,
   serverSessionBound:true,requiresPersistentClaimReservation:true};
