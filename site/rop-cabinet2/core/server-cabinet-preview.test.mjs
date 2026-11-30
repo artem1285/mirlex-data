@@ -18,5 +18,8 @@ assert.equal((await serverCabinetPreview(req,async()=>({...await load(),authenti
 assert.equal((await serverCabinetPreview(req,async()=>{throw Error("down")},resolve)).reason,"SERVER_CONTEXT_LOAD_ERROR");
 assert.equal((await serverCabinetPreview(req,async()=>({...await load(),rows:[{...row,organizationId:"other"}]}),resolve)).reason,"SERVER_ROW_SCOPE_REJECTED");
 assert.equal((await serverCabinetPreview(req,load,async()=>({}))).reason,"SERVER_EVIDENCE_REJECTED");
-assert.equal((await serverCabinetPreview(req,async()=>({...await load(),rows:[{...row,massInput:{...mass,grossKg:"100001"}}]}),resolve)).reason,"MASS_ROUNDING_REVIEW");
+const fractional=await serverCabinetPreview(req,async()=>({...await load(),rows:[{...row,massInput:{...mass,grossKg:"100001"}}]}),resolve);
+assert.equal(fractional.status,"STAGING_SETTLEMENT");
+assert.deepEqual(fractional.details[0].feeMassKgExact,{numerator:"1",denominator:"2"});
+assert.equal(fractional.totalPayableKopecks,"1000");
 console.log("10 server boundary assertions passed");
