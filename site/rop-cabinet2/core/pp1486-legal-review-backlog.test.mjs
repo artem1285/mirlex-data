@@ -62,3 +62,24 @@ test('malformed dataset input fails closed without throwing',()=>{
   assert.equal(r.releaseAllowed,false);
  }
 });
+
+test('valid-looking claim cannot survive unrelated invalid evidence',()=>{
+ const valid={appendix:1,field:'declarationNumber',
+  officialDocumentUrl:'https://publication.pravo.gov.ru/document/0001202401010001',
+  officialHeading:'Synthetic heading',reviewer:'test',signedTextCompared:true,footnotesCompared:true};
+ const r=build1486LegalReviewBacklog(load(),[valid,{appendix:2,field:'tnved'}]);
+ assert.ok(r.errors.includes('INCOMPLETE_EVIDENCE'));
+ assert.equal(r.awaitingReview,20);
+ assert.ok(r.records.every(x=>x.reviewStatus==='AWAITING_SIGNED_FORM_COMPARISON'));
+ assert.equal(r.releaseAllowed,false);
+});
+test('matrix corruption cannot retain claimed legal review status',()=>{
+ const data=load(); data.forms.pop();
+ const r=build1486LegalReviewBacklog(data,[{appendix:1,field:'declarationNumber',
+  officialDocumentUrl:'https://publication.pravo.gov.ru/document/0001202401010001',
+  officialHeading:'Synthetic heading',reviewer:'test',signedTextCompared:true,footnotesCompared:true}]);
+ assert.ok(r.errors.includes('MISSING_APPENDIX:3'));
+ assert.equal(r.awaitingReview,r.trackedFieldCount);
+ assert.ok(r.records.every(x=>x.reviewStatus==='AWAITING_SIGNED_FORM_COMPARISON'));
+ assert.equal(r.releaseAllowed,false);
+});
