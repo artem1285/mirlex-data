@@ -3,6 +3,7 @@
 // official reports, authorize clients, reserve claims, or certify legal evidence.
 import {calculateRoutedCabinet} from './routed-cabinet.mjs';
 import {priorExportCandidate} from './export-adjustment.mjs';
+import {expandPriorExports} from './mixed-export.mjs';
 import {validateActShape} from './act762-shape.mjs';
 import {check742Act} from './pp742-rules.mjs';
 import {checkRegistryEvidence} from './recycler-evidence.mjs';
@@ -139,7 +140,9 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   }
  }
  const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set(),priorLotTotals=new Map();
- for(const p of input.priorExports||[]) {
+ const expanded=expandPriorExports(input.priorExports||[],input.organizationId,input.year);
+ if(expanded.status!=='STAGING')return deny(expanded.reason,'priorExports');
+ for(const p of expanded.claims) {
   if(!p || !safeId(p.id) || usedPriorIds.has(p.id) || p.organizationId!==input.organizationId ||
      p.year!==input.year || p.calculationYear!==input.year ||
      p.lot?.organizationId!==input.organizationId)
@@ -195,7 +198,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    }else return deny('PRIOR_EXPORT_APPLICATION_SCOPE','priorExports');
    applied=true;
   }
-  results.priorExports.push({id:p.id,...r,appliedToPayable:applied});
+  results.priorExports.push({id:p.id,...r,appliedToPayable:applied,parentLotId:p.parentLot?.id||null});
  }
 
  const effectiveRows=massBoundRows.map(r=>{
