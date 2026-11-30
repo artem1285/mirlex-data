@@ -39,3 +39,16 @@ test('structural corruption blocks legal review readiness',()=>{
  assert.ok(r.errors.includes('MISSING_APPENDIX:3'));
  assert.equal(r.releaseAllowed,false);
 });
+
+test('invalid or non-official evidence URLs cannot claim independent review',()=>{
+ for(const officialDocumentUrl of ['https://','http://publication.pravo.gov.ru/doc','https://example.com/doc',
+ 'https://user:pass@publication.pravo.gov.ru/doc','https://publication.pravo.gov.ru/doc\n']) {
+  const r=build1486LegalReviewBacklog(load(),[{
+   appendix:1,field:'declarationNumber',officialDocumentUrl,
+   officialHeading:'Synthetic heading',reviewer:'test',signedTextCompared:true,footnotesCompared:true
+  }]);
+  assert.ok(r.errors.includes('INCOMPLETE_EVIDENCE'));
+  assert.equal(r.awaitingReview,20);
+  assert.equal(r.releaseAllowed,false);
+ }
+});
