@@ -23,7 +23,7 @@ try{
  grossKg='200';const second=await save();assert.equal(second.status,'STAGING_SAVED_REPORT',second.reason);assert.equal(second.revision.version,2);assert.equal(second.revision.previousDigest,first.revision.digest);
  const old=await download(1,'json');assert.equal(old.status,'STAGING_EXPORT_PACKAGE',old.reason);
  const data=JSON.parse(old.content).payload.prepared;assert.equal(data.draft.tables[0].rows[0].cells.find(c=>c.key==='grossKg').value,'100');
- const html=await download(2);assert.equal(html.status,'STAGING_EXPORT_PACKAGE',html.reason);assert.ok(html.content.includes('&lt;организация&gt;'));assert.ok(html.content.includes('НЕ ДЛЯ ПОДАЧИ'));
+ const html=await download(2);assert.equal(html.status,'STAGING_EXPORT_PACKAGE',html.reason);assert.ok(html.content.includes('&lt;организация&gt;'));assert.ok(html.content.includes('НЕ ДЛЯ ПОДАЧИ'));assert.ok(html.content.includes('Графы 1–14'));assert.ok(html.content.includes('Графы 15–30'));assert.ok(html.content.includes('Графы 31–34'));
  const excel=await download(2,'xls');assert.equal(excel.status,'STAGING_EXPORT_PACKAGE',excel.reason);assert.ok(excel.content.includes('ss:Type="String">=1+1'));
  const xlsx=await download(2,'xlsx');assert.equal(xlsx.status,'STAGING_EXPORT_PACKAGE',xlsx.reason);assert.equal(xlsx.encoding,'base64');assert.equal(Buffer.from(xlsx.content,'base64').readUInt32LE(0),0x04034b50);
  assert.equal((await download(2,'html',{session:{authenticated:true,subjectId:'other'}})).reason,'FORBIDDEN');
