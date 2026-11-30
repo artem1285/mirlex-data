@@ -27,6 +27,6 @@ export function allocateOffset({organizationId,year,forms,decisions}){
  return {status:'STAGING',forms:result.map(f=>{
   const exact=subtractMoney(readMoney(f.exactGrossKopecks),[BigInt(f.offsetKopecks),1n]);
   return {...f,payableKopecks:displayMoney(exact),exactPayableKopecks:moneyJson(exact),
-   moneyRoundingReviewRequired:f.exactGrossKopecks.denominator!=='1'||exact[1]!==1n};
+   moneyRoundingReviewRequired:f.moneyAdjustmentRoundingReview===true||f.exactGrossKopecks.denominator!=='1'||exact[1]!==1n};
  }),publicationAllowed:false,requiresTransactionalReservation:true};
 }
