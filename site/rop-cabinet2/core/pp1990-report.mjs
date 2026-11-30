@@ -1,3 +1,4 @@
+import {experimentFee1990} from './experiment-core.mjs';
 import {lookupRate} from './rate-core.mjs';
 // PP1990 app.1 draft, internal short labels; not a certified filing form.
 // Derive all numeric values from the authenticated block2 calculation.
@@ -105,4 +106,66 @@ export function build1990App2Draft({organizationId,year,organization,massReport,
  }catch{return bad('INVALID_CALCULATION_VALUES');}
  if(attachments.some(a=>!a||!nonempty(a.name)||!nonempty(a.documentId)||a.verified!==true))return bad('ATTACHMENT_UNVERIFIED');
  return {status:'STAGING_REPORT_DRAFT',formId:'PP1990_APP2',organizationId,year,releaseDate:massReport.releaseDate,organization:profile,tables,attachments,source:{edition:'2025-12-30',source},officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+}
+
+// PP1990 app.3: annual import fee. The verified source mapping must come
+// from the applicable mass/recycling report; note 4 determines blank columns.
+const exports3=['exportKg','exporters','exportDocs'];
+const components3=['componentsKg','selfComponentsKg','transferredComponentsKg','componentRecipients','componentDocs','endProductNames','endProductCodes'];
+const annualTail=['obligationKg','normPercent','requiredKg','prepaidKg','paymentDocs','creditedKg','feeMassKg',...rate.slice(0,4),'guaranteeFeeRub','guaranteeDocs','keyRatePercent','deductionRub','netFeeRub','note'];
+export const PP1990_APP3_TABLES=[
+ {table:1,columns:cols(['number','name','tnName','tnved','grossKg',...exports3,...components3,...annualTail])},
+ {table:2,columns:cols([...packs,'grossKg',...exports3,...annualTail])}
+];
+export function build1990App3Draft({organizationId,year,organization,calculation,rateData,rows,attachments,serverEvidenceVerified}={}){
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile||!profile.roles.includes('importer')||serverEvidenceVerified!==true||![2026,2027].includes(year)||calculation?.status!=='STAGING_BLOCK2_BUNDLE'||calculation.organizationId!==organizationId||calculation.year!==year||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return bad('REPORT_CONTEXT_REQUIRED');
+ const settlement=calculation.results?.settlement;
+ if(!settlement||settlement.moneyRoundingReviewRequired===true)return bad('MONEY_ROUNDING_REVIEW');
+ // Grouped security is calculated in Block2, but exact form allocation of
+ // expense/reference fields needs its own mapping; never duplicate expense.
+ if(calculation.results.guaranteeClaims?.length)return bad('GROUP_GUARANTEE_FORM_MAPPING_REVIEW');
+ const tables=PP1990_APP3_TABLES.map(t=>({...t,rows:[]}));
+ const ids=new Set(),sources=new Set(),sums=new Map();
+ try{
+  for(const r of rows){
+   if(!r||!nonempty(r.calculationRowId)||ids.has(r.calculationRowId)||!nonempty(r.sourceRowId)||sources.has(r.sourceRowId)||r.organizationId!==organizationId||r.year!==year||r.sourceMappingVerified!==true||r.annualImportAggregationVerified!==true||r.sourceVerified!==true||!nonempty(r.name)||!Number.isInteger(r.group)||![1,2].includes(r.table)||!['mass_fields','omit_per_note4'].includes(r.sourceMode))return bad('IMPORT_SOURCE_MAPPING_REQUIRED',r?.calculationRowId);
+   ids.add(r.calculationRowId);sources.add(r.sourceRowId);
+   if(r.table===1&&(!nonempty(r.tnName)||!nonempty(r.tnved))||r.table===2&&![r.materialLetter,r.materialCode,r.okpd,r.tnved].some(nonempty))return bad('PRODUCT_IDENTITY_REQUIRED',r.calculationRowId);
+   const detail=settlement.details.filter(d=>d.id===r.calculationRowId);
+   if(detail.length!==1||detail[0].status!=='STAGING_CALCULATION')return bad('EXPERIMENT_CALCULATION_REQUIRED',r.calculationRowId);
+   const d=detail[0],target=tables.find(t=>t.table===r.table);
+   const obligation=parse(r.obligationKg),norm=parse(r.normPercent),required=parse(r.requiredKg);
+   if(!Number.isInteger(r.normPercent)||r.normPercent<0||r.normPercent>100||!eq(required,[obligation[0]*norm[0],obligation[1]*norm[1]*100n]))return bad('NORMATIVE_MASS_CONFLICT',r.calculationRowId);
+   if(r.sourceMode==='mass_fields'){
+    const gross=parse(r.grossKg),exp=parse(r.exportKg),comp=r.table===1?parse(r.componentsKg):[0n,1n];
+    if(!eq(subtractMoney(subtractMoney(gross,exp),comp),obligation))return bad('IMPORT_MASS_BALANCE',r.calculationRowId);
+    if(exp[0]>0n&&(!nonempty(r.exporters)||!nonempty(r.exportDocs)||r.exportEvidenceVerified!==true))return bad('EXPORT_EVIDENCE_REQUIRED',r.calculationRowId);
+    if(r.table===1&&(!eq(addMoney(parse(r.selfComponentsKg),parse(r.transferredComponentsKg)),comp)||comp[0]>0n&&(!nonempty(r.endProductNames)||!nonempty(r.endProductCodes)||r.componentEvidenceVerified!==true)||parse(r.transferredComponentsKg)[0]>0n&&(!nonempty(r.componentRecipients)||!nonempty(r.componentDocs))))return bad('COMPONENT_EVIDENCE_REQUIRED',r.calculationRowId);
+   }else if(r.note4ApplicabilityVerified!==true||r.recyclingReportVerified!==true)return bad('NOTE4_SOURCE_REQUIRED',r.calculationRowId);
+   const lookup=lookupRate(rateData,year,r.group,r.tyreEvidence);
+   if(lookup.status!=='STAGING_RATE')return bad(lookup.reason,r.calculationRowId);
+   const base=parse(lookup.baseRubPerTonne),k=parse(lookup.coefficient),s=[base[0]*k[0],base[1]*k[1]];
+   if(s[0]*100n%s[1]!==0n||s[0]*100n/s[1]>BigInt(Number.MAX_SAFE_INTEGER))return bad('RATE_PRECISION_REVIEW',r.calculationRowId);
+   const p=experimentFee1990({requiredKg:r.requiredKg,prepaidKg:r.prepaidKg,creditedKg:r.creditedKg,rateKopecksPerTonne:Number(s[0]*100n/s[1]),guaranteeFeeKopecks:r.guaranteeFeeKopecks,keyRateBasisPoints:r.keyRateBasisPoints,securityScope:r.securityScope,verified:true});
+   if(p.status!=='STAGING_CALCULATION'||!eq(readMoney(p.gross),readMoney(d.gross))||!eq(readMoney(p.deduction),readMoney(d.deduction))||!eq(readMoney(p.feeAfterDeduction),readMoney(d.feeAfterDeduction))||p.remainingKgExact!==d.remainingKgExact)return bad('EXPERIMENT_CALCULATION_CONFLICT',r.calculationRowId);
+   if(parse(r.prepaidKg)[0]>0n&&(!nonempty(r.paymentDocs)||r.paymentEvidenceVerified!==true))return bad('PAYMENT_EVIDENCE_REQUIRED',r.calculationRowId);
+   if(parse(r.creditedKg)[0]>0n&&r.recyclingReportVerified!==true)return bad('RECYCLING_REPORT_REQUIRED',r.calculationRowId);
+   if((r.guaranteeFeeKopecks||0)>0&&(!nonempty(r.guaranteeDocs)||r.guaranteeEvidenceVerified!==true))return bad('GUARANTEE_EVIDENCE_REQUIRED',r.calculationRowId);
+   const row={...r,number:String(target.rows.length+1),feeMassKg:p.remainingKgExact,baseRubPerTonne:decimal(base),coefficient:decimal(k),rateRubPerTonne:decimal(s),feeRub:rub(readMoney(p.gross)),guaranteeFeeRub:rub([BigInt(r.guaranteeFeeKopecks||0),1n]),keyRatePercent:decimal([BigInt(r.keyRateBasisPoints||0),100n]),deductionRub:rub(readMoney(p.deduction)),netFeeRub:rub(readMoney(p.feeAfterDeduction))};
+   if(r.sourceMode==='omit_per_note4')for(const key of ['grossKg',...exports3,...components3])row[key]=null;
+   target.rows.push({id:r.calculationRowId,group:r.group,sourceRefs:[r.sourceRowId,r.calculationRowId],cells:target.columns.map(c=>({...c,value:row[c.key]??null}))});
+   sums.set(r.table,addMoney(sums.get(r.table)||[0n,1n],readMoney(p.feeAfterDeduction)));
+  }
+  for(const t of tables){
+   const forms=settlement.forms.filter(f=>f.id==='APP3_T'+t.table);
+   if(!t.rows.length){if(forms.length&&readMoney(forms[0].exactGrossKopecks)[0]!==0n)return bad('MISSING_CALCULATION_ROWS');continue;}
+   if(forms.length!==1)return bad('FORM_TOTAL_MISSING');
+   const f=forms[0],gross=readMoney(f.exactGrossKopecks),offset=[BigInt(f.offsetKopecks),1n],payable=readMoney(f.exactPayableKopecks);
+   if(!eq(sums.get(t.table),gross)||!eq(subtractMoney(gross,offset),payable))return bad('ADJUSTMENT_FORM_MAPPING_REVIEW');
+   t.summary={grossRub:rub(gross),offsetRub:rub(offset),offsetDecisionRefs:[...f.decisionRefs],payableRub:rub(payable)};
+  }
+ }catch{return bad('INVALID_CALCULATION_VALUES');}
+ if(attachments.some(a=>!a||!nonempty(a.name)||!nonempty(a.documentId)||a.verified!==true))return bad('ATTACHMENT_UNVERIFIED');
+ return {status:'STAGING_REPORT_DRAFT',formId:'PP1990_APP3',organizationId,year,organization:profile,tables,attachments,source:{edition:'2025-12-30',source},officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
