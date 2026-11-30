@@ -5,6 +5,18 @@ export function audit1486TrackedForms(data) {
   if (!data || data.status!=='STAGING' || data.resolution!=='1486' || !Array.isArray(data.forms)) {
     return {valid:false,releaseAllowed:false,errors:['INVALID_DATASET']};
   }
+  // Repository metadata sanity only; this does not certify the legal effective period.
+  const validDay=(value)=>{
+    if(typeof value!=='string'|| !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    const [y,m,d]=value.split('-').map(Number);
+    if(y<1||m<1||m>12||d<1) return false;
+    const leap=y%4===0&&(y%100!==0||y%400===0);
+    return d<=[31,leap?29:28,31,30,31,30,31,31,30,31,30,31][m-1];
+  };
+  if(!validDay(data.effectiveFrom)||!validDay(data.effectiveUntilExclusive)||
+     (validDay(data.effectiveFrom)&&validDay(data.effectiveUntilExclusive)&&data.effectiveFrom>=data.effectiveUntilExclusive)) {
+    errors.push('INVALID_EFFECTIVE_WINDOW');
+  }
   const seen=new Set();
   for (const form of data.forms) {
     if (!form || !Number.isInteger(form.appendix) || ![1,2,3].includes(form.appendix)) {
