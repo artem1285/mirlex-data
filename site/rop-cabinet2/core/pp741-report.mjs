@@ -12,12 +12,12 @@ export const PP741_TABLES=Object.freeze([
  t('741:1:1',1,1,[
  ['number','№ п/п'],['name','Наименование товара'],['okpd','ОКПД 2'],['tnName','Наименование позиции ТН ВЭД ЕАЭС'],['tnved','ТН ВЭД ЕАЭС'],
  ['grossKg','Масса товара всего, кг'],['defectiveKg','Масса брака, кг'],['secondaryProductKg','Масса продукции из вторсырья, кг'],['secondaryShare','Доля вторсырья'],['secondaryDocs','Документы о вторсырье'],
- ['exportKg','Вывоз текущего периода, кг'],['priorExportKg','Вывоз товара прошлых периодов, кг'],['exporters','Лица, осуществившие вывоз'],['exportDocs','Документы вывоза'],
+ ['exportKg','Вывоз текущего периода, кг'],['priorExportKg','Вывоз товара прошлых периодов с уплаченным экосбором, кг'],['exporters','Лица, осуществившие вывоз'],['exportDocs','Документы вывоза'],
  ['componentsKg','Масса товара для использования как сырьё и комплектующие, кг'],['selfComponentsKg','Использовано самостоятельно, кг'],['transferredComponentsKg','Передано другим лицам, кг'],['componentRecipients','Получатели товара'],['componentDocs','Документы передачи'],['endProductNames','Наименования конечной продукции'],['endProductCodes','Коды конечной продукции'],
  ['inputName','Иной используемый товар: наименование ОКПД 2'],['inputOkpd','Иной используемый товар: код ОКПД 2'],['inputTnName','Иной используемый товар: наименование ТН ВЭД'],['inputTnved','Иной используемый товар: код ТН ВЭД'],
  ['inputKg','Масса используемого товара всего, кг'],['ownInputKg','Собственный используемый товар, кг'],['receivedInputKg','Принятый от других лиц товар, кг'],['inputSuppliers','Поставщики используемого товара'],['inputDocs','Документы приёма'],
  ['obligationKg','Масса, в отношении которой возникает обязанность утилизации, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']]),
- t('741:1:2',1,2,[['number','№ п/п'],['name','Наименование упаковки'],['materialLetter','Буквенное обозначение материала'],['materialCode','Цифровой код материала'],['okpd','ОКПД 2'],['tnved','ТН ВЭД ЕАЭС'],['grossKg','Масса упаковки ввезённых товаров, кг'],['exportKg','Вывоз текущего периода, кг'],['priorExportKg','Вывоз упаковки прошлых периодов, кг'],['exporters','Лица, осуществившие вывоз'],['exportDocs','Документы вывоза'],['obligationKg','Масса упаковки, в отношении которой возникает обязанность, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']]),
+ t('741:1:2',1,2,[['number','№ п/п'],['name','Наименование упаковки'],['materialLetter','Буквенное обозначение материала'],['materialCode','Цифровой код материала'],['okpd','ОКПД 2'],['tnved','ТН ВЭД ЕАЭС'],['grossKg','Масса упаковки ввезённых товаров, кг'],['exportKg','Вывоз текущего периода, кг'],['priorExportKg','Вывоз упаковки прошлых периодов с уплаченным экосбором, кг'],['exporters','Лица, осуществившие вывоз'],['exportDocs','Документы вывоза'],['obligationKg','Масса упаковки, в отношении которой возникает обязанность, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']]),
  t('741:2:1',2,1,[['number','№ п/п'],['name','Наименование товара, упаковки'],['tnName','Наименование позиции ТН ВЭД ЕАЭС'],['tnved','ТН ВЭД ЕАЭС'],['grossKg','Масса ввезённого товара, упаковки, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']]),
  t('741:2:2',2,2,[['number','№ п/п'],['name','Наименование упаковки'],['materialLetter','Буквенное обозначение материала'],['materialCode','Цифровой код материала'],['okpd','ОКПД 2'],['tnved','ТН ВЭД ЕАЭС'],['grossKg','Масса упаковки ввезённых товаров, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']])
 ]);
@@ -50,6 +50,7 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
   const gross=BigInt(r.grossKg);let obligation=gross;
   if(appendix===1){
    if(!int(r.exportKg)||!int(r.priorExportKg)||!int(r.table===1?r.componentsKg:'0'))return fail('MASS_FIELDS_REQUIRED',r.id);
+   if(BigInt(r.priorExportKg)>0n&&r.priorExportFeePaidVerified!==true)return fail('PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED',r.id);
    if((BigInt(r.exportKg)>0n||BigInt(r.priorExportKg)>0n)&&(!text(r.exportDocs)||!text(r.exporters)||r.exportEvidenceVerified!==true))return fail('EXPORT_EVIDENCE_REQUIRED',r.id);
    const comp=r.table===1?BigInt(r.componentsKg):0n;
    if(gross<BigInt(r.exportKg)+comp)return fail('NEGATIVE_OBLIGATION',r.id);
