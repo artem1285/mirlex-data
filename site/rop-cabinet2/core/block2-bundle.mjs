@@ -8,6 +8,7 @@ import {check742Act} from './pp742-rules.mjs';
 import {checkRegistryEvidence} from './recycler-evidence.mjs';
 import {assessAllocation} from './allocation-guard.mjs';
 import {allocateGuarantee} from './guarantee1990.mjs';
+import {settleAdjustments} from './settlement-adjustments.mjs';
 import {aggregateMass} from './mass-rounding.mjs';
 import {assessShare} from './mandatory-share.mjs';
 import {lookupRate,compareCosts} from './rate-core.mjs';
@@ -68,8 +69,8 @@ function verifyClaimLinks(input) {
 /**
  * input must be assembled from authenticated, organization-scoped server records.
  * Returns a coherent INTERNAL staging bundle, not a production or filing result.
- * Prior-year export candidates and guarantee deductions are kept OUT of payable
- * amounts until dedicated legal and persistent-reservation rules are completed.
+ * Apply monetary adjustments only when server-supplied legal mapping and
+ * persistent reservation are confirmed; unconfirmed candidates remain separate.
  */
 export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
  if(!input || !safeId(input.organizationId) || !validYear(input.year) ||
@@ -107,6 +108,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   settlement:base,priorExports:[],actChecks:[],guaranteeClaims:null,
   massAggregation:null,shareChecks:[],costQuotes:[]
  };
+ const adjustments=[];
  const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set(),priorLotTotals=new Map();
  for(const p of input.priorExports||[]) {
   if(!p || !safeId(p.id) || usedPriorIds.has(p.id) || p.organizationId!==input.organizationId ||
@@ -141,7 +143,18 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    settlement:p.lot.settlement});
   const r=priorExportCandidate(p);
   if(r.status!=='STAGING_CANDIDATE')return deny(r.reason,'priorExports');
-  results.priorExports.push({id:p.id,...r,appliedToPayable:false});
+  let applied=false;
+  if(p.application!==undefined){
+   const a=p.application;
+   if(r.kind!=='fee_reduction'||!a||a.legalMappingVerified!==true||a.persistentReservationVerified!==true||
+     !input.rows.some(x=>x.formId===a.formId&&x.productKey===p.lot.productKey))
+    return deny('PRIOR_EXPORT_APPLICATION_SCOPE','priorExports');
+   adjustments.push({id:'export:'+p.id,organizationId:input.organizationId,year:input.year,
+    formId:a.formId,kind:'prior_export_fee',amount:r.candidateKopecks,
+    legalMappingVerified:true,persistentReservationVerified:true});
+   applied=true;
+  }
+  results.priorExports.push({id:p.id,...r,appliedToPayable:applied});
  }
 
  const actIds=new Set();
@@ -186,7 +199,31 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    });
    if(candidate.status!=='STAGING')return deny(candidate.reason,'guaranteeClaims');
    results.guaranteeClaims ??= [];
-   results.guaranteeClaims.push({id:c.id,...candidate,appliedToPayable:false});
+   let applied=false;
+   if(c.application!==undefined){
+    if(c.application?.legalMappingVerified!==true||c.application?.persistentReservationVerified!==true)
+     return deny('GUARANTEE_APPLICATION_EVIDENCE','guaranteeClaims');
+    for(const g of c.guarantees){
+     if(g.financialLedgerVerified!==true||g.documentVerified!==true)
+      return deny('GUARANTEE_DOCUMENT_UNVERIFIED','guaranteeClaims');
+    }
+    for(const x of c.rows){
+     const row=input.rows.find(r=>r.id===x.id),p=base.details.find(d=>d.id===x.id);
+     const m=row?.experimentAmounts;
+     if(!m||!p?.gross||row.formId!=='APP3_'+x.table||m.guaranteeFeeKopecks!==0||
+        m.requiredKg!==x.requiredKg||m.prepaidKg!==x.prepaidKg||m.creditedKg!==x.creditedKg||
+        BigInt(p.gross.numerator)!==BigInt(x.grossKopecks)*BigInt(p.gross.denominator))
+      return deny('GUARANTEE_BASE_MISMATCH','guaranteeClaims');
+    }
+    for(const x of candidate.rows){
+     const row=input.rows.find(r=>r.id===x.rowId);
+     adjustments.push({id:'guarantee:'+c.id+':'+x.rowId,organizationId:input.organizationId,
+      year:input.year,formId:row.formId,rowId:x.rowId,kind:'guarantee',amount:x.deduction,
+      legalMappingVerified:true,persistentReservationVerified:true});
+    }
+    applied=true;
+   }
+   results.guaranteeClaims.push({id:c.id,...candidate,appliedToPayable:applied});
   }
  }
 
@@ -222,6 +259,12 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   if(x.status!=='PRELIMINARY')return deny(x.reason,'costQuotes');
   results.costQuotes.push({id:c.id,...x,appliedToPayable:false});
  }
+ if(adjustments.length){
+  const adjusted=settleAdjustments({settlement:base,rows:input.rows,adjustments,
+   organizationId:input.organizationId,year:input.year,decisions:input.decisions});
+  if(adjusted.status!=='STAGING_SETTLEMENT')return deny(adjusted.reason,'adjustments');
+  results.settlement=adjusted;
+ }
  return {
   status:'STAGING_BLOCK2_BUNDLE',
   organizationId:input.organizationId,year:input.year,
@@ -230,10 +273,10 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    originAndExperimentRoutes:'STAGING_PASS',
    annualMassAndSecondary:'STAGING_PASS',
    carryoverAndFee:'STAGING_PASS',
-   priorExport:'CANDIDATE_NOT_APPLIED',
+   priorExport:results.priorExports.some(x=>x.appliedToPayable)?'VERIFIED_ADJUSTMENT_APPLIED':'CANDIDATE_NOT_APPLIED',
    actAndRegistry:results.actChecks.length?'STAGING_CHECKED':'NOT_PROVIDED',
    recyclingClaims:input.allocationControl?'STAGING_RECONCILED':'NO_CURRENT_CLAIMS',
-   guarantee:'CANDIDATE_NOT_APPLIED',
+   guarantee:results.guaranteeClaims?.some(x=>x.appliedToPayable)?'VERIFIED_ADJUSTMENT_APPLIED':'CANDIDATE_NOT_APPLIED',
    offsets:'SERVER_DECISIONS_ONLY',
    massRounding:'TECHNICAL_AGGREGATION_ONLY',
    comparison:'INFORMATION_ONLY'
