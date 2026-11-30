@@ -9,10 +9,12 @@ const scope={organizationId:'org',year:2026,organization,attachments:[],serverEv
 const cell=(d,k)=>d.tables[0].rows[0].cells.find(x=>x.key===k).value;
 test('PP750 numbered tables and prepayment-adjusted obligation feed recycling report',()=>{
  assert.deepEqual(PP750_TABLES.map(t=>t.columns.length),[25,20,19,21]);
- const row={...scope,id:'r',sourceRowId:'annual1',table:1,group:1,sourceVerified:true,experimentAnnualRouteVerified:true,origin:'import_non_eaeu',name:'Товар',tnved:'1234567890',tnName:'Позиция',periodSplitVerified:true,normVerified:true,grossKg:'100',outsideExperimentKg:'50',experimentKg:'50',exportKg:'10',priorExportKg:'20',exporters:'Самостоятельно',exportDocs:'ДТ',exportEvidenceVerified:true,componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:50,prepaidKg:'5',paymentDocs:'Платеж',paymentEvidenceVerified:true};
+ assert.ok(PP750_TABLES.every(t=>t.columns.every(c=>/[А-Яа-яЁё]/.test(c.label))));
+ const row={...scope,id:'r',sourceRowId:'annual1',table:1,group:1,sourceVerified:true,experimentAnnualRouteVerified:true,origin:'import_non_eaeu',name:'Товар',tnved:'1234567890',tnName:'Позиция',periodSplitVerified:true,normVerified:true,grossKg:'100',outsideExperimentKg:'50',experimentKg:'50',exportKg:'10',priorExportKg:'20',priorExportFeePaidVerified:true,exporters:'Самостоятельно',exportDocs:'ДТ',exportEvidenceVerified:true,componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:50,prepaidKg:'5',paymentDocs:'Платеж',paymentEvidenceVerified:true};
  const m=build750Draft({...scope,appendix:2,rows:[row]});
  assert.equal(m.status,'STAGING_REPORT_DRAFT',m.reason);assert.equal(cell(m,'obligationKg'),'90');assert.equal(cell(m,'remainingObligationKg'),'40');
  assert.equal(build750Draft({...scope,appendix:2,rows:[{...row,experimentKg:'49'}]}).reason,'MASS_BALANCE_CONFLICT');
+ assert.equal(build750Draft({...scope,appendix:2,rows:[{...row,priorExportFeePaidVerified:false}]}).reason,'PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED');
  const r={...scope,id:'u',sourceRowId:'r',table:1,group:1,sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'30',priorKg:'5',priorReportVerified:true,selfRecycledKg:'0',contractRecycledKg:'30',registryNumber:'reg',actRefs:'act',contractRefs:'contract',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'30'};
  const d=build750Draft({...scope,appendix:3,massReport:m,rows:[r]});assert.equal(d.status,'STAGING_REPORT_DRAFT',d.reason);assert.equal(cell(d,'creditedKg'),'35');assert.equal(cell(d,'feeMassKg'),'5');assert.equal(d.canFileWithAuthority,false);
 });
