@@ -179,3 +179,17 @@ test('duplicate secondary identifiers and cross-claim guarantee reuse fail close
  const act={id:'act',organizationId:'o',year:2026,act:{}};
  assert.equal(run({actChecks:[act,act]}).status,'BLOCKED');
 });
+
+test('two PP1486 claims on the same old lot cannot cumulatively exceed original mass',()=>{
+ const lot={id:'lot',organizationId:'o',productKey:'p',year:2025,
+  verified:true,originalMassGrams:'100000000',previouslyExportedGrams:'0',
+  homogeneousSettlementVerified:true,settlement:'fee_paid',
+  originalPaidKopecks:'50000000',paymentReference:'pay',paymentVerified:true};
+ const make=(id,grams)=>({id,organizationId:'o',year:2026,
+  calculationYear:2026,lot,allocations:[{id:'a'+id,sourceKey:'dt:'+id,
+   lotId:'lot',organizationId:'o',productKey:'p',exportYear:2026,
+   evidenceVerified:true,previouslyClaimed:false,grams}]});
+ assert.equal(run({priorExports:[make('p1','60000000'),make('p2','30000000')]}).status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(run({priorExports:[make('p1','60000000'),make('p2','60000000')]}).reason,'PRIOR_LOT_OVERALLOCATED');
+ assert.equal(run({priorExports:[make('p1','NaN')]}).reason,'PRIOR_LOT_MASS_INVALID');
+});
