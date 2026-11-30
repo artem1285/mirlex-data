@@ -1,3 +1,4 @@
+import {lookupRate} from './rate-core.mjs';
 // PP1990 app.1 draft, internal short labels; not a certified filing form.
 // Derive all numeric values from the authenticated block2 calculation.
 import {reportOrganization} from './report-organization.mjs';
@@ -67,4 +68,41 @@ export function build1990App1Draft({organizationId,year,organization,massReport,
  }catch(e){return bad(e.message==='REPORT_PRECISION_REVIEW'?e.message:'INVALID_CALCULATION_VALUES');}
  if(attachments.some(a=>!a||!nonempty(a.name)||!nonempty(a.documentId)||a.verified!==true))return bad('ATTACHMENT_UNVERIFIED');
  return {status:'STAGING_REPORT_DRAFT',formId:'PP1990_APP1',organizationId,year,organization:profile,tables,attachments,source:{edition:'2025-12-30',source},officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+}
+
+// PP1990 app.2: pre-release fee, not annual settlement and no offsets.
+export const PP1990_APP2_TABLES=[
+ {table:1,columns:cols(['number','name','tnName','tnved','grossKg','normPercent','requiredKg',...rate])},
+ {table:2,columns:cols([...packs,'grossKg','normPercent','requiredKg',...rate])}
+];
+export function build1990App2Draft({organizationId,year,organization,massReport,rateData,rows,attachments,serverEvidenceVerified}={}){
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile||!profile.roles.includes('importer')||serverEvidenceVerified!==true||!Number.isInteger(year)||massReport?.formId!=='PP741_APP2'||massReport.status!=='STAGING_REPORT_DRAFT'||massReport.organizationId!==organizationId||massReport.year!==year||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return bad('REPORT_CONTEXT_REQUIRED');
+ const tables=PP1990_APP2_TABLES.map(t=>({...t,rows:[]}));
+ const used=new Set(),sums=new Map();
+ try{
+  for(const r of rows){
+   if(!r||!nonempty(r.massRowId)||used.has(r.massRowId)||r.preReleasePaymentRouteVerified!==true)return bad('PRE_RELEASE_PAYMENT_ROUTE_REQUIRED',r?.massRowId);
+   used.add(r.massRowId);
+   const hits=massReport.tables.flatMap(t=>t.rows.filter(x=>x.id===r.massRowId).map(x=>({t,x})));
+   if(hits.length!==1)return bad('SOURCE_ROW_MISSING',r.massRowId);
+   const {t,x}=hits[0],m=Object.fromEntries(x.cells.map(c=>[c.key,c.value]));
+   const target=tables.find(t=>t.table===r.table);
+   if(!target||r.table!==t.table||r.group!==x.group)return bad('SOURCE_GROUP_CONFLICT',r.massRowId);
+   const gross=parse(m.grossKg),norm=parse(m.normPercent),required=parse(m.requiredKg);
+   if(!eq(required,[gross[0]*norm[0],gross[1]*norm[1]*100n]))return bad('SOURCE_MASS_CONFLICT',r.massRowId);
+   const lookup=lookupRate(rateData,year,x.group,r.tyreEvidence);
+   if(lookup.status!=='STAGING_RATE')return bad(lookup.reason,r.massRowId);
+   const base=parse(lookup.baseRubPerTonne),k=parse(lookup.coefficient),s=[base[0]*k[0],base[1]*k[1]];
+   const fee=[required[0]*s[0]*100n,required[1]*s[1]*1000n];
+   if(fee[0]%fee[1]!==0n)return bad('MONEY_ROUNDING_REVIEW',r.massRowId);
+   const row={...m,number:String(target.rows.length+1),baseRubPerTonne:decimal(base),coefficient:decimal(k),rateRubPerTonne:decimal(s),feeRub:rub(fee)};
+   target.rows.push({id:r.massRowId,group:x.group,sourceRefs:[r.massRowId],cells:target.columns.map(c=>({...c,value:row[c.key]??null}))});
+   sums.set(r.table,addMoney(sums.get(r.table)||[0n,1n],fee));
+  }
+  if(massReport.tables.flatMap(t=>t.rows).some(r=>!used.has(r.id)))return bad('MISSING_CALCULATION_ROWS');
+  for(const t of tables)t.summary={payableRub:rub(sums.get(t.table)||[0n,1n])};
+ }catch{return bad('INVALID_CALCULATION_VALUES');}
+ if(attachments.some(a=>!a||!nonempty(a.name)||!nonempty(a.documentId)||a.verified!==true))return bad('ATTACHMENT_UNVERIFIED');
+ return {status:'STAGING_REPORT_DRAFT',formId:'PP1990_APP2',organizationId,year,releaseDate:massReport.releaseDate,organization:profile,tables,attachments,source:{edition:'2025-12-30',source},officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
