@@ -44,3 +44,10 @@ assert.equal(pp.details[0].requiredKg,"52500");
 assert.equal(pp.totalPayableKopecks,"42500000");
 assert.equal(pp.massDetails[0].secondaryFields.section,2);
 assert.equal(calculateCabinetPreview({...b,rows:[{...sr,massInput:{...pm,normPercent:50,secondary:{...pm.secondary,normPercent:50}}}]},d).status,"BLOCKED");
+
+const fractionalSecondary={...sm,grossKg:"100001",secondary:{...sm.secondary,baseMassGrams:"100001000",materials:[{...sm.secondary.materials[0],usedGrams:"70001000"},sm.secondary.materials[1]],confirmation:{...sm.secondary.confirmation,confirmedBaseGrams:"100001000",totalGrams:"100001000"}}};
+const fs=calculateCabinetPreview({...b,rows:[{...sr,massInput:fractionalSecondary}]},d);
+assert.equal(fs.status,"STAGING_SETTLEMENT",fs.reason);
+assert.deepEqual(fs.details[0].feeBasisKgExact,{numerator:"50001",denominator:"2"});
+assert.equal(fs.details[0].feeMassRounded,false);
+assert.equal(fs.totalPayableKopecks,"25000500");
