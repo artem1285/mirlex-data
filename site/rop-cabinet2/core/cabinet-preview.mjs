@@ -21,23 +21,35 @@ export function calculateCabinetPreview(input,rateData){
     if(secondaryFields.status!=="STAGING_FIELDS")return deny(secondaryFields.reason);
    }
    const n=BigInt(result.requiredKg.numerator),d=BigInt(result.requiredKg.denominator);
-   if(d<=0n||n%d!==0n)return deny("MASS_ROUNDING_REVIEW");
-   const originalRequired=n/d;
+   if(d<=0n)return deny("MASS_ROUNDING_REVIEW");
+   // PP1990 app.1 notes 5 and 28 specify whole kg for the fee-mass field.
+   // Table 2 instead derives its own mass under notes 20–22; keep fractional
+   // secondary obligations pending a separately verified mapping.
+   const feeMassRoundingVerified=(row.formId==="APP1_T1"&&m.table==="T1"||
+     row.formId==="APP1_T3"&&m.table==="T2")&&!result.requiresSeparateReportRows;
    const adjustment=row.verifiedPriorExportReduction;
-   let reduction=0n;
+   let reductionGrams=0n;
    if(adjustment!==undefined){
     if(!adjustment||adjustment.legalMappingVerified!==true||adjustment.persistentReservationVerified!==true||
-       typeof adjustment.kg!=='string'||!/^\d{1,20}$/.test(adjustment.kg)||
+       typeof adjustment.grams!=='string'||!/^\d{1,24}$/.test(adjustment.grams)||
        !Array.isArray(adjustment.claimIds)||!adjustment.claimIds.length||
        new Set(adjustment.claimIds).size!==adjustment.claimIds.length||result.requiresSeparateReportRows)
      return deny('PRIOR_EXPORT_MASS_SCOPE_REVIEW');
-    reduction=BigInt(adjustment.kg);
-    if(reduction>originalRequired)return deny('PRIOR_EXPORT_MASS_EXCEEDS_OBLIGATION');
+    reductionGrams=BigInt(adjustment.grams);
+    if(reductionGrams*d>n*1000n)return deny('PRIOR_EXPORT_MASS_EXCEEDS_OBLIGATION');
    }
-   const requiredKg=String(originalRequired-reduction);
+   const nn=n*1000n-reductionGrams*d,dd=d*1000n;
+   const requiredKg=nn%dd===0n?String(nn/dd):null;
+   if(requiredKg===null&&!feeMassRoundingVerified)return deny("MASS_ROUNDING_REVIEW");
    if(row.requiredKg!=null&&row.requiredKg!==requiredKg)return deny("REQUIRED_MASS_CONFLICT");
-   rows.push({...row,requiredKg,normMassVerified:true});
-   massDetails.push({id:row.id,...result,secondaryFields,originalRequiredWholeKg:originalRequired.toString(),priorExportReductionKg:reduction.toString(),adjustedRequiredKg:requiredKg});
+   const requiredKgFraction=requiredKg===null?{numerator:nn.toString(),denominator:dd.toString()}:undefined;
+   rows.push({...row,requiredKg,requiredKgFraction,feeMassRoundingVerified,normMassVerified:true});
+   massDetails.push({id:row.id,...result,secondaryFields,
+    originalRequiredWholeKg:n%d===0n?(n/d).toString():null,
+    priorExportReductionKg:reductionGrams%1000n===0n?(reductionGrams/1000n).toString():null,
+    priorExportReductionGrams:reductionGrams.toString(),adjustedRequiredKg:requiredKg,
+    adjustedRequiredKgExact:{numerator:nn.toString(),denominator:dd.toString()}});
+
   }else if(row.route==="PP750")rows.push(row);
   else return deny("UNSUPPORTED_ROUTE");
  }
