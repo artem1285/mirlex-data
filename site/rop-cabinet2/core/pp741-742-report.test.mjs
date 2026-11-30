@@ -74,3 +74,18 @@ test('reconciliation, offset, refund applications are distinct and never authori
  assert.equal(build1990Application({...x,appendix:7}).status,'BLOCKED');
  assert.equal(build1990Application({...x,applicationDate:'2029-01-01'}).reason,'THREE_YEAR_PERIOD_REVIEW');
 });
+
+import {build1990App2Draft,PP1990_APP2_TABLES} from './pp1990-report.mjs';
+test('PP1990 app2 uses pre-release mass report and rate, no annual offsets',()=>{
+ const r={...row,origin:'import_non_eaeu',tnName:'Товар',tnved:'1234567890',releaseDate:'2026-09-01',preRelease741RouteVerified:true,shipment:{kind:'goods',productListed:true,classificationVerified:true}};
+ const massReport=build741Draft({...scope,appendix:2,releaseDate:r.releaseDate,rows:[r]});
+ const rateData=block2Fixture().trusted.rateData;
+ const input={...scope,massReport,rateData,rows:[{massRowId:'r1',table:1,group:1,preReleasePaymentRouteVerified:true}]};
+ const x=build1990App2Draft(input);
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.deepEqual(PP1990_APP2_TABLES.map(t=>t.columns.length),[12,14]);
+ assert.equal(cell(x,1,'feeRub'),'500000');
+ assert.equal(x.tables[0].summary.payableRub,'500000');
+ assert.equal(x.tables[0].summary.offsetRub,undefined);
+ assert.equal(build1990App2Draft({...input,rows:[{...input.rows[0],preReleasePaymentRouteVerified:false}]}).reason,'PRE_RELEASE_PAYMENT_ROUTE_REQUIRED');
+});
