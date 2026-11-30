@@ -10,7 +10,7 @@ import {checkRegistryEvidence} from './recycler-evidence.mjs';
 import {assessAllocation} from './allocation-guard.mjs';
 import {allocateGuarantee} from './guarantee1990.mjs';
 import {settleAdjustments} from './settlement-adjustments.mjs';
-import {aggregateMass} from './mass-rounding.mjs';
+import {aggregateMass,massGrams} from './mass-rounding.mjs';
 import {assessShare} from './mandatory-share.mjs';
 import {lookupRate,compareCosts} from './rate-core.mjs';
 
@@ -61,8 +61,8 @@ function verifyClaimLinks(input) {
  }
  for(const [id,value] of expected){
   if(value==null) return 'UNSUPPORTED_CLAIM_ROUTE';
-  if(!integerText(String(value)) || (sums.get(id)||0n)!==BigInt(value)*1000n)
-   return 'RECYCLING_CLAIM_MASS_MISMATCH';
+  let expectedGrams;try{expectedGrams=massGrams(String(value),'kg');}catch{return 'INVALID_CLAIM_MASS';}
+  if((sums.get(id)||0n)!==expectedGrams)return 'RECYCLING_CLAIM_MASS_MISMATCH';
  }
  return null;
 }
@@ -90,7 +90,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   const amount=row.experimentAmounts;
   if(!amount||!Number.isSafeInteger(amount.guaranteeFeeKopecks||0)||
       amount.guaranteeFeeKopecks<0)return deny('SECURITY_AMOUNT_INVALID','guarantee');
-  if(amount.guaranteeFeeKopecks===0)continue;
+  if((amount.guaranteeFeeKopecks||0)===0)continue;
   const s=row.securityEvidence;
   if(!s || s.verified!==true || s.serverFinancialLedgerVerified!==true ||
      s.scopeVerified!==true || s.organizationId!==input.organizationId ||
