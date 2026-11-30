@@ -1,0 +1,50 @@
+// PP1991, edition 02.06.2026 effective 01.09.2026. Separate procedures.
+// Registry extracts are issued by the authority, never synthesized here.
+import {reportOrganization} from './report-organization.mjs';
+import {massGrams} from './mass-rounding.mjs';
+const source={edition:'2026-06-02',effectiveFrom:'2026-09-01',url:'https://www.consultant.ru/document/cons_doc_LAW_495351/',amendment:'https://base.garant.ru/414326567/'};
+const keys={ROP:['productName','productOkpd2','ropBaseMassKg','totalRawMassKg','secondaryName','secondaryOkpd2','grade','qualityCharacteristics','totalUsedSecondaryKg','eligibleUsedSecondaryKg','openingStockKg','suppliers','receiptDocumentsAndUpstreamConfirmation','closingStockKg','secondaryShareRatio','note'],SHARE:['productName','productOkpd2','totalRawMassKg','secondaryName','secondaryOkpd2','grade','qualityCharacteristics','usedEligibleSecondaryKg','openingStockKg','suppliers','receiptDocumentsAndUpstreamRegistry','closingStockKg','secondaryShare','note']};
+const str=x=>typeof x==='string'&&x.trim().length>0;
+const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+const code=x=>typeof x==='string'&&/^\d{2}(?:\.\d{2}){2}(?:\.\d{3})?$/.test(x);
+const bad=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false,canFileWithAuthority:false});
+const gram=x=>massGrams(x,'kg');
+const fraction=(n,d)=>{let a=n,b=d;while(b)[a,b]=[b,a%b];const g=a||1n;return {numerator:(n/g).toString(),denominator:(d/g).toString()};};
+const attachmentsOk=(a,org)=>Array.isArray(a)&&a.every(x=>x&&x.organizationId===org&&x.verified===true&&str(x.name)&&str(x.documentId)&&str(x.kind))&&new Set(a.map(x=>x.documentId)).size===a.length;
+export function build1991ProductionDraft({procedure,organizationId,year,organization,applicationDate,technicalConfirmation,rows,attachments,serverEvidenceVerified}={}){
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile||!profile.roles.includes('producer')||!Object.hasOwn(keys,procedure)||!Number.isInteger(year)||year<2025||year>2030||!date(applicationDate)||applicationDate<'2026-09-01'||Number(applicationDate.slice(0,4))<year||serverEvidenceVerified!==true||!Array.isArray(rows)||!rows.length||!attachmentsOk(attachments,organizationId))return bad('APPLICATION_CONTEXT_REQUIRED');
+ if(technicalConfirmation?.verified!==true||technicalConfirmation.organizationId!==organizationId||technicalConfirmation.procedure!==procedure||!str(technicalConfirmation.registryNumber)||!str(technicalConfirmation.reference))return bad('TECHNICAL_CONFIRMATION_REQUIRED');
+ const columns=keys[procedure].map((key,i)=>({number:i+1,key})),groups=new Map(),ids=new Set(),sourceIds=new Set(),result=[];
+ try{
+ for(const r of rows){
+  if(!r||!str(r.id)||ids.has(r.id)||!str(r.sourceLineId)||sourceIds.has(r.sourceLineId)||r.organizationId!==organizationId||r.year!==year||r.procedure!==procedure||r.sourceVerified!==true||r.domesticProductionVerified!==true||r.domesticSecondaryVerified!==true||r.productScopeVerified!==true||r.stockBalanceVerified!==true||!str(r.productName)||!code(r.productOkpd2)||!str(r.secondaryName)||!code(r.secondaryOkpd2)||!str(r.productKey))return bad('PRODUCT_OR_MATERIAL_SCOPE_REQUIRED',r?.id);
+  ids.add(r.id);sourceIds.add(r.sourceLineId);
+  const raw=gram(r.totalRawMassKg),opening=gram(r.openingStockKg),closing=gram(r.closingStockKg),used=gram(procedure==='ROP'?r.totalUsedSecondaryKg:r.usedEligibleSecondaryKg),eligible=procedure==='ROP'?gram(r.eligibleUsedSecondaryKg):used;
+  if(raw===0n||eligible>used||used>raw||r.upstreamProduct===true&&r.upstreamConfirmationVerified!==true)return bad('SECONDARY_MASS_OR_UPSTREAM_CONFLICT',r.id);
+  if(r.acquired===true&&(!str(r.suppliers)||!str(procedure==='ROP'?r.receiptDocumentsAndUpstreamConfirmation:r.receiptDocumentsAndUpstreamRegistry)))return bad('RECEIPT_DOCUMENT_REQUIRED',r.id);
+  if(r.stockMovements){const received=gram(r.stockMovements.receivedKg),otherIn=gram(r.stockMovements.otherInKg),otherOut=gram(r.stockMovements.otherOutKg);if(opening+received+otherIn!==used+closing+otherOut)return bad('STOCK_BALANCE_CONFLICT',r.id);}
+  if(procedure==='ROP'&&gram(r.ropBaseMassKg)===0n)return bad('ROP_BASE_REQUIRED',r.id);
+  const old=groups.get(r.productKey)||{raw,used:0n,eligible:0n,name:r.productName,code:r.productOkpd2,base:procedure==='ROP'?r.ropBaseMassKg:null};
+  if(old.raw!==raw||old.name!==r.productName||old.code!==r.productOkpd2||old.base!==(procedure==='ROP'?r.ropBaseMassKg:null))return bad('PRODUCT_TOTAL_CONFLICT',r.id);
+  old.used+=used;old.eligible+=eligible;if(old.used>raw)return bad('SECONDARY_MASS_EXCEEDS_RAW',r.id);groups.set(r.productKey,old);
+ }
+ for(const r of rows){const g=groups.get(r.productKey),ratio=fraction(g.eligible,g.raw),field=procedure==='ROP'?'secondaryShareRatio':'secondaryShare';result.push({id:r.id,sourceRefs:[r.sourceLineId],productKey:r.productKey,cells:columns.map(c=>({...c,value:c.key===field?ratio:r[c.key]??null}))});}
+ }catch{return bad('INVALID_MATERIAL_MASS');}
+ return {status:'STAGING_APPLICATION_DRAFT',formId:'PP1991_'+procedure+'_APP1',organizationId,year,applicationDate,organization:profile,technicalConfirmation:{registryNumber:technicalConfirmation.registryNumber,reference:technicalConfirmation.reference},tables:[{table:1,columns,rows:result}],attachments,source,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+}
+export function build1991TechnicalDraft({procedure,organizationId,organization,applicationDate,sites,assessmentMode,remoteAssessmentCapability,attachments,registryExemption,serverEvidenceVerified}={}){
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile||!profile.roles.includes('producer')||!Object.hasOwn(keys,procedure)||!date(applicationDate)||applicationDate<'2026-09-01'||serverEvidenceVerified!==true||!Array.isArray(sites)||!sites.length||!['onsite','remote'].includes(assessmentMode)||assessmentMode==='remote'&&remoteAssessmentCapability!==true||!attachmentsOk(attachments,organizationId))return bad('TECHNICAL_APPLICATION_CONTEXT');
+ const seen=new Set(),equipment=new Set();
+ for(const s of sites){
+  if(!s||!str(s.id)||seen.has(s.id)||s.organizationId!==organizationId||s.verified!==true||!str(s.address)||!/^\d{8}(?:\d{3})?$/.test(s.oktmo||'')||!Array.isArray(s.equipment)||!s.equipment.length||!Array.isArray(s.materials)||!s.materials.length||!Array.isArray(s.products)||!s.products.length||[...s.materials,...s.products].some(x=>!x||!str(x.name)||!code(x.okpd2))||typeof s.licenseRequired!=='boolean'||s.licenseRequired&&!Array.isArray(s.licenseRegistryNumbers))return bad('SITE_SCOPE_REQUIRED');
+  seen.add(s.id);
+  for(const e of s.equipment){if(!e||!str(e.id)||equipment.has(e.id)||!str(e.name)||!str(e.operation)||!str(e.capacity)||!str(e.capacityUnit)||!date(e.commissioningDate)||e.commissioningDate>applicationDate)return bad('EQUIPMENT_FIELDS_REQUIRED');equipment.add(e.id);}
+ }
+ // No automatic registry exemption; apply only if independently confirmed for this procedure and every site.
+ const exempt=registryExemption?.verified===true&&registryExemption.procedure===procedure&&registryExemption.organizationId===organizationId&&registryExemption.equipmentCapacityMatched===true&&str(registryExemption.registryNumber)&&Array.isArray(registryExemption.siteIds)&&registryExemption.siteIds.length===seen.size&&new Set(registryExemption.siteIds).size===seen.size&&registryExemption.siteIds.every(id=>seen.has(id));
+ const required=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'];
+ if(!exempt&&required.some(k=>!attachments.some(a=>a.kind===k)))return bad('TECHNICAL_ATTACHMENTS_REQUIRED');
+ return {status:'STAGING_APPLICATION_DRAFT',formId:'PP1991_'+procedure+'_TECHNICAL',organizationId,applicationDate,organization:profile,fields:{sites,assessmentMode,remoteAssessmentCapability:assessmentMode==='remote'?true:null,registryExemption:exempt?registryExemption.registryNumber:null},attachments,source,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+}
