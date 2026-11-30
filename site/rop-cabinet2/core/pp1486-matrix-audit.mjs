@@ -1,5 +1,14 @@
 // Staging-only structural audit of PP1486 tracked appendices.
 // This is NOT a comparison to signed official statutory headings.
+// URL syntax is repository hygiene only; it does not authenticate the legal text.
+export function validSourcePointer(value) {
+  if (typeof value !== 'string' || value !== value.trim() || /[\\u0000-\\u001f\\u007f]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password;
+  } catch { return false; }
+}
+
 export function audit1486TrackedForms(data) {
   const errors=[];
   if (!data || data.status!=='STAGING' || data.resolution!=='1486' || !Array.isArray(data.forms)) {
@@ -30,7 +39,7 @@ export function audit1486TrackedForms(data) {
     } else if (new Set(form.fields).size!==form.fields.length) {
       errors.push('DUPLICATE_FIELD:'+form.appendix);
     }
-    if (typeof form.source!=='string' || !/^https:\/\//.test(form.source)) errors.push('MISSING_SOURCE:'+form.appendix);
+    if (!validSourcePointer(form.source)) errors.push('MISSING_SOURCE:'+form.appendix);
     if (!form.notes || typeof form.notes!=='object' || Array.isArray(form.notes)) {
       errors.push('INVALID_NOTES:'+form.appendix);
     } else {
