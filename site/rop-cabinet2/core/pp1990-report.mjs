@@ -1,3 +1,4 @@
+import {mapGuaranteeReport} from './guarantee-report-map.mjs';
 import {experimentFee1990} from './experiment-core.mjs';
 import {lookupRate} from './rate-core.mjs';
 // PP1990 app.1 draft, internal short labels; not a certified filing form.
@@ -118,14 +119,13 @@ export const PP1990_APP3_TABLES=[
  {table:1,columns:cols(['number','name','tnName','tnved','grossKg',...exports3,...components3,...annualTail])},
  {table:2,columns:cols([...packs,'grossKg',...exports3,...annualTail])}
 ];
-export function build1990App3Draft({organizationId,year,organization,calculation,rateData,rows,attachments,serverEvidenceVerified}={}){
+export function build1990App3Draft({organizationId,year,organization,calculation,rateData,rows,attachments,guaranteeReportDocuments=[],serverEvidenceVerified}={}){
  const profile=reportOrganization(organization,organizationId);
  if(!profile||!profile.roles.includes('importer')||serverEvidenceVerified!==true||![2026,2027].includes(year)||calculation?.status!=='STAGING_BLOCK2_BUNDLE'||calculation.organizationId!==organizationId||calculation.year!==year||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return bad('REPORT_CONTEXT_REQUIRED');
  const settlement=calculation.results?.settlement;
  if(!settlement||settlement.moneyRoundingReviewRequired===true)return bad('MONEY_ROUNDING_REVIEW');
- // Grouped security is calculated in Block2, but exact form allocation of
- // expense/reference fields needs its own mapping; never duplicate expense.
- if(calculation.results.guaranteeClaims?.length)return bad('GROUP_GUARANTEE_FORM_MAPPING_REVIEW');
+ const grouped=mapGuaranteeReport({organizationId,year,claims:calculation.results.guaranteeClaims||[],documents:guaranteeReportDocuments,rows});
+ if(grouped.status!=='STAGING')return bad(grouped.reason);
  const tables=PP1990_APP3_TABLES.map(t=>({...t,rows:[]}));
  const ids=new Set(),sources=new Set(),sums=new Map();
  try{
@@ -154,9 +154,19 @@ export function build1990App3Draft({organizationId,year,organization,calculation
    if(parse(r.creditedKg)[0]>0n&&r.recyclingReportVerified!==true)return bad('RECYCLING_REPORT_REQUIRED',r.calculationRowId);
    if((r.guaranteeFeeKopecks||0)>0&&(!nonempty(r.guaranteeDocs)||r.guaranteeEvidenceVerified!==true))return bad('GUARANTEE_EVIDENCE_REQUIRED',r.calculationRowId);
    const row={...r,number:String(target.rows.length+1),feeMassKg:p.remainingKgExact,baseRubPerTonne:decimal(base),coefficient:decimal(k),rateRubPerTonne:decimal(s),feeRub:rub(readMoney(p.gross)),guaranteeFeeRub:rub([BigInt(r.guaranteeFeeKopecks||0),1n]),keyRatePercent:decimal([BigInt(r.keyRateBasisPoints||0),100n]),deductionRub:rub(readMoney(p.deduction)),netFeeRub:rub(readMoney(p.feeAfterDeduction))};
+   let net=readMoney(p.feeAfterDeduction),continuationRows=[];
+   const mapped=grouped.byRow.get(r.calculationRowId);
+   if(mapped){
+    if((r.guaranteeFeeKopecks||0)!==0||r.guaranteeDocs||readMoney(p.deduction)[0]!==0n)return bad('GROUP_GUARANTEE_DUPLICATE_EXPENSE',r.calculationRowId);
+    net=subtractMoney(readMoney(p.gross),mapped.deduction);
+    row.deductionRub=rub(mapped.deduction);row.netFeeRub=rub(net);
+    const lineValues=g=>({guaranteeFeeRub:rub([BigInt(g.feeKopecks),1n]),guaranteeDocs:g.reference,keyRatePercent:decimal([BigInt(g.rateBasisPoints),100n])});
+    Object.assign(row,mapped.lines.length?lineValues(mapped.lines[0]):{guaranteeFeeRub:null,guaranteeDocs:null,keyRatePercent:null});
+    continuationRows=mapped.lines.slice(1).map(g=>({id:'security:'+g.id,values:lineValues(g)}));
+   }
    if(r.sourceMode==='omit_per_note4')for(const key of ['grossKg',...exports3,...components3])row[key]=null;
-   target.rows.push({id:r.calculationRowId,group:r.group,sourceRefs:[r.sourceRowId,r.calculationRowId],cells:target.columns.map(c=>({...c,value:row[c.key]??null}))});
-   sums.set(r.table,addMoney(sums.get(r.table)||[0n,1n],readMoney(p.feeAfterDeduction)));
+   target.rows.push({id:r.calculationRowId,group:r.group,sourceRefs:[r.sourceRowId,r.calculationRowId],cells:target.columns.map(c=>({...c,value:row[c.key]??null})),continuationRows});
+   sums.set(r.table,addMoney(sums.get(r.table)||[0n,1n],net));
   }
   for(const t of tables){
    const forms=settlement.forms.filter(f=>f.id==='APP3_T'+t.table);
