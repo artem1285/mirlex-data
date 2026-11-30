@@ -3,6 +3,16 @@
 import {audit1486TrackedForms} from './pp1486-matrix-audit.mjs';
 import {compare1486TrackedFieldOrder} from './pp1486-tracked-fields.mjs';
 
+function validOfficialUrl(value) {
+  if(typeof value!=='string' || /[\u0000-\u0020\u007f]/u.test(value)) return false;
+  try {
+    const url=new URL(value);
+    return url.protocol==='https:' && !!url.hostname &&
+      !url.username && !url.password &&
+      (url.hostname==='publication.pravo.gov.ru' || url.hostname==='pravo.gov.ru');
+  } catch { return false; }
+}
+
 export function build1486LegalReviewBacklog(matrix, evidence=[]) {
   const shape=audit1486TrackedForms(matrix);
   const order=compare1486TrackedFieldOrder(matrix);
@@ -12,7 +22,7 @@ export function build1486LegalReviewBacklog(matrix, evidence=[]) {
   const verified=new Set();
   for(const entry of Array.isArray(evidence)?evidence:[]) {
     if(!entry || ![1,2,3].includes(entry.appendix) ||
-       typeof entry.field!=='string' || typeof entry.officialDocumentUrl!=='string' ||
+       typeof entry.field!=='string' || !validOfficialUrl(entry.officialDocumentUrl) ||
        typeof entry.officialHeading!=='string' || !entry.officialHeading.trim() ||
        typeof entry.reviewer!=='string' || !entry.reviewer.trim() ||
        entry.signedTextCompared!==true || entry.footnotesCompared!==true) {
