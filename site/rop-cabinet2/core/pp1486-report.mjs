@@ -1,11 +1,12 @@
 // PP1486 attachments: source-document rows, not credited ROP mass.
 import {exportAllocations} from './export1486.mjs';
 import {massGrams} from './mass-rounding.mjs';
+const labels={declarationNumber:'Номер декларации на товары',tnved:'Код ТН ВЭД ЕАЭС',tnvedName:'Наименование позиции ТН ВЭД ЕАЭС',description:'Описание товара',grossKg:'Масса брутто, кг',netKg:'Масса нетто, кг',additionalQuantity:'Количество в дополнительной единице измерения',cn23RegistrationNumber:'Регистрационный номер CN 23',postalTrackingNumber:'Почтовый идентификатор',statFormRegistrationNumber:'Регистрационный номер статистической формы'};
 const schema=[
  [1,'DT',['declarationNumber','tnved','tnvedName','description','grossKg','netKg','additionalQuantity'],'aaf1f62f0492d45c9d120135f3995428985adfe5'],
  [2,'CN23',['cn23RegistrationNumber','postalTrackingNumber','tnved','tnvedName','grossKg','netKg','additionalQuantity'],'0d79ac84e8c296cb7fcae33f1534f43e94c411ed'],
  [3,'STAT',['statFormRegistrationNumber','tnved','tnvedName','description','netKg','additionalQuantity'],'a199b0065d6bacce0670d2b6841ec43a7c910d1f']
-].map(([appendix,type,keys,url])=>({appendix,type,columns:keys.map((key,i)=>({key,number:i+1})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
+].map(([appendix,type,keys,url])=>({appendix,type,columns:keys.map((key,i)=>({key,number:i+1,label:labels[key]})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
 export const PP1486_TABLES=schema;
 const str=v=>typeof v==='string'&&v.trim().length>0;
 const bad=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
