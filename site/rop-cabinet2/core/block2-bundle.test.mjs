@@ -165,3 +165,17 @@ test('mixed-org rows and unsupported context always fail closed',()=>{
  assert.equal(run({rows:[baseRow,baseRow]}).status,'BLOCKED');
  assert.equal(run({year:2024}).status,'BLOCKED');
 });
+
+test('duplicate secondary identifiers and cross-claim guarantee reuse fail closed',()=>{
+ const catalog={rows:[{id:13,codes:['23.13.11'],footnotes:[],minPercent:15}]};
+ const share={id:'s',organizationId:'o',year:2026,okpd2:'23.13.11',
+  positionId:13,scopeVerified:true,dateApplicabilityVerified:true,
+  shareBasisVerified:true,totalGrams:'1000',eligibleGrams:'150'};
+ assert.equal(run({shareChecks:[share,share]},rateData,catalog).status,'BLOCKED');
+ const cost={id:'q',organizationId:'o',year:2026,group:1,
+  remainingKg:50000,plannedCreditedKg:10000,
+  quoteRubPerCreditedTonne:3000};
+ assert.equal(run({costQuotes:[cost,cost]}).status,'BLOCKED');
+ const act={id:'act',organizationId:'o',year:2026,act:{}};
+ assert.equal(run({actChecks:[act,act]}).status,'BLOCKED');
+});
