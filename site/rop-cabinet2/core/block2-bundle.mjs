@@ -103,6 +103,11 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   usedPriorIds.add(p.id);
   // One original lot may be exported in several documents; check the combined
   // amount across all candidates, not only each individual PP1486 claim.
+  if(!safeId(p.lot.id)||!integerText(p.lot.originalMassGrams)||
+     !integerText(p.lot.previouslyExportedGrams)||
+     !Array.isArray(p.allocations)||
+     p.allocations.some(a=>!integerText(a?.grams)))
+   return deny('PRIOR_LOT_MASS_INVALID','priorExports');
   const key=p.lot.id;
   const prior=priorLotTotals.get(key);
   const base=BigInt(p.lot.originalMassGrams||'0');
