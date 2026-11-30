@@ -7,12 +7,12 @@ export function buildReportPackage({organizationId,year,report,revision,sourceId
  if(!id(organizationId)||!Number.isInteger(year)||year<2024||year>2100||!report||report.status!=='STAGING_REPORT_DRAFT'||!supported.has(report.formId)||report.organizationId!==organizationId||report.year!==year)return fail('REPORT_SCOPE_REQUIRED');
  if(!revision||revision.status!=='DRAFT'||revision.organizationId!==organizationId||revision.year!==year||!id(revision.reportId)||!Number.isSafeInteger(revision.version)||revision.version<1||!/^[a-f0-9]{64}$/.test(revision.digest))return fail('REVISION_REQUIRED');
  if(!Array.isArray(sourceIds)||sourceIds.some(s=>!id(s))||new Set(sourceIds).size!==sourceIds.length)return fail('SOURCE_IDS_INVALID');
+ if(!Array.isArray(report.tables)||!report.tables.length||report.tables.some(t=>!Array.isArray(t.columns)||!Array.isArray(t.rows)||t.rows.some(r=>!Array.isArray(r.cells)||r.cells.length!==t.columns.length||r.cells.some((c,i)=>c.key!==t.columns[i].key||c.number!==t.columns[i].number))))return fail('REPORT_TABLE_SHAPE_INVALID');
  // Bind the export to the exact immutable revision body and its evidence identifiers.
  // A revision identifier alone must never authorize exporting a different report.
  const revisionPayload={organizationId,year,reportId:revision.reportId,version:revision.version,previousDigest:revision.previousDigest??null,sourceIds:[...sourceIds].sort(),body:report};
  try{if(snapshotDigest(revisionPayload)!==revision.digest)return fail('REVISION_CONTENT_MISMATCH');}
  catch{return fail('UNSAFE_REPORT_CONTENT');}
- if(!Array.isArray(report.tables)||!report.tables.length||report.tables.some(t=>!Array.isArray(t.columns)||!Array.isArray(t.rows)||t.rows.some(r=>!Array.isArray(r.cells)||r.cells.length!==t.columns.length||r.cells.some((c,i)=>c.key!==t.columns[i].key||c.number!==t.columns[i].number))))return fail('REPORT_TABLE_SHAPE_INVALID');
  try{
   const payload={schema:'mirlex.report-package.v1',organizationId,year,formId:report.formId,revision:{reportId:revision.reportId,version:revision.version,digest:revision.digest,previousDigest:revision.previousDigest},sourceIds:[...sourceIds].sort(),report};
   const digest=snapshotDigest(payload);
