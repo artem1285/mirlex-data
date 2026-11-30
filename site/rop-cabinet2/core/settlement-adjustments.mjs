@@ -1,11 +1,12 @@
 // Internal settlement adjustments; exact fractions, no implicit rounding.
 // PP1990 app.3 and PP1486 p.6: apply only authenticated, reserved, mapped claims.
 import {allocateOffset} from './offset1990.mjs';
+import {readMoney,moneyJson,addMoney,subtractMoney,displayMoney,summarizeMoney} from './exact-money.mjs';
 const deny=reason=>({status:'BLOCKED',reason,publicationAllowed:false});
 const num=x=>typeof x==='string'&&/^\d+$/.test(x);
 export function settleAdjustments({settlement,rows,adjustments,organizationId,year,decisions}){
  if(settlement?.status!=='STAGING_SETTLEMENT'||!Array.isArray(rows)||!Array.isArray(adjustments)||!Array.isArray(decisions))return deny('ADJUSTMENT_CONTEXT_REQUIRED');
- const totals=new Map(settlement.forms.map(f=>[f.id,BigInt(f.grossKopecks)]));
+ const totals=new Map(settlement.forms.map(f=>[f.id,f.exactGrossKopecks?readMoney(f.exactGrossKopecks):[BigInt(f.grossKopecks),1n]]));
  const byRow=new Map(rows.map(r=>[r.id,r]));
  const details=new Map(settlement.details.map(r=>[r.id,r]));
  const used=new Set(),rowTotals=new Map(),formTotals=new Map();
@@ -21,17 +22,21 @@ export function settleAdjustments({settlement,rows,adjustments,organizationId,ye
    if(nn*BigInt(p.gross.denominator)>BigInt(p.gross.numerator)*dd)return deny('ROW_DISCOUNT_EXCEEDS_FEE');
    rowTotals.set(r.id,[nn,dd]);
   }else if(a.kind!=='prior_export_fee')return deny('UNSUPPORTED_ADJUSTMENT');
-  const old=formTotals.get(a.formId)||[0n,1n];formTotals.set(a.formId,[old[0]*d+n*old[1],old[1]*d]);
+  const old=formTotals.get(a.formId)||[0n,1n];formTotals.set(a.formId,addMoney(old,[n,d]));
  }
  const forms=[];
  for(const [id,gross] of totals){
-  const [n,d]=formTotals.get(id)||[0n,1n];
-  if(n%d!==0n)return deny('ADJUSTMENT_ROUNDING_REVIEW');
-  const amount=n/d;
-  if(amount>gross||gross>BigInt(Number.MAX_SAFE_INTEGER))return deny('ADJUSTMENT_EXCEEDS_FORM');
-  forms.push({id,grossKopecks:Number(gross-amount),beforeAdjustmentsKopecks:gross.toString(),adjustmentKopecks:amount.toString()});
+  const amount=formTotals.get(id)||[0n,1n];
+  let net;
+  try{net=subtractMoney(gross,amount);}catch{return deny('ADJUSTMENT_EXCEEDS_FORM');}
+  try{
+   forms.push({id,grossKopecks:displayMoney(net),exactGrossKopecks:moneyJson(net),
+    beforeAdjustmentsKopecks:displayMoney(gross).toString(),exactBeforeAdjustmentsKopecks:moneyJson(gross),
+    adjustmentKopecks:displayMoney(amount).toString(),exactAdjustmentKopecks:moneyJson(amount),
+    moneyAdjustmentRoundingReview:gross[1]!==1n||amount[1]!==1n});
+  }catch{return deny('ADJUSTMENT_PRECISION_REVIEW');}
  }
  const result=allocateOffset({organizationId,year,forms,decisions});
  if(result.status!=='STAGING')return deny(result.reason);
- return {...settlement,forms:result.forms,totalPayableKopecks:result.forms.reduce((s,f)=>s+BigInt(f.payableKopecks),0n).toString(),adjustmentsApplied:true,publicationAllowed:false,officialReportAllowed:false};
+ return {...settlement,forms:result.forms,...summarizeMoney(result.forms),adjustmentsApplied:true,publicationAllowed:false,officialReportAllowed:false};
 }
