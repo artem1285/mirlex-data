@@ -88,7 +88,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   settlement:base,priorExports:[],actChecks:[],guaranteeClaims:null,
   massAggregation:null,shareChecks:[],costQuotes:[]
  };
- const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set();
+ const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set(),priorLotTotals=new Map();
  for(const p of input.priorExports||[]) {
   if(!p || !safeId(p.id) || usedPriorIds.has(p.id) || p.organizationId!==input.organizationId ||
      p.year!==input.year || p.calculationYear!==input.year ||
@@ -101,6 +101,20 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    usedExportAllocations.add(a.id);usedExportSources.add(a.sourceKey);
   }
   usedPriorIds.add(p.id);
+  // One original lot may be exported in several documents; check the combined
+  // amount across all candidates, not only each individual PP1486 claim.
+  const key=p.lot.id;
+  const prior=priorLotTotals.get(key);
+  const base=BigInt(p.lot.originalMassGrams||'0');
+  const already=BigInt(p.lot.previouslyExportedGrams||'0');
+  const grams=(p.allocations||[]).reduce((sum,a)=>sum+BigInt(a.grams||'0'),0n);
+  if(prior && (prior.base!==base || prior.already!==already ||
+     prior.productKey!==p.lot.productKey || prior.settlement!==p.lot.settlement))
+   return deny('PRIOR_LOT_INCONSISTENT','priorExports');
+  const cumulative=(prior?.cumulative||0n)+grams;
+  if(!base || cumulative+already>base)return deny('PRIOR_LOT_OVERALLOCATED','priorExports');
+  priorLotTotals.set(key,{base,already,cumulative,productKey:p.lot.productKey,
+   settlement:p.lot.settlement});
   const r=priorExportCandidate(p);
   if(r.status!=='STAGING_CANDIDATE')return deny(r.reason,'priorExports');
   results.priorExports.push({id:p.id,...r,appliedToPayable:false});
