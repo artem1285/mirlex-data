@@ -151,3 +151,20 @@ test('PP1990 app3 grouped guarantee expense once, deductions in both actual fee 
  assert.equal(get(a,'deductionRub'),'2000');assert.equal(get(b,'deductionRub'),'2000');assert.equal(x.tables[0].summary.payableRub,'116000');
  assert.equal(build1990App3Draft({...args,guaranteeReportDocuments:[]}).reason,'GUARANTEE_REPORT_DOCUMENT');
 });
+
+test('historical paid export recognized by offset decision appears once in PP1990 app1 totals',()=>{
+ const f=block2Fixture();
+ const p=f.trusted.priorExports[0];
+ const claim={...p,application:{...p.application,persistentReservationVerified:true,offsetDecisionId:'export-decision'}};
+ const decision={id:'export-decision',organizationId:'org',applicableYear:2026,status:'approved',verified:true,reference:'Решение РПН 1',targetForm:'APP1_T1',availableKopecks:10000000,exportClaimId:p.id,exportReconciliationVerified:true};
+ const input={...f.trusted,priorExports:[claim],decisions:[decision],serverEvidenceVerified:true,rows:[{...f.trusted.rows[0],currentKg:'0',priorKg:'0'}],allocationControl:undefined};
+ const calculation=calculateBlock2Bundle(input,f.trusted.rateData);
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ assert.equal(calculation.results.settlement.totalPayableKopecks,'40000000');
+ assert.equal(calculation.results.priorExports[0].offsetDecisionId,decision.id);
+ const massReport=build741Draft({...scope,rows:[{...row,priorExportKg:'20000',priorExportFeePaidVerified:true,exportDocs:'ДТ',exporters:'Самостоятельно',exportEvidenceVerified:true}]});
+ const d=build1990App1Draft({...scope,massReport,calculation,rows:[{massRowId:'r1',calculationRowId:'r1',table:1}]});
+ assert.equal(d.status,'STAGING_REPORT_DRAFT',d.reason);
+ assert.equal(d.tables[0].summary.grossRub,'500000');assert.equal(d.tables[0].summary.offsetRub,'100000');assert.equal(d.tables[0].summary.payableRub,'400000');
+ assert.equal(calculateBlock2Bundle({...input,priorExports:[{...claim,application:{...claim.application,offsetDecisionId:undefined}}]},f.trusted.rateData).reason,'PRIOR_EXPORT_OFFSET_MAPPING_REQUIRED');
+});
