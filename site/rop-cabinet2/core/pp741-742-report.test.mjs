@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build741Draft,PP741_TABLES} from './pp741-report.mjs';
+import {build742Draft,PP742_TABLES} from './pp742-report.mjs';
+import {calculateBlock2Bundle} from './block2-bundle.mjs';
+import {block2Fixture} from '../server/block2-integration-fixture.mjs';
+const organization={id:'org',type:'legal',name:'Тестовая организация',legalForm:'ООО',inn:'1234567890',kpp:'123456789',ogrn:'1234567890123',address:'Тестовый адрес',registrationDocument:'Тестовая запись',okved:'22.22',okato:'12345678',oktmo:'12345678',phone:'0000000000',preparerName:'Тест',preparerPosition:'Эколог',roles:['producer','importer']};
+const scope={organizationId:'org',year:2026,appendix:1,organization,attachments:[],serverEvidenceVerified:true};
+const row={id:'r1',organizationId:'org',year:2026,table:1,origin:'production_rf',name:'Тестовый товар',okpd:'22.22.19',group:1,grossKg:'100000',normPercent:50,sourceVerified:true,classificationVerified:true,annual741RouteVerified:true,exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0',sourceRefs:['invoice-1']};
+const cell=(draft,t,k)=>draft.tables.find(x=>x.table===t).rows[0].cells.find(x=>x.key===k).value;
+test('PP741 and PP742 exact numbered table widths from RPN editions',()=>{
+ assert.deepEqual(PP741_TABLES.map(t=>t.columns.length),[34,15,8,10]);
+ assert.deepEqual(PP742_TABLES.map(t=>t.columns.length),[20,28,21,33,28]);
+ for(const t of [...PP741_TABLES,...PP742_TABLES])assert.equal(new Set(t.columns.map(c=>c.key)).size,t.columns.length);
+});
+test('PP741 annual report uses exact mass balance and no previous export deduction in column 31',()=>{
+ const r={...row,exportKg:'1000',priorExportKg:'2000',exportDocs:'DT',exporters:'Лицо',exportEvidenceVerified:true};
+ const x=build741Draft({...scope,rows:[r]});
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.equal(cell(x,1,'obligationKg'),'99000');
+ assert.equal(cell(x,1,'requiredKg'),'49500');
+ assert.equal(x.canFileWithAuthority,false);
+ assert.equal(build741Draft({...scope,rows:[{...r,requiredKg:'1'}]}).reason,'REQUIRED_MASS_CONFLICT');
+ assert.equal(build741Draft({...scope,rows:[{...row,origin:'import_non_eaeu',tnName:'Товар',tnved:'1234567890',experimentAnnualRoute:true}]}).reason,'ANNUAL_ROUTE_UNVERIFIED');
+});
+test('PP741 appendix 2 only verified experiment pre-release or prospective post-transition import',()=>{
+ const r={...row,origin:'import_non_eaeu',tnName:'Товар',tnved:'1234567890',releaseDate:'2026-09-01',preRelease741RouteVerified:true,shipment:{kind:'goods',productListed:true,classificationVerified:true}};
+ const x=build741Draft({...scope,appendix:2,releaseDate:r.releaseDate,rows:[r]});
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.equal(cell(x,1,'requiredKg'),'50000');
+ const invalid={...r,releaseDate:'2026-08-31'};
+ assert.equal(build741Draft({...scope,appendix:2,releaseDate:invalid.releaseDate,rows:[invalid]}).reason,'PRE_RELEASE_EXPERIMENT_SCOPE');
+});
+test('PP742 current-year rows auto-fill from actual PP741 draft and Block2 calculation',()=>{
+ const massReport=build741Draft({...scope,rows:[row]});
+ const f=block2Fixture();
+ const input={...f.trusted,priorExports:[],decisions:[],serverEvidenceVerified:true,allocationControl:{...f.trusted.allocationControl,serverReservationVerified:true}};
+ const calculation=calculateBlock2Bundle(input,f.trusted.rateData);
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ const recycle={id:'recycle1',organizationId:'org',year:2026,group:1,table:1,massRowId:'r1',calculationRowId:'r1',sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'4000',priorKg:'2000',priorReportVerified:true,selfRecycledKg:'0',contractRecycledKg:'4000',registryNumber:'registry',actRefs:'act1',contractRefs:'contract1',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'4000'};
+ const x=build742Draft({...scope,massReport,calculation,rows:[recycle]});
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.equal(cell(x,1,'requiredKg'),'50000');
+ assert.equal(cell(x,1,'creditedKg'),'6000');
+ assert.equal(cell(x,1,'feeMassKg'),'44000');
+ assert.equal(x.canFileWithAuthority,false);
+ assert.equal(build742Draft({...scope,massReport,calculation,rows:[{...recycle,priorKg:'0'}]}).reason,'CALCULATION_MASS_CONFLICT');
+ assert.equal(build742Draft({...scope,appendix:2,rows:[recycle]}).reason,'APPENDIX2_SUSPENDED_UNTIL_2028');
+});
