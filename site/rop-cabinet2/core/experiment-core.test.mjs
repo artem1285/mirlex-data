@@ -26,3 +26,10 @@ function tests(a,b){
  return n;
 }
 console.log('Passed:',tests(experiment750,experimentFee1990));
+
+const fractional=experimentFee1990({requiredKg:"10.00050",prepaidKg:"2.001",creditedKg:"3.002",rateKopecksPerTonne:1000000,verified:true});
+if(fractional.status!=="STAGING_CALCULATION"||fractional.remainingKgExact!=="4.9975"||BigInt(fractional.gross.numerator)!==BigInt(fractional.gross.denominator)*49975n/10n) {
+ // 4.9975 kg * 1000 kopecks/kg = 4997.5 kopecks.
+ if(fractional.status!=="STAGING_CALCULATION"||fractional.remainingKgExact!=="4.9975"||BigInt(fractional.gross.numerator)*2n!==BigInt(fractional.gross.denominator)*9995n)throw Error("FRACTIONAL_EXPERIMENT_FEE");
+}
+if(experimentFee1990({requiredKg:"10.00050",prepaidKg:"2.00001",creditedKg:"0",rateKopecksPerTonne:1000000,verified:true}).reason!=="SUB_GRAM_PRECISION")throw Error("SUB_GRAM_PAYMENT_ACCEPTED");
