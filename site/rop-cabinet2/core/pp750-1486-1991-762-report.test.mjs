@@ -17,6 +17,12 @@ test('PP750 numbered tables and prepayment-adjusted obligation feed recycling re
  assert.equal(build750Draft({...scope,appendix:2,rows:[{...row,priorExportFeePaidVerified:false}]}).reason,'PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED');
  const r={...scope,id:'u',sourceRowId:'r',table:1,group:1,sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'30',priorKg:'5',priorReportVerified:true,selfRecycledKg:'0',contractRecycledKg:'30',registryNumber:'reg',actRefs:'act',contractRefs:'contract',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'30'};
  const d=build750Draft({...scope,appendix:3,massReport:m,rows:[r]});assert.equal(d.status,'STAGING_REPORT_DRAFT',d.reason);assert.equal(cell(d,'creditedKg'),'35');assert.equal(cell(d,'feeMassKg'),'5');assert.equal(d.canFileWithAuthority,false);
+ const base={organizationId:'org',year:2026,obligationId:'r',group:1,verified:true,registryVerified:true,allocationVerified:true,mode:'contract',selfRecycledKg:'0',contractRecycledKg:'15',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'15'};
+ const lines=[{...base,id:'a',allocationIds:['a'],registryNumber:'reg1',actRefs:'act1',contractRefs:'contract1'},{...base,id:'b',allocationIds:['b'],registryNumber:'reg2',actRefs:'act2',contractRefs:'contract2'}];
+ const multi=build750Draft({...scope,appendix:3,massReport:m,rows:[{...r,recyclerLines:lines}]});
+ assert.equal(multi.status,'STAGING_REPORT_DRAFT',multi.reason);
+ assert.equal(cell(multi,'currentKg'),'30');assert.equal(cell(multi,'contractRecycledKg'),'15');assert.equal(multi.tables[0].rows[0].continuationRows[0].values.actRefs,'act2');
+ assert.equal(build750Draft({...scope,appendix:3,massReport:m,rows:[{...r,recyclerLines:[lines[0],{...lines[1],contractRecycledKg:'14'}]}]}).reason,'RECYCLER_LINES_MASS_MISMATCH');
 });
 test('PP1486 builds all three source-document attachments, without claiming FCS confirmation',()=>{
  assert.deepEqual(PP1486_TABLES.map(t=>t.columns.length),[7,7,6]);
