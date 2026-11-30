@@ -44,6 +44,8 @@ jobs:
           node-version: '24'
       - name: Apply isolated claim migration
         run: docker exec -i ${{ job.services.postgres.id }} psql -U postgres -d mirlex_cabinet2_test -v ON_ERROR_STOP=1 < site/rop-cabinet2/server/claim-reservation.sql
+      - name: Apply isolated report migration
+        run: docker exec -i ${{ job.services.postgres.id }} psql -U postgres -d mirlex_cabinet2_test -v ON_ERROR_STOP=1 < site/rop-cabinet2/server/report-revisions.sql
       - name: Install test driver
         run: npm install --prefix "$RUNNER_TEMP/cabinet2-deps" --ignore-scripts --no-audit --no-fund pg@8.16.3
       - name: Execute actual PostgreSQL calculation and reservation tests
@@ -54,3 +56,4 @@ jobs:
         run: |
           node site/rop-cabinet2/server/claim-reservation.integration.mjs
           node site/rop-cabinet2/server/block2-calculation.integration.mjs
+          node site/rop-cabinet2/server/report-workflow.integration.mjs
