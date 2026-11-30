@@ -22,10 +22,22 @@ export function calculateCabinetPreview(input,rateData){
    }
    const n=BigInt(result.requiredKg.numerator),d=BigInt(result.requiredKg.denominator);
    if(d<=0n||n%d!==0n)return deny("MASS_ROUNDING_REVIEW");
-   const requiredKg=String(n/d);
+   const originalRequired=n/d;
+   const adjustment=row.verifiedPriorExportReduction;
+   let reduction=0n;
+   if(adjustment!==undefined){
+    if(!adjustment||adjustment.legalMappingVerified!==true||adjustment.persistentReservationVerified!==true||
+       typeof adjustment.kg!=='string'||!/^\d{1,20}$/.test(adjustment.kg)||
+       !Array.isArray(adjustment.claimIds)||!adjustment.claimIds.length||
+       new Set(adjustment.claimIds).size!==adjustment.claimIds.length||result.requiresSeparateReportRows)
+     return deny('PRIOR_EXPORT_MASS_SCOPE_REVIEW');
+    reduction=BigInt(adjustment.kg);
+    if(reduction>originalRequired)return deny('PRIOR_EXPORT_MASS_EXCEEDS_OBLIGATION');
+   }
+   const requiredKg=String(originalRequired-reduction);
    if(row.requiredKg!=null&&row.requiredKg!==requiredKg)return deny("REQUIRED_MASS_CONFLICT");
    rows.push({...row,requiredKg,normMassVerified:true});
-   massDetails.push({id:row.id,...result,secondaryFields});
+   massDetails.push({id:row.id,...result,secondaryFields,originalRequiredWholeKg:originalRequired.toString(),priorExportReductionKg:reduction.toString(),adjustedRequiredKg:requiredKg});
   }else if(row.route==="PP750")rows.push(row);
   else return deny("UNSUPPORTED_ROUTE");
  }
