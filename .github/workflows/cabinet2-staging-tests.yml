@@ -17,6 +17,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Execute all existing module tests
+      - name: Execute isolated core and approved UI tests
         working-directory: site/rop-cabinet2
-        run: node --test core/*.test.mjs
+        run: node --test core/*.test.mjs ui/*.test.mjs
