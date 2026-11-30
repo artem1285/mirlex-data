@@ -27,7 +27,7 @@ function metadata(r){return {organizationId:r.organization_id,year:r.report_year
 export async function storeActOriginal({pool,session,request,bytes,authorize}={}){
  const s=scope(session,request,'rop:document:write');
  if(!s||typeof authorize!=='function'||typeof pool?.connect!=='function'||!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>max)return deny('UPLOAD_CONTEXT_REQUIRED');
- const fileName=request.fileName,mime=request.mimeType,rule=types[mime];
+ const fileName=request.fileName,mime=request.mimeType,rule=typeof mime==='string'&&Object.hasOwn(types,mime)?types[mime]:null;
  if(typeof fileName!=='string'||fileName.length<1||fileName.length>255||/[\\/\x00-\x1f\x7f]/.test(fileName)||!rule||!rule.ext.includes(fileName.split('.').at(-1).toLowerCase())||!rule.magic(bytes))return deny('FILE_TYPE_OR_NAME_REJECTED');
  const content=Buffer.from(bytes),digest=hash(content),documentId=request.documentId??randomUUID();
  if(!uuid(documentId)||request.documentId!==undefined&&(!Number.isSafeInteger(request.expectedVersion)||request.expectedVersion<1))return deny('DOCUMENT_VERSION_REQUIRED');
