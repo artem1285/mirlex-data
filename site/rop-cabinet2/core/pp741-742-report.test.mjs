@@ -47,3 +47,30 @@ test('PP742 current-year rows auto-fill from actual PP741 draft and Block2 calcu
  assert.equal(build742Draft({...scope,massReport,calculation,rows:[{...recycle,priorKg:'0'}]}).reason,'CALCULATION_MASS_CONFLICT');
  assert.equal(build742Draft({...scope,appendix:2,rows:[recycle]}).reason,'APPENDIX2_SUSPENDED_UNTIL_2028');
 });
+
+import {build1990App1Draft,PP1990_APP1_TABLES} from './pp1990-report.mjs';
+import {build1990Application} from './pp1990-applications.mjs';
+test('annual ecofee draft matches source report and exact calculation',()=>{
+ const massReport=build741Draft({...scope,rows:[row]});
+ const f=block2Fixture();
+ const input={...f.trusted,priorExports:[],decisions:[],serverEvidenceVerified:true,rows:[{...f.trusted.rows[0],currentKg:'0',priorKg:'0'}],allocationControl:undefined};
+ const calculation=calculateBlock2Bundle(input,f.trusted.rateData);
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ const x=build1990App1Draft({...scope,massReport,calculation,rows:[{massRowId:'r1',calculationRowId:'r1',table:1}]});
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.deepEqual(PP1990_APP1_TABLES.map(t=>t.columns.length),[11,16,12]);
+ assert.equal(cell(x,1,'feeRub'),'500000');
+ assert.equal(x.tables[0].summary.payableRub,'500000');
+ assert.equal(x.canFileWithAuthority,false);
+});
+test('reconciliation, offset, refund applications are distinct and never authority decisions',()=>{
+ const base={organizationId:'org',organization,applicationDate:'2026-11-30',signer:{name:'Тест',authorityVerified:true},serverEvidenceVerified:true,attachments:[{organizationId:'org',name:'Платеж',documentId:'p1',verified:true,kind:'payment'},{organizationId:'org',name:'Полномочия',documentId:'a1',verified:true,kind:'signer_authority'}]};
+ assert.equal(build1990Application({...base,appendix:4}).status,'STAGING_APPLICATION_DRAFT');
+ const x={...base,appendix:6,lastPaymentDate:'2025-04-15',reconciliation:{organizationId:'org',officialVerified:true,number:'1',date:'2026-11-01',availableKopecks:'10050'},requestedKopecks:'10050',payments:[{organizationId:'org',verified:true,number:'1',date:'2025-04-15'}],reason:'Переплата',calculationReference:'calc1'};
+ assert.deepEqual(build1990Application(x).fields.amount,{rubles:'100',kopecks:'50'});
+ assert.equal(build1990Application({...x,requestedKopecks:'10000'}).reason,'OFFSET_RECONCILIATION_MISMATCH');
+ assert.equal(build1990Application({...x,appendix:8}).reason,'BANK_DETAILS_REQUIRED');
+ assert.equal(build1990Application({...x,appendix:8,requestedKopecks:'10000',bank:{organizationId:'org',verified:true,name:'Тестовый банк',account:'0'.repeat(20),correspondentAccount:'1'.repeat(20)}}).status,'STAGING_APPLICATION_DRAFT');
+ assert.equal(build1990Application({...x,appendix:7}).status,'BLOCKED');
+ assert.equal(build1990Application({...x,applicationDate:'2029-01-01'}).reason,'THREE_YEAR_PERIOD_REVIEW');
+});
