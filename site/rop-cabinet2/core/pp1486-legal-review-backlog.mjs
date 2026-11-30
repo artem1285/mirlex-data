@@ -47,6 +47,11 @@ export function build1486LegalReviewBacklog(matrix, evidence=[]) {
   for(const key of verified) {
     if(!records.some(r=>r.appendix+':'+r.field===key)) errors.push('ORPHAN_EVIDENCE:'+key);
   }
+  // An invalid evidence set or matrix must not display any claimed reviews.
+  // Keep the diagnostic inventory, but fail closed on every record.
+  if(errors.length) {
+    for(const record of records) record.reviewStatus='AWAITING_SIGNED_FORM_COMPARISON';
+  }
   return {validStructure:errors.length===0,releaseAllowed:false,
     trackedFieldCount:records.length,
     awaitingReview:records.filter(r=>r.reviewStatus==='AWAITING_SIGNED_FORM_COMPARISON').length,
