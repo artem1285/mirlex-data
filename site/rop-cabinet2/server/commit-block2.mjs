@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {authorizedBlock2Bundle} from '../core/authorized-block2-bundle.mjs';
 import {reserveClaims} from '../core/claim-reservation.mjs';
 import {massGrams} from '../core/mass-rounding.mjs';
+import {expandPriorExports} from '../core/mixed-export.mjs';
 const safe=x=>typeof x==='string'&&/^[a-zA-Z0-9._:-]{1,160}$/.test(x);
 const digits=x=>typeof x==='string'&&/^\d{1,24}$/.test(x);
 const deny=reason=>({status:'BLOCKED',reason,publicationAllowed:false,officialReportAllowed:false,canFileWithAuthority:false});
@@ -22,7 +23,9 @@ export async function commitBlock2Calculation({db,request,principal,authorize,lo
   // These are preflight-local flags, never returned as verified until the
   // transaction actually commits and all authoritative sources resolve.
   if(trusted.allocationControl)trusted.allocationControl.serverReservationVerified=true;
-  for(const p of trusted.priorExports||[])if(p.application)p.application.persistentReservationVerified=true;
+  const expanded=expandPriorExports(trusted.priorExports||[],org,year);
+  if(expanded.status!=='STAGING')throw Error(expanded.reason);
+  for(const p of expanded.claims){if(p.application)p.application.persistentReservationVerified=true;for(const part of p.parts||[])if(part.application)part.application.persistentReservationVerified=true;}
   for(const g of trusted.guaranteeClaims||[])if(g.application)g.application.persistentReservationVerified=true;
   return trusted;
  };
@@ -65,6 +68,7 @@ export async function commitBlock2Calculation({db,request,principal,authorize,lo
   for(const p of trusted.priorExports||[]){
    const total=p.allocations.reduce((s,a)=>s+BigInt(a.grams),0n);
    await add('export_lot',p.lot.id,'mass_grams',total,p.lot);
+   if(p.parentLot)await add('export_lot',p.parentLot.id,'mass_grams',total,p.parentLot);
    for(const a of p.allocations)await add('export_document',a.sourceKey,'mass_grams',a.grams,{allocation:a,lot:p.lot});
   }
   for(const c of trusted.guaranteeClaims||[])for(const g of c.guarantees)
