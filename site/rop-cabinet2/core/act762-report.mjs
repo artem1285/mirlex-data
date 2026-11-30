@@ -5,7 +5,8 @@ import {check742Act} from './pp742-rules.mjs';
 import {checkRegistryEvidence} from './recycler-evidence.mjs';
 const source='https://rpn.gov.ru/activity/rop/form-utilization/';
 const keys=['inputName','inputCode','hazardClass','ropGroup','acceptedKg','productName','productOkpd2','standardDocument','productKg','secondaryName','secondaryOkpd2','secondaryUsedKg'];
-export const ACT762_COLUMNS=keys.map((key,i)=>({key,number:i+1}));
+const labels=['Наименование отхода или вторичного сырья','Код ФККО или ОКПД 2','Класс опасности','Группа товаров, упаковки','Масса принятого сырья, кг','Наименование продукции','Код ОКПД 2 продукции','Документ, устанавливающий требования к продукции','Масса продукции, кг','Наименование использованного вторичного сырья','Код ОКПД 2 вторичного сырья','Масса использованного вторичного сырья, кг'];
+export const ACT762_COLUMNS=keys.map((key,i)=>({key,number:i+1,label:labels[i]}));
 const str=x=>typeof x==='string'&&x.trim().length>0;
 const bad=(reason,issues=[])=>({status:'BLOCKED',reason,issues,creditedMass:null,officialReportAllowed:false,canFileWithAuthority:false});
 export function buildAct762Review({organizationId,year,act,original,period,registry,asOf,serverEvidenceVerified}={}){
