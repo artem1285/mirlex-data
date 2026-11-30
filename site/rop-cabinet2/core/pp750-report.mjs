@@ -1,3 +1,4 @@
+import {recyclerReportLines} from './recycler-report-lines.mjs';
 // PP750 consolidated 30.05.2026, appendices 2 and 3. Internal drafts only.
 import {reportOrganization} from './report-organization.mjs';
 import {experimentMass as mass,experimentMassJson as fmt,experimentMassScale as scale} from './experiment-mass.mjs';
@@ -20,7 +21,7 @@ export function build750Draft({organizationId,year,appendix,organization,rows,at
  if(!profile||!profile.roles.includes('importer')||serverEvidenceVerified!==true||![2024,2025,2026,2027].includes(year)||![2,3].includes(appendix)||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return bad('REPORT_CONTEXT_REQUIRED');
  if(appendix===3&&(massReport?.formId!=='PP750_APP2'||massReport.status!=='STAGING_REPORT_DRAFT'||massReport.organizationId!==organizationId||massReport.year!==year))return bad('MASS_REPORT_REQUIRED');
  const tables=PP750_TABLES.filter(t=>t.appendix===appendix).map(t=>({...t,rows:[]}));
- const ids=new Set(),refs=new Set();
+ const ids=new Set(),refs=new Set(),usedAllocations=new Set();
  for(const r of rows){
   if(!r||!str(r.id)||ids.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||!Number.isInteger(r.group)||r.group<1||![1,2].includes(r.table)||!str(r.sourceRowId)||refs.has(r.sourceRowId))return bad('ROW_SCOPE_OR_DUPLICATE',r?.id);
   ids.add(r.id);refs.add(r.sourceRowId);
@@ -44,15 +45,21 @@ export function build750Draft({organizationId,year,appendix,organization,rows,at
     if(hit.length!==1||hit[0].t.table!==r.table||hit[0].x.group!==r.group||r.recyclingEvidenceVerified!==true)return bad('RECYCLING_SOURCE_REQUIRED',r.id);
     const m=Object.fromEntries(hit[0].x.cells.map(c=>[c.key,c.value])),required=mass(m.remainingObligationKg,true),current=mass(r.currentKg),prior=mass(r.priorKg),self=mass(r.selfRecycledKg),other=mass(r.contractRecycledKg);
     if(self+other!==current||prior>0n&&r.priorReportVerified!==true)return bad('RECYCLING_MASS_CONTROL',r.id);
-    if(current>0n&&(!str(r.registryNumber)||!str(r.actRefs)||!str(r.outputName)||!str(r.outputOkpd)||mass(r.outputKg)===0n||other>0n&&!str(r.contractRefs)))return bad('RECYCLING_DOCUMENTS_REQUIRED',r.id);
-    // One source row per obligation; splitting among multiple recyclers needs separately verified form mapping.
+    if(r.recyclerLines===undefined&&current>0n&&(!str(r.registryNumber)||!str(r.actRefs)||!str(r.outputName)||!str(r.outputOkpd)||mass(r.outputKg)===0n||other>0n&&!str(r.contractRefs)))return bad('RECYCLING_DOCUMENTS_REQUIRED',r.id);
+    // One logical source row; multiple recycler details are rendered as separate lines.
     const credited=min(current+prior,required);
     row={...m,...row,number:String(target.rows.length+1),requiredKg:fmt(required),creditedKg:fmt(credited),futureKg:fmt(max(current-required,0n)),feeMassKg:fmt(required-credited)};
     for(const k of (r.table===1?goods:packs).slice(1))row[k]=m[k];
    }
+   let continuationRows=[],allocationIds=[];
+   if(appendix===3&&r.recyclerLines!==undefined){
+    const mapped=recyclerReportLines({organizationId,year,obligationId:r.sourceRowId,group:r.group,currentKg:r.currentKg,selfRecycledKg:r.selfRecycledKg,contractRecycledKg:r.contractRecycledKg,lines:r.recyclerLines,usedAllocations});
+    if(mapped.status!=='STAGING')return bad(mapped.reason,r.id);
+    Object.assign(row,mapped.first);continuationRows=mapped.continuationRows;allocationIds=mapped.allocationIds;
+   }
    const cells=target.columns.map(c=>({...c,value:row[c.key]??null}));
    if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return bad('INVALID_CELL',r.id);
-   target.rows.push({id:r.id,group:r.group,sourceRefs:[r.sourceRowId],cells});
+   target.rows.push({id:r.id,group:r.group,sourceRefs:[r.sourceRowId],cells,continuationRows,allocationIds});
   }catch{return bad('INVALID_REPORT_MASS',r.id);}
  }
  if(attachments.some(a=>!a||!str(a.name)||!str(a.documentId)||a.verified!==true||a.organizationId!==organizationId))return bad('ATTACHMENT_UNVERIFIED');
