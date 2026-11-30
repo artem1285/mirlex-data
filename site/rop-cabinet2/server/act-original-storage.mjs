@@ -1,0 +1,57 @@
+// Test-only original act storage. No extraction/signature/antivirus claim.
+// Uploaded bytes are untrusted; never execute or render them server-side.
+import {createHash,randomUUID} from 'node:crypto';
+const id=s=>typeof s==='string'&&/^[A-Za-z0-9._:-]{1,160}$/.test(s);
+const uuid=s=>typeof s==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(s);
+const max=20*1024*1024;
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const types={
+ 'application/pdf':{ext:['pdf'],magic:b=>b.subarray(0,5).toString()==='%PDF-'},
+ 'application/msword':{ext:['doc'],magic:b=>b.subarray(0,8).toString('hex')==='d0cf11e0a1b11ae1'},
+ 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':{ext:['docx'],magic:b=>b.subarray(0,4).toString('hex')==='504b0304'},
+ 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':{ext:['xlsx'],magic:b=>b.subarray(0,4).toString('hex')==='504b0304'},
+ 'image/png':{ext:['png'],magic:b=>b.subarray(0,8).toString('hex')==='89504e470d0a1a0a'},
+ 'image/jpeg':{ext:['jpg','jpeg'],magic:b=>b.subarray(0,3).toString('hex')==='ffd8ff'}
+};
+const deny=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
+function scope(session,request,permission){
+ if(session?.authenticated!==true||!id(session.subjectId)||!id(request?.organizationId)||!Number.isInteger(request.year)||request.year<2024||request.year>2030)return null;
+ return Object.freeze({subjectId:session.subjectId,organizationId:request.organizationId,year:request.year,permission});
+}
+async function tx(pool,fn){
+ const c=await pool.connect();
+ try{await c.query('BEGIN');if((await c.query('select current_database() as name')).rows[0].name!=='mirlex_cabinet2_test')throw Error('TEST_DATABASE_REQUIRED');const value=await fn(c);await c.query('COMMIT');return value;}
+ catch(e){try{await c.query('ROLLBACK');}catch{}throw e;}finally{c.release();}
+}
+function metadata(r){return {organizationId:r.organization_id,year:r.report_year,documentId:r.document_id,version:String(r.version),fileName:r.file_name,mimeType:r.mime_type,sha256:r.sha256,storageVerified:true,extractionReviewed:false,signatureVerified:false};}
+export async function storeActOriginal({pool,session,request,bytes,authorize}={}){
+ const s=scope(session,request,'rop:document:write');
+ if(!s||typeof authorize!=='function'||typeof pool?.connect!=='function'||!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>max)return deny('UPLOAD_CONTEXT_REQUIRED');
+ const fileName=request.fileName,mime=request.mimeType,rule=types[mime];
+ if(typeof fileName!=='string'||fileName.length<1||fileName.length>255||/[\\/\x00-\x1f\x7f]/.test(fileName)||!rule||!rule.ext.includes(fileName.split('.').at(-1).toLowerCase())||!rule.magic(bytes))return deny('FILE_TYPE_OR_NAME_REJECTED');
+ const content=Buffer.from(bytes),digest=hash(content),documentId=request.documentId??randomUUID();
+ if(!uuid(documentId)||request.documentId!==undefined&&(!Number.isSafeInteger(request.expectedVersion)||request.expectedVersion<1))return deny('DOCUMENT_VERSION_REQUIRED');
+ try{return await tx(pool,async c=>{
+  if(await authorize(c,s)!==true)return deny('FORBIDDEN');
+  // Transaction lock also covers the first version when no row exists.
+  await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify([s.organizationId,s.year,documentId])]);
+  const head=await c.query('select coalesce(max(version),0)::int as version from mirlex2_act_original where organization_id=$1 and report_year=$2 and document_id=$3',[s.organizationId,s.year,documentId]);
+  const current=head.rows[0].version;
+  if(request.documentId===undefined?current!==0:current!==request.expectedVersion)return deny('DOCUMENT_VERSION_CONFLICT');
+  if(await authorize(c,s)!==true)return deny('FORBIDDEN');
+  const q=await c.query('insert into mirlex2_act_original(organization_id,report_year,document_id,version,file_name,mime_type,sha256,content,created_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning organization_id,report_year,document_id,version,file_name,mime_type,sha256',[s.organizationId,s.year,documentId,current+1,fileName,mime,digest,content,s.subjectId]);
+  return {status:'STAGING_ORIGINAL_STORED',original:metadata(q.rows[0]),officialReportAllowed:false,canFileWithAuthority:false};
+ });}catch{return deny('DOCUMENT_STORAGE_FAILED');}
+}
+export async function readActOriginal({pool,session,request,authorize}={}){
+ const s=scope(session,request,'rop:document:read');
+ if(!s||typeof authorize!=='function'||typeof pool?.connect!=='function'||!uuid(request.documentId)||!Number.isSafeInteger(request.version)||request.version<1)return deny('DOCUMENT_READ_REQUIRED');
+ try{return await tx(pool,async c=>{
+  if(await authorize(c,s)!==true)return deny('FORBIDDEN');
+  const q=await c.query('select organization_id,report_year,document_id,version,file_name,mime_type,sha256,content from mirlex2_act_original where organization_id=$1 and report_year=$2 and document_id=$3 and version=$4',[s.organizationId,s.year,request.documentId,request.version]);
+  if(q.rowCount!==1)return deny('DOCUMENT_NOT_FOUND');
+  const r=q.rows[0];if(!Buffer.isBuffer(r.content)||hash(r.content)!==r.sha256)return deny('DOCUMENT_INTEGRITY_FAILED');
+  if(await authorize(c,s)!==true)return deny('FORBIDDEN');
+  return {status:'STAGING_ORIGINAL_READ',original:metadata(r),bytes:r.content,officialReportAllowed:false,canFileWithAuthority:false};
+ });}catch{return deny('DOCUMENT_READ_FAILED');}
+}
