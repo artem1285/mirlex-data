@@ -209,7 +209,8 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   return {...r,verifiedPriorExportReduction:{grams:m.grams.toString(),
    claimIds:m.claimIds,legalMappingVerified:true,persistentReservationVerified:true}};
  });
- const base=calculateRoutedCabinet({...input,rows:effectiveRows},rateData);
+ // Apply approved offsets only after all export and guarantee corrections.
+ const base=calculateRoutedCabinet({...input,rows:effectiveRows,decisions:[]},rateData);
  if(base.status!=='STAGING_SETTLEMENT')return deny(base.reason||'ROUTED_CALCULATION_FAILED','settlement');
  results.settlement=base;
  const actIds=new Set();
@@ -311,7 +312,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   if(x.status!=='PRELIMINARY')return deny(x.reason,'costQuotes');
   results.costQuotes.push({id:c.id,...x,appliedToPayable:false});
  }
- if(adjustments.length){
+ if(adjustments.length||input.decisions.length){
   const adjusted=settleAdjustments({settlement:base,rows:input.rows,adjustments,
    organizationId:input.organizationId,year:input.year,decisions:input.decisions});
   if(adjusted.status!=='STAGING_SETTLEMENT')return deny(adjusted.reason,'adjustments');
