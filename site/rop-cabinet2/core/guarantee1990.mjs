@@ -21,7 +21,9 @@ export function allocateGuarantee({rows,guarantees,verified,year,organizationId}
  for(const [key,gs] of buckets){
  const [scopeIds,table]=JSON.parse(key),full=rows.filter(r=>scopeIds.includes(r.id)),rs=full.filter(r=>r.table===table);
  if(full.some(r=>used.has(r.id)))return bad("OVERLAPPING_SCOPE_REVIEW");
- if(full.length>1&&gs.length>1)return bad("MULTIPLE_MULTIROW_GUARANTEES_REVIEW");
+ // Identical multi-position scopes: each position is covered by the same instruments.
+ // Require verified joint scope before summing expenses and averaging rates.
+ if(full.length>1&&gs.length>1&&gs.some(g=>g.jointScopeVerified!==true))return bad("MULTIPLE_MULTIROW_GUARANTEES_REVIEW");
  full.forEach(r=>used.add(r.id));
  const sum=(arr,fn)=>arr.reduce((s,r)=>s+BigInt(fn(r)),0n);
  const mass=sum(rs,r=>r.requiredKg-r.prepaidKg),credit=sum(rs,r=>r.creditedKg),gross=sum(rs,r=>r.grossKopecks),fee=sum(gs,g=>g.feeKopecks),rate=sum(gs,g=>g.rateBasisPoints);
