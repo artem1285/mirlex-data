@@ -90,9 +90,9 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
  for(const row of input.rows){
   if(row.route!=='PP750')continue;
   const amount=row.experimentAmounts;
-  if(!amount||!Number.isSafeInteger(amount.guaranteeFeeKopecks||0)||
-      amount.guaranteeFeeKopecks<0)return deny('SECURITY_AMOUNT_INVALID','guarantee');
-  if((amount.guaranteeFeeKopecks||0)===0)continue;
+  if(!amount||!Number.isSafeInteger(amount.guaranteeFeeKopecks??0)||
+      (amount.guaranteeFeeKopecks??0)<0)return deny('SECURITY_AMOUNT_INVALID','guarantee');
+  if((amount.guaranteeFeeKopecks??0)===0)continue;
   const s=row.securityEvidence;
   if(!s || s.verified!==true || s.serverFinancialLedgerVerified!==true ||
      s.scopeVerified!==true || s.organizationId!==input.organizationId ||
@@ -231,13 +231,13 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
 
  if((input.guaranteeClaims||[]).length){
   const g=input.guaranteeClaims;
-  const seen=new Set(),guaranteeSourceIds=new Set(),guaranteedRows=new Set();
+  const seen=new Set(),guaranteeSourceIds=new Set(input.rows.filter(r=>r.route==='PP750'&&(r.experimentAmounts?.guaranteeFeeKopecks??0)>0).map(r=>r.securityEvidence.documentId)),guaranteedRows=new Set();
   const rowSet=new Set(input.rows.filter(r=>r.route==='PP750').map(r=>r.id));
   for(const c of g){
    if(!c || !safeId(c.id) || seen.has(c.id) ||
       c.organizationId!==input.organizationId ||
       c.year!==input.year || !Array.isArray(c.rows) ||
-      c.rows.some(r=>!rowSet.has(r.id)))
+      c.rows.some(r=>!r||!rowSet.has(r.id))||!Array.isArray(c.guarantees))
     return deny('GUARANTEE_EXPERIMENT_SCOPE','guaranteeClaims');
    seen.add(c.id);
    for(const g of c.guarantees||[]){
