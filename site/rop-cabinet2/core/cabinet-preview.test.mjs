@@ -51,3 +51,12 @@ assert.equal(fs.status,"STAGING_SETTLEMENT",fs.reason);
 assert.deepEqual(fs.details[0].feeBasisKgExact,{numerator:"50001",denominator:"2"});
 assert.equal(fs.details[0].feeMassRounded,false);
 assert.equal(fs.totalPayableKopecks,"25000500");
+
+// PP742 app.1 table 2 note 35: reduced obligation 35 t; original 50 t.
+const between=calculateCabinetPreview({...b,rows:[{...sr,currentKg:'40000'}]},d);
+assert.equal(between.status,'STAGING_SETTLEMENT');
+assert.equal(between.details[0].feeMassKg,'0');
+assert.equal(between.details[0].nextYearCandidateKg,'0');
+const above=calculateCabinetPreview({...b,rows:[{...sr,currentKg:'60000'}]},d);
+assert.equal(above.status,'STAGING_SETTLEMENT');
+assert.equal(above.details[0].nextYearCandidateKg,'10000');
