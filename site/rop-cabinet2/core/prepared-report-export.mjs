@@ -4,8 +4,18 @@ import {draftXlsx} from './draft-xlsx.mjs';
 // Block 3.10: printable HTML and spreadsheet XML (Excel-compatible draft).
 // Deliberately not an official form, signed document, or import schema of RPN.
 import {buildDraftRevision,snapshotDigest} from './draft-revisions.mjs';
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const show=v=>v==null?'':typeof v==='object'?JSON.stringify(v):String(v);
+const esc=v=>xmlSafeText(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function xmlSafeText(value){
+ const s=String(value??'');
+ for(let i=0;i<s.length;i++){
+  const c=s.charCodeAt(i);
+  if(c<32&&c!==9&&c!==10&&c!==13||c===0xFFFE||c===0xFFFF)throw Error('INVALID_XML_CHARACTER');
+  if(c>=0xD800&&c<=0xDBFF){const n=s.charCodeAt(++i);if(!(n>=0xDC00&&n<=0xDFFF))throw Error('INVALID_XML_SURROGATE');}
+  else if(c>=0xDC00&&c<=0xDFFF)throw Error('INVALID_XML_SURROGATE');
+ }
+ return s;
+}
+const show=v=>xmlSafeText(v==null?'':typeof v==='object'?JSON.stringify(v):String(v));
 const warning='ЧЕРНОВИК MIRLEX — НЕ ДЛЯ ПОДАЧИ. Требуется сверка официальной формы.';
 const bad=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
 function flatten(v,prefix='',out=[]){
