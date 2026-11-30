@@ -255,5 +255,5 @@ test('verified grouped guarantee applies against actual gross rows before offset
  assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
  assert.equal(x.results.settlement.totalPayableKopecks,'11600000');
  assert.equal(x.results.guaranteeClaims[0].appliedToPayable,true);
- assert.equal(run({rows,allocationControl,guaranteeClaims:[{...claim,rows:[{...claim.rows[0],grossKopecks:1},claim.rows[1]]}]}).reason,'GUARANTEE_BASE_MISMATCH');
+ assert.equal(run({rows,allocationControl,guaranteeClaims:[{...claim,rows:[{...claim.rows[0],grossKopecks:5900000},claim.rows[1]]}]}).reason,'GUARANTEE_BASE_MISMATCH');
 });
