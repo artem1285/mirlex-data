@@ -16,3 +16,12 @@ const multi=allocateGuarantee(same);
 if(multi.status!=='STAGING'||multi.rows.length!==2)throw Error('MULTI_GUARANTEE_SAME_SCOPE_FAILED');
 if(BigInt(multi.rows[0].deduction.numerator)!==600000n*BigInt(multi.rows[0].deduction.denominator)||BigInt(multi.rows[1].deduction.numerator)!==300000n*BigInt(multi.rows[1].deduction.denominator))throw Error('MULTI_GUARANTEE_ALLOCATION_FAILED');
 if(allocateGuarantee({...same,guarantees:[same.guarantees[0],{...same.guarantees[1],jointScopeVerified:false}]}).reason!=='MULTIPLE_MULTIROW_GUARANTEES_REVIEW')throw Error('UNVERIFIED_MULTI_SCOPE_ACCEPTED');
+
+const exactRow={...row,id:'exact',requiredKg:'10.00050',prepaidKg:'2.001',creditedKg:'3.002',grossKopecks:undefined,grossKopecksExact:{numerator:'9995',denominator:'2'}};
+const exactG={...b.guarantees[0],rowIds:['exact'],feeKopecks:10000};
+const exactResult=allocateGuarantee({...b,rows:[exactRow],guarantees:[exactG]});
+if(exactResult.status!=='STAGING')throw Error('FRACTIONAL_GUARANTEE_BLOCKED');
+if(BigInt(exactResult.rows[0].deduction.numerator)*2n!==BigInt(exactResult.rows[0].deduction.denominator)*999n+BigInt(exactResult.rows[0].deduction.denominator)/2n) {
+ const z=exactResult.rows[0].deduction;
+ if(BigInt(z.numerator)*20n!==BigInt(z.denominator)*9995n)throw Error('FRACTIONAL_GUARANTEE_CAP');
+}
