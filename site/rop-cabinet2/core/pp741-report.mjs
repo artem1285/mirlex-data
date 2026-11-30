@@ -1,0 +1,68 @@
+// PP741 appendices 1 and 2, section II. Indexed columns are transcribed
+// from supplied forms and RPN consolidated edition 30.05.2026.
+// Internal draft: short display labels, not a certified reproduction.
+export const PP741_SOURCE=Object.freeze({
+ edition:'2026-05-30',source:'https://rpn.gov.ru/upload/iblock/40c/irwfaerra5afqsr7vje8w68xg6k5cr04/Postanovlenie-Pravitelstva-RF-ot-31.05.2024-N-741-_red.-ot.pdf',
+ amendment:'650 от 30.05.2026',legalReleaseAllowed:false
+});
+const t=(id,appendix,table,columns)=>Object.freeze({id,appendix,table,columns:Object.freeze(columns.map(([key,label],i)=>Object.freeze({number:i+1,key,label})))});
+export const PP741_TABLES=Object.freeze([
+ t('741:1:1',1,1,[
+ ['number','№ п/п'],['name','Наименование товара'],['okpd','ОКПД 2'],['tnName','Наименование позиции ТН ВЭД ЕАЭС'],['tnved','ТН ВЭД ЕАЭС'],
+ ['grossKg','Масса товара всего, кг'],['defectiveKg','Масса брака, кг'],['secondaryProductKg','Масса продукции из вторсырья, кг'],['secondaryShare','Доля вторсырья'],['secondaryDocs','Документы о вторсырье'],
+ ['exportKg','Вывоз текущего периода, кг'],['priorExportKg','Вывоз товара прошлых периодов, кг'],['exporters','Лица, осуществившие вывоз'],['exportDocs','Документы вывоза'],
+ ['componentsKg','Масса товара для использования как сырьё и комплектующие, кг'],['selfComponentsKg','Использовано самостоятельно, кг'],['transferredComponentsKg','Передано другим лицам, кг'],['componentRecipients','Получатели товара'],['componentDocs','Документы передачи'],['endProductNames','Наименования конечной продукции'],['endProductCodes','Коды конечной продукции'],
+ ['inputName','Иной используемый товар: наименование ОКПД 2'],['inputOkpd','Иной используемый товар: код ОКПД 2'],['inputTnName','Иной используемый товар: наименование ТН ВЭД'],['inputTnved','Иной используемый товар: код ТН ВЭД'],
+ ['inputKg','Масса используемого товара всего, кг'],['ownInputKg','Собственный используемый товар, кг'],['receivedInputKg','Принятый от других лиц товар, кг'],['inputSuppliers','Поставщики используемого товара'],['inputDocs','Документы приёма'],
+ ['obligationKg','Масса, в отношении которой возникает обязанность утилизации, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']]),
+ t('741:1:2',1,2,[['number','№ п/п'],['name','Наименование упаковки'],['materialLetter','Буквенное обозначение материала'],['materialCode','Цифровой код материала'],['okpd','ОКПД 2'],['tnved','ТН ВЭД ЕАЭС'],['grossKg','Масса упаковки ввезённых товаров, кг'],['exportKg','Вывоз текущего периода, кг'],['priorExportKg','Вывоз упаковки прошлых периодов, кг'],['exporters','Лица, осуществившие вывоз'],['exportDocs','Документы вывоза'],['obligationKg','Масса упаковки, в отношении которой возникает обязанность, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']]),
+ t('741:2:1',2,1,[['number','№ п/п'],['name','Наименование товара, упаковки'],['tnName','Наименование позиции ТН ВЭД ЕАЭС'],['tnved','ТН ВЭД ЕАЭС'],['grossKg','Масса ввезённого товара, упаковки, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']]),
+ t('741:2:2',2,2,[['number','№ п/п'],['name','Наименование упаковки'],['materialLetter','Буквенное обозначение материала'],['materialCode','Цифровой код материала'],['okpd','ОКПД 2'],['tnved','ТН ВЭД ЕАЭС'],['grossKg','Масса упаковки ввезённых товаров, кг'],['normPercent','Норматив, %'],['requiredKg','Масса с учётом норматива, кг'],['note','Примечание']])
+]);
+const text=x=>typeof x==='string'&&x.trim().length>0;
+const int=x=>typeof x==='string'&&/^\d{1,20}$/.test(x);
+const exact=(n,d=100n)=>{const a=n/d,b=n%d;return b===0n?a.toString():a+'.'+b.toString().padStart(2,'0').replace(/0+$/,'');};
+const fail=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false});
+const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+export function build741Draft({organizationId,year,appendix,releaseDate,organization,rows,attachments,serverEvidenceVerified}={}){
+ if(!text(organizationId)||!Number.isInteger(year)||year<2024||year>2027||![1,2].includes(appendix)||serverEvidenceVerified!==true||!organization||organization.id!==organizationId||!text(organization.name)||!/^\d{10}(?:\d{2})?$/.test(organization.inn||'')||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return fail('REPORT_CONTEXT_REQUIRED');
+ if(appendix===2&&(!date(releaseDate)||Number(releaseDate.slice(0,4))!==year))return fail('RELEASE_DATE_REQUIRED');
+ const tables=PP741_TABLES.filter(x=>x.appendix===appendix).map(x=>({...x,rows:[]}));
+ const ids=new Set();
+ for(const r of rows){
+  if(!r||!text(r.id)||ids.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||r.classificationVerified!==true||!text(r.name)||!Number.isInteger(r.group)||r.group<1||!int(r.grossKg)||!Number.isInteger(r.normPercent)||r.normPercent<0||r.normPercent>100)return fail('ROW_REQUIRED_FIELDS',r?.id);
+  ids.add(r.id);
+  if(![1,2].includes(r.table)||!['production_rf','import_eaeu','import_non_eaeu'].includes(r.origin))return fail('ROW_ROUTE_REQUIRED',r.id);
+  if(r.table===2&&(r.origin==='production_rf'||![r.materialLetter,r.materialCode,r.okpd,r.tnved].some(text)))return fail('PACKAGING_IDENTITY_REQUIRED',r.id);
+  if(r.table===1&&(r.origin==='production_rf'?!text(r.okpd):!text(r.tnved)||!text(r.tnName)))return fail('PRODUCT_IDENTITY_REQUIRED',r.id);
+  if(appendix===1&&(r.annual741RouteVerified!==true))return fail('ANNUAL_ROUTE_UNVERIFIED',r.id);
+  if(appendix===2&&(r.origin!=='import_non_eaeu'||r.preRelease741RouteVerified!==true||r.releaseDate!==releaseDate))return fail('PRE_RELEASE_ROUTE_UNVERIFIED',r.id);
+  const target=tables.find(x=>x.table===r.table);
+  const row={...r,number:String(target.rows.length+1)};
+  const gross=BigInt(r.grossKg);let obligation=gross;
+  if(appendix===1){
+   if(!int(r.exportKg)||!int(r.priorExportKg)||!int(r.table===1?r.componentsKg:'0'))return fail('MASS_FIELDS_REQUIRED',r.id);
+   if((BigInt(r.exportKg)>0n||BigInt(r.priorExportKg)>0n)&&(!text(r.exportDocs)||!text(r.exporters)||r.exportEvidenceVerified!==true))return fail('EXPORT_EVIDENCE_REQUIRED',r.id);
+   const comp=r.table===1?BigInt(r.componentsKg):0n;
+   if(gross<BigInt(r.exportKg)+comp)return fail('NEGATIVE_OBLIGATION',r.id);
+   obligation=gross-BigInt(r.exportKg)-comp;
+   if(r.table===1){
+    for(const k of ['defectiveKg','secondaryProductKg','selfComponentsKg','transferredComponentsKg','inputKg','ownInputKg','receivedInputKg'])if(!int(r[k]))return fail('MASS_FIELDS_REQUIRED',r.id);
+    if(BigInt(r.defectiveKg)>gross||BigInt(r.secondaryProductKg)>gross||BigInt(r.selfComponentsKg)+BigInt(r.transferredComponentsKg)!==comp||BigInt(r.ownInputKg)+BigInt(r.receivedInputKg)!==BigInt(r.inputKg))return fail('MASS_CONTROL_MISMATCH',r.id);
+    if(BigInt(r.secondaryProductKg)>0n&&(!text(r.secondaryDocs)||r.secondaryEvidenceVerified!==true||typeof r.secondaryShare!=='string'||! /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(r.secondaryShare)))return fail('SECONDARY_EVIDENCE_REQUIRED',r.id);
+    if(comp>0n&&(!text(r.endProductNames)||!text(r.endProductCodes)||r.componentEvidenceVerified!==true))return fail('COMPONENT_EVIDENCE_REQUIRED',r.id);
+    if(BigInt(r.transferredComponentsKg)>0n&&(!text(r.componentRecipients)||!text(r.componentDocs)))return fail('COMPONENT_TRANSFER_REQUIRED',r.id);
+    if(BigInt(r.receivedInputKg)>0n&&(!text(r.inputSuppliers)||!text(r.inputDocs)))return fail('INPUT_DOCUMENT_REQUIRED',r.id);
+    if(BigInt(r.inputKg)>0n&&(!text(r.inputOkpd)&&!text(r.inputTnved)))return fail('INPUT_IDENTITY_REQUIRED',r.id);
+   }
+   row.obligationKg=obligation.toString();
+  }
+  row.requiredKg=exact(obligation*BigInt(r.normPercent));
+  if(r.requiredKg!=null&&r.requiredKg!==row.requiredKg)return fail('REQUIRED_MASS_CONFLICT',r.id);
+  const cells=target.columns.map(c=>({number:c.number,key:c.key,value:row[c.key]??null}));
+  if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return fail('INVALID_CELL',r.id);
+  target.rows.push({id:r.id,group:r.group,sourceRefs:r.sourceRefs||[],cells});
+ }
+ if(attachments.some(a=>!a||!text(a.name)||!text(a.documentId)||a.verified!==true))return fail('ATTACHMENT_UNVERIFIED');
+ return {status:'STAGING_REPORT_DRAFT',formId:'PP741_APP'+appendix,organizationId,year,releaseDate:appendix===2?releaseDate:null,organization,source:PP741_SOURCE,tables,attachments,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+}
