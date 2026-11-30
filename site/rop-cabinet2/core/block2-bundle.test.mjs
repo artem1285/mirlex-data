@@ -296,3 +296,17 @@ test('verified PP741 mass mapping sums source grams before rounding and calculat
  assert.equal(run({rows:[row,{...row,id:'b'}],massEntries}).reason,'MASS_SOURCE_MISSING_OR_REUSED');
  assert.equal(run({rows:[row]}).reason,'MASS_SOURCE_MISSING_OR_REUSED');
 });
+
+test('same bank guarantee document cannot be deducted from two single-position rows',()=>{
+ const shipment={origin:'import_non_eaeu',releaseDate:'2026-09-01',kind:'goods',productListed:true,classificationVerified:true};
+ const make=id=>({...baseRow,id,route:'PP750',formId:'APP3_T1',
+ shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,shipment,
+ experimentAmounts:{requiredKg:10000,prepaidKg:0,creditedKg:4000,guaranteeFeeKopecks:200000,keyRateBasisPoints:1500,securityScope:'single_position'},
+ evidence:[{kind:'bank_guarantee',documentId:'same-bankdoc'}],
+ securityEvidence:{verified:true,serverFinancialLedgerVerified:true,scopeVerified:true,organizationId:'o',year:2026,rowId:id,kind:'bank_guarantee',documentId:'same-bankdoc',feeKopecks:200000},
+ originEvidence:{verified:true,organizationId:'o',productKey:'p',year:2026,eventDate:'2026-09-01',origin:'import_non_eaeu',shipment}});
+ const rows=[make('a'),make('b')];
+ const evidence=rows.map(r=>({id:'act-'+r.id,maximumKg:'4000',officialVerified:true,registryVerified:true,classificationVerified:true,legalPeriodVerified:true,documentVerified:true}));
+ const allocationControl={evidence,serverReservationVerified:true,allocations:rows.map(r=>({id:'alloc-'+r.id,evidenceId:'act-'+r.id,kg:'4000',reportingYear:2026,obligationId:r.id,periodEligibilityVerified:true,groupEligibilityVerified:true,carryoverEligibilityVerified:true,externalPriorUseChecked:true}))};
+ assert.equal(run({rows,allocationControl}).reason,'GUARANTEE_SOURCE_REUSED');
+});
