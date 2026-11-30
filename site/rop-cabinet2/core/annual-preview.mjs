@@ -12,7 +12,7 @@ export function annualPreview(input, rateData) {
  const s=String(rate.coefficient);
  if(!/^\d+(?:\.\d+)?$/.test(s)||!Number.isSafeInteger(rate.baseRubPerTonne))return deny("RATE_PRECISION_REVIEW");
  const [w,f=""]=s.split(".");
- const denominator=1000n*10n**BigInt(f.length);
- const numerator=BigInt(c.feeMassKg)*BigInt(rate.baseRubPerTonne)*BigInt(w+f)*100n;
- return {status:"STAGING_PREVIEW",year:input.year,group:input.group,requiredKg:c.requiredKg,creditedKg:c.creditedKg,feeMassKg:c.feeMassKg,nextYearCandidateKg:c.nextYearCandidateKg,requiredKgExact:c.requiredKgExact,creditedKgExact:c.creditedKgExact,feeMassKgExact:c.feeMassKgExact,nextYearCandidateKgExact:c.nextYearCandidateKgExact,feeMassRounded:c.feeMassRounded,baseRubPerTonne:rate.baseRubPerTonne,coefficient:rate.coefficient,grossFeeKopecks:{numerator:String(numerator),denominator:String(denominator)},publicationAllowed:false,officialReportAllowed:false,requiresPersistentAllocation:true};
+ const denominator=1000n*10n**BigInt(f.length)*BigInt(c.feeBasisKgExact.denominator);
+ const numerator=BigInt(c.feeBasisKgExact.numerator)*BigInt(rate.baseRubPerTonne)*BigInt(w+f)*100n;
+ return {status:"STAGING_PREVIEW",year:input.year,group:input.group,requiredKg:c.requiredKg,creditedKg:c.creditedKg,feeMassKg:c.feeMassKg,nextYearCandidateKg:c.nextYearCandidateKg,requiredKgExact:c.requiredKgExact,creditedKgExact:c.creditedKgExact,feeMassKgExact:c.feeMassKgExact,feeBasisKgExact:c.feeBasisKgExact,nextYearCandidateKgExact:c.nextYearCandidateKgExact,feeMassRounded:c.feeMassRounded,baseRubPerTonne:rate.baseRubPerTonne,coefficient:rate.coefficient,grossFeeKopecks:{numerator:String(numerator),denominator:String(denominator)},publicationAllowed:false,officialReportAllowed:false,requiresPersistentAllocation:true};
 }
