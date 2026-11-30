@@ -3,7 +3,7 @@
 import {validateActShape} from './act762-shape.mjs';
 import {check742Act} from './pp742-rules.mjs';
 import {checkRegistryEvidence} from './recycler-evidence.mjs';
-const source='https://rpn.gov.ru/activity/rop/form-utilization/';
+const source={issuer:'Минприроды России',number:762,date:'2023-11-15',effectiveFrom:'2024-03-01',effectiveUntilExclusive:'2030-03-01',url:'https://minjust.consultant.ru/documents/50222',rpn:'https://rpn.gov.ru/activity/rop/form-utilization/'};
 const keys=['inputName','inputCode','hazardClass','ropGroup','acceptedKg','productName','productOkpd2','standardDocument','productKg','secondaryName','secondaryOkpd2','secondaryUsedKg'];
 const labels=['Наименование отхода или вторичного сырья','Код ФККО или ОКПД 2','Класс опасности','Группа товаров, упаковки','Масса принятого сырья, кг','Наименование продукции','Код ОКПД 2 продукции','Документ, устанавливающий требования к продукции','Масса продукции, кг','Наименование использованного вторичного сырья','Код ОКПД 2 вторичного сырья','Масса использованного вторичного сырья, кг'];
 export const ACT762_COLUMNS=keys.map((key,i)=>({key,number:i+1,label:labels[i]}));
@@ -17,5 +17,6 @@ export function buildAct762Review({organizationId,year,act,original,period,regis
  const p=check742Act(period);if(p.status!=='PRELIMINARY_PASS')return bad(p.reason);
  const reg=checkRegistryEvidence({act,record:registry,asOf});if(reg.status!=='STAGING_EVIDENCE_MATCH')return bad(reg.reason);
  const sites=act.sites.map(s=>({siteAddress:s.siteAddress,siteCadastralNumber:s.siteCadastralNumber,siteOktmo:s.siteOktmo,columns:ACT762_COLUMNS,rows:s.rows.map(r=>({id:r.id,cells:ACT762_COLUMNS.map(c=>({...c,value:r[c.key]??null}))}))}));
- return {status:'STAGING_ACT_REVIEW_PASS',formId:'ACT762',organizationId,year,original:{documentId:original.documentId,version:original.version,fileName:original.fileName,sha256:original.sha256},actNumber:act.actNumber,actDate:act.actDate,sites,source,creditedMass:null,requiresAllocationAndSignatureReview:true,officialReportAllowed:false,canFileWithAuthority:false};
+ const fields=Object.fromEntries(['place','periodStart','periodEnd','executorIdentity','executorInn','executorOgrn','executorOkved','executorOkato','executorRegisteredAddress','executorRepresentative','executorAuthority','executorContact','licenseDetailsOrNotRequired','ownInfrastructure','registryNumber','customerIdentity','customerInn','customerOgrn','customerOkved','customerOkato','customerRegisteredAddress','customerRepresentative','customerAuthority','customerContact','customerRole','contractNumber','contractDate'].filter(k=>act[k]!=null).map(k=>[k,act[k]]));
+ return {status:'STAGING_ACT_REVIEW_PASS',fields,formId:'ACT762',organizationId,year,original:{documentId:original.documentId,version:original.version,fileName:original.fileName,sha256:original.sha256},actNumber:act.actNumber,actDate:act.actDate,sites,source,creditedMass:null,requiresAllocationAndSignatureReview:true,officialReportAllowed:false,canFileWithAuthority:false};
 }
