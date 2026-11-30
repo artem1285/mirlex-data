@@ -6,7 +6,8 @@ import {commitBlock2Calculation} from './commit-block2.mjs';
 import {block2Fixture} from './block2-integration-fixture.mjs';
 if(!process.env.MIRLEX_PG_PACKAGE)throw Error('MIRLEX_PG_PACKAGE required');
 const {Pool}=createRequire(import.meta.url)(process.env.MIRLEX_PG_PACKAGE);
-const db=new Pool({host:'/var/run/postgresql',database:'mirlex_cabinet2_test',user:'postgres',max:4,connectionTimeoutMillis:5000,statement_timeout:10000});
+const ci=process.env.CI==='true'&&process.env.MIRLEX_CI_POSTGRES==='1';
+const db=new Pool({host:ci?'127.0.0.1':'/var/run/postgresql',port:5432,database:'mirlex_cabinet2_test',user:'postgres',password:ci?process.env.PGPASSWORD:undefined,max:4,connectionTimeoutMillis:5000,statement_timeout:10000});
 const organizationId='test-'+randomUUID(),fixture=block2Fixture(organizationId);
 const run=(patch={})=>commitBlock2Calculation({...fixture,db,...patch});
 try{
