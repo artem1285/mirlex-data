@@ -274,5 +274,9 @@ test('PP1486 historical recycling reduces the normative obligation before carryo
  assert.equal(run({priorExports:[{...p,application:{...p.application,reportingPeriodVerified:false}}]}).reason,'PRIOR_EXPORT_MASS_APPLICATION_SCOPE');
  assert.equal(run({priorExports:[{...p,allocations:[{...p.allocations[0],grams:'60000000'}]}]}).reason,'PRIOR_EXPORT_MASS_EXCEEDS_OBLIGATION');
  assert.equal(run({priorExports:[{...p,application:undefined}]}).results.settlement.totalPayableKopecks,'50000000');
+ const fractional=run({priorExports:[{...p,allocations:[{...p.allocations[0],grams:'20000500'}]}]});
+ assert.equal(fractional.status,'STAGING_BLOCK2_BUNDLE');
+ assert.deepEqual(fractional.results.settlement.details[0].requiredKgExact,{numerator:'59999',denominator:'2'});
+ assert.equal(fractional.results.settlement.totalPayableKopecks,'30000000');
  assert.equal(run({rows:[{...baseRow,verifiedPriorExportReduction:{kg:'10000',claimIds:['fake'],legalMappingVerified:true,persistentReservationVerified:true}}]}).reason,'UNMAPPED_PRIOR_EXPORT_REDUCTION');
 });
