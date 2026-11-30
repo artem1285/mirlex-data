@@ -8,3 +8,11 @@ const x=allocateGuarantee(b);
 if(x.status!=='STAGING'||x.rows.length!==1||x.rows[0].rowId!=='a'||BigInt(x.rows[0].deduction.numerator)!==400000n*BigInt(x.rows[0].deduction.denominator))throw Error('CROSS_TABLE_SINGLE_DEDUCTION_FAILED');
 if(allocateGuarantee({...b,guarantees:[{...b.guarantees[0],tableSelectionVerified:false}]}).reason!=='CROSS_TABLE_SCOPE_REVIEW')throw Error('UNVERIFIED_TABLE_ACCEPTED');
 if(allocateGuarantee({...b,guarantees:[b.guarantees[0],{...b.guarantees[0],id:'g2',calculationTable:'T2'}]}).status!=='BLOCKED')throw Error('CROSS_TABLE_DOUBLE_DEDUCTION_ACCEPTED');
+
+const same={...b,rows:[row,{...row,id:'b',creditedKg:2000,grossKopecks:8000000}],guarantees:[
+ {...b.guarantees[0],jointScopeVerified:true},
+ {...b.guarantees[0],id:'g2',feeKopecks:2000000,rateBasisPoints:900,jointScopeVerified:true}]};
+const multi=allocateGuarantee(same);
+if(multi.status!=='STAGING'||multi.rows.length!==2)throw Error('MULTI_GUARANTEE_SAME_SCOPE_FAILED');
+if(BigInt(multi.rows[0].deduction.numerator)!==600000n*BigInt(multi.rows[0].deduction.denominator)||BigInt(multi.rows[1].deduction.numerator)!==300000n*BigInt(multi.rows[1].deduction.denominator))throw Error('MULTI_GUARANTEE_ALLOCATION_FAILED');
+if(allocateGuarantee({...same,guarantees:[same.guarantees[0],{...same.guarantees[1],jointScopeVerified:false}]}).reason!=='MULTIPLE_MULTIROW_GUARANTEES_REVIEW')throw Error('UNVERIFIED_MULTI_SCOPE_ACCEPTED');
