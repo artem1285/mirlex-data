@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build750Draft,PP750_TABLES} from './pp750-report.mjs';
+import {build1486Drafts,PP1486_TABLES} from './pp1486-report.mjs';
+import {build1991ProductionDraft,build1991TechnicalDraft} from './pp1991-report.mjs';
+import {buildAct762Review,ACT762_COLUMNS} from './act762-report.mjs';
+const organization={id:'org',type:'legal',name:'Тестовая организация',legalForm:'ООО',inn:'1234567890',kpp:'123456789',ogrn:'1234567890123',address:'Тестовый адрес',registrationDocument:'Тестовая запись',okved:'22.22',okato:'12345678',oktmo:'12345678',phone:'0000000000',preparerName:'Тест',preparerPosition:'Эколог',roles:['producer','importer']};
+const scope={organizationId:'org',year:2026,organization,attachments:[],serverEvidenceVerified:true};
+const cell=(d,k)=>d.tables[0].rows[0].cells.find(x=>x.key===k).value;
+test('PP750 numbered tables and prepayment-adjusted obligation feed recycling report',()=>{
+ assert.deepEqual(PP750_TABLES.map(t=>t.columns.length),[25,20,19,21]);
+ const row={...scope,id:'r',sourceRowId:'annual1',table:1,group:1,sourceVerified:true,experimentAnnualRouteVerified:true,origin:'import_non_eaeu',name:'Товар',tnved:'1234567890',tnName:'Позиция',periodSplitVerified:true,normVerified:true,grossKg:'100',outsideExperimentKg:'50',experimentKg:'50',exportKg:'10',priorExportKg:'20',exporters:'Самостоятельно',exportDocs:'ДТ',exportEvidenceVerified:true,componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:50,prepaidKg:'5',paymentDocs:'Платеж',paymentEvidenceVerified:true};
+ const m=build750Draft({...scope,appendix:2,rows:[row]});
+ assert.equal(m.status,'STAGING_REPORT_DRAFT',m.reason);assert.equal(cell(m,'obligationKg'),'90');assert.equal(cell(m,'remainingObligationKg'),'40');
+ assert.equal(build750Draft({...scope,appendix:2,rows:[{...row,experimentKg:'49'}]}).reason,'MASS_BALANCE_CONFLICT');
+ const r={...scope,id:'u',sourceRowId:'r',table:1,group:1,sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'30',priorKg:'5',priorReportVerified:true,selfRecycledKg:'0',contractRecycledKg:'30',registryNumber:'reg',actRefs:'act',contractRefs:'contract',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'30'};
+ const d=build750Draft({...scope,appendix:3,massReport:m,rows:[r]});assert.equal(d.status,'STAGING_REPORT_DRAFT',d.reason);assert.equal(cell(d,'creditedKg'),'35');assert.equal(cell(d,'feeMassKg'),'5');assert.equal(d.canFileWithAuthority,false);
+});
+test('PP1486 builds all three source-document attachments, without claiming FCS confirmation',()=>{
+ assert.deepEqual(PP1486_TABLES.map(t=>t.columns.length),[7,7,6]);
+ const lots=[{id:'lot',organizationId:'org',year:2026,productKey:'p',availableGrams:'30000',verified:true}];
+ const types=['DT','CN23','STAT'];
+ const docs=types.map((type,i)=>({id:'doc'+i,organizationId:'org',type,verified:true,fieldMappingVerified:true,sourceLineKey:'line'+i,transferDocumentRefs:[],tnved:'1234567890',tnvedName:'Товар',declarationNumber:'n'+i,cn23RegistrationNumber:'n'+i,postalTrackingNumber:'AA123456789RU',statFormRegistrationNumber:'n'+i,description:'Описание',grossKg:'10',netKg:'9',additionalUnitApplicable:false}));
+ const exports=types.map((type,i)=>({id:'e'+i,sourceAllocationKey:'a'+i,organizationId:'org',actualExportDate:'2026-10-01',grams:'9000',documentVerified:true,actualExportEvidenceVerified:true,ropScopeVerified:true,thirdParty:false,destination:type==='STAT'?'EAEU':'NON_EAEU',documentType:type,documentNumber:'n'+i,lotId:'lot',productKey:'p',documentRowId:'doc'+i,documentMassMappingVerified:true}));
+ const x=build1486Drafts({...scope,lots,exports,documents:docs});assert.equal(x.status,'STAGING_EXPORT_DRAFTS',x.reason);assert.equal(x.forms.length,3);assert.equal(x.canFileWithAuthority,false);
+ assert.equal(build1486Drafts({...scope,lots,exports,documents:docs.map((d,i)=>i===1?{...d,postalTrackingNumber:'wrong'}:d)}).reason,'DOCUMENT_REQUIRED_FIELDS');
+});
+test('PP1991 separates reduction coefficient and mandatory share production applications',()=>{
+ const row={...scope,id:'r',sourceLineId:'s',productKey:'p',sourceVerified:true,domesticProductionVerified:true,domesticSecondaryVerified:true,productScopeVerified:true,stockBalanceVerified:true,productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100',ropBaseMassKg:'100',totalUsedSecondaryKg:'30',eligibleUsedSecondaryKg:'20',usedEligibleSecondaryKg:'30',openingStockKg:'50',closingStockKg:'20'};
+ for(const procedure of ['ROP','SHARE']){
+  const input={...scope,procedure,applicationDate:'2027-02-01',technicalConfirmation:{verified:true,organizationId:'org',procedure,registryNumber:'reg',reference:'ref'},rows:[{...row,procedure}]};
+  const d=build1991ProductionDraft(input);assert.equal(d.status,'STAGING_APPLICATION_DRAFT',d.reason);
+  assert.equal(d.tables[0].columns.length,procedure==='ROP'?16:14);
+  assert.deepEqual(cell(d,procedure==='ROP'?'secondaryShareRatio':'secondaryShare'),procedure==='ROP'?{numerator:'1',denominator:'5'}:{numerator:'3',denominator:'10'});
+  assert.equal(build1991ProductionDraft({...input,technicalConfirmation:{...input.technicalConfirmation,procedure:'wrong'}}).reason,'TECHNICAL_CONFIRMATION_REQUIRED');
+ }
+});
+test('technical application requires equipment and applicable documents',()=>{
+ const site={id:'s',organizationId:'org',verified:true,address:'Тест',oktmo:'12345678',equipment:[{id:'e',name:'Линия',operation:'Изготовление',capacity:'100',capacityUnit:'кг/ч',commissioningDate:'2026-01-01'}],materials:[{name:'Сырье',okpd2:'38.32.33'}],products:[{name:'Продукт',okpd2:'22.22.19'}],licenseRequired:false};
+ const input={...scope,procedure:'SHARE',applicationDate:'2026-11-30',sites:[site],assessmentMode:'onsite'};
+ assert.equal(build1991TechnicalDraft(input).reason,'TECHNICAL_ATTACHMENTS_REQUIRED');
+ const attachments=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'].map((kind,i)=>({kind,name:kind,documentId:'d'+i,verified:true,organizationId:'org'}));
+ assert.equal(build1991TechnicalDraft({...input,attachments}).status,'STAGING_APPLICATION_DRAFT');
+ assert.equal(build1991TechnicalDraft({...input,attachments,assessmentMode:'remote'}).reason,'TECHNICAL_APPLICATION_CONTEXT');
+});
+test('act 762 intake checks original reference and registry, not automatic mass credit',()=>{
+ assert.equal(ACT762_COLUMNS.length,12);
+ const row={id:'r',inputKind:'waste',inputCode:'43412004514',hazardClass:4,inputName:'Отход',productName:'Продукт',standardDocument:'ТУ',ropGroup:1,acceptedKg:'100',productKg:'90',productOkpd2:'20.16.51.110'};
+ const act={organizationId:'org',reportingYear:2026,actNumber:'1',place:'Тест',actDate:'2026-11-01',periodStart:'2026-10-01',periodEnd:'2026-10-31',executorIdentity:'Тест',executorInn:'1234567890',executorOgrn:'1234567890123',executorOkved:'38.32',executorOkato:'12345678',executorRegisteredAddress:'Тест',executorRepresentative:'Тест',executorAuthority:'Устав',executorContact:'Телефон',licenseDetailsOrNotRequired:'Лицензия',ownInfrastructure:true,registryNumber:'reg',sites:[{registrySiteId:'s',siteAddress:'Тест',siteCadastralNumber:'1:2:3:4',siteOktmo:'12345678',rows:[row]}]};
+ const registry={source:'official_extract',serverEvidenceVerified:true,evidenceId:'e',retrievedDate:'2026-11-30',registryNumber:'reg',inn:act.executorInn,includedDate:'2026-01-01',status:'active',historicalCoverageVerified:true,coverageFrom:'2026-01-01',coverageThrough:'2026-11-30',sites:[{id:'s',identityVerified:true,operations:[{inputKind:row.inputKind,inputCode:row.inputCode,productCode:row.productOkpd2,scopeVerified:true,licenseCoverageVerified:true}]}]};
+ const original={organizationId:'org',documentId:'doc',version:'1',fileName:'act.pdf',mimeType:'application/pdf',sha256:'a'.repeat(64),storageVerified:true,extractionReviewed:true};
+ const period={periodStart:'2026-01-01',periodEnd:'2026-12-31',submissionDate:'2027-04-15',actDate:act.actDate,recyclingDate:'2026-10-20',external:false,actPresent:true};
+ const input={...scope,act,original,period,registry,asOf:'2026-11-30'};
+ const x=buildAct762Review(input);assert.equal(x.status,'STAGING_ACT_REVIEW_PASS',x.reason);assert.equal(x.creditedMass,null);assert.equal(x.canFileWithAuthority,false);
+ assert.equal(buildAct762Review({...input,original:{...original,storageVerified:false}}).reason,'ORIGINAL_DOCUMENT_REQUIRED');
+ assert.equal(buildAct762Review({...input,period:{...period,actDate:'2026-11-02'}}).reason,'ACT_PERIOD_SCOPE_CONFLICT');
+});
