@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {compareSavedReportVersions} from '../server/report-workflow.mjs';
+const saved=(version)=>({revision:{persisted:true,reportId:'annual',organizationId:'org',year:2026,version,digest:(version===1?'a':'b').repeat(64)},prepared:{status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:'PP741_APP1',draft:{formId:'PP741_APP1',tables:[{id:'741:1:1',columns:[{key:'mass',number:1}],rows:[{id:'r',cells:[{key:'mass',number:1,value:String(version)}]}]}]}}});
+const base={session:{authenticated:true,subjectId:'user'},request:{organizationId:'org',reportId:'annual',year:2026,fromVersion:1,toVersion:2},authorize:async()=>true,readSavedRevision:async s=>saved(s.version)};
+test('authenticated comparison reads each version and returns exact change',async()=>{const r=await compareSavedReportVersions(base);assert.equal(r.status,'STAGING_REVISION_DIFF');assert.equal(r.changes[0].before,'1');assert.equal(r.changes[0].after,'2');});
+test('authorization denies comparison before any historical read',async()=>{let calls=0;const r=await compareSavedReportVersions({...base,authorize:async()=>false,readSavedRevision:async()=>{calls++;return null;}});assert.equal(r.reason,'FORBIDDEN');assert.equal(calls,0);});
+test('missing historical version and invalid order fail closed',async()=>{assert.equal((await compareSavedReportVersions({...base,readSavedRevision:async()=>null})).reason,'SAVED_REVISIONS_REQUIRED');assert.equal((await compareSavedReportVersions({...base,request:{...base.request,fromVersion:2,toVersion:1}})).reason,'COMPARE_REQUEST_REQUIRED');});
