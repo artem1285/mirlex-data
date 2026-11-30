@@ -7,7 +7,7 @@ export function audit1486TrackedForms(data) {
   }
   // Repository metadata sanity only; this does not certify the legal effective period.
   const validDay=(value)=>{
-    if(typeof value!=='string'|| !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+    if(typeof value!=='string'|| !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const [y,m,d]=value.split('-').map(Number);
     if(y<1||m<1||m>12||d<1) return false;
     const leap=y%4===0&&(y%100!==0||y%400===0);
