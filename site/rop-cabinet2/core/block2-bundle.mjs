@@ -88,9 +88,9 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   settlement:base,priorExports:[],actChecks:[],guaranteeClaims:null,
   massAggregation:null,shareChecks:[],costQuotes:[]
  };
- const usedExportSources=new Set(),usedExportAllocations=new Set();
+ const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set();
  for(const p of input.priorExports||[]) {
-  if(!p || !safeId(p.id) || p.organizationId!==input.organizationId ||
+  if(!p || !safeId(p.id) || usedPriorIds.has(p.id) || p.organizationId!==input.organizationId ||
      p.year!==input.year || p.calculationYear!==input.year ||
      p.lot?.organizationId!==input.organizationId)
    return deny('PRIOR_EXPORT_SCOPE','priorExports');
@@ -100,14 +100,17 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
     return deny('EXPORT_EVIDENCE_REUSED','priorExports');
    usedExportAllocations.add(a.id);usedExportSources.add(a.sourceKey);
   }
+  usedPriorIds.add(p.id);
   const r=priorExportCandidate(p);
   if(r.status!=='STAGING_CANDIDATE')return deny(r.reason,'priorExports');
   results.priorExports.push({id:p.id,...r,appliedToPayable:false});
  }
 
+ const actIds=new Set();
  for(const v of input.actChecks||[]) {
-  if(!v || !safeId(v.id) || v.organizationId!==input.organizationId ||
+  if(!v || !safeId(v.id) || actIds.has(v.id) || v.organizationId!==input.organizationId ||
      v.year!==input.year)return deny('ACT_SCOPE','actChecks');
+  actIds.add(v.id);
   const shape=validateActShape(v.act);
   if(shape.status!=='STAGING_SHAPE_PASS')return deny('ACT_SHAPE_REVIEW','actChecks');
   const period=check742Act(v.period||{});
@@ -121,7 +124,8 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
 
  if((input.guaranteeClaims||[]).length){
   const g=input.guaranteeClaims;
-  const seen=new Set(),rowSet=new Set(input.rows.filter(r=>r.route==='PP750').map(r=>r.id));
+  const seen=new Set(),guaranteeSourceIds=new Set(),guaranteedRows=new Set();
+  const rowSet=new Set(input.rows.filter(r=>r.route==='PP750').map(r=>r.id));
   for(const c of g){
    if(!c || !safeId(c.id) || seen.has(c.id) ||
       c.organizationId!==input.organizationId ||
@@ -129,6 +133,14 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
       c.rows.some(r=>!rowSet.has(r.id)))
     return deny('GUARANTEE_EXPERIMENT_SCOPE','guaranteeClaims');
    seen.add(c.id);
+   for(const g of c.guarantees||[]){
+    if(!g?.id || guaranteeSourceIds.has(g.id))return deny('GUARANTEE_SOURCE_REUSED','guaranteeClaims');
+    guaranteeSourceIds.add(g.id);
+   }
+   for(const x of c.rows){
+    if(guaranteedRows.has(x.id))return deny('GUARANTEE_ROW_REUSED','guaranteeClaims');
+    guaranteedRows.add(x.id);
+   }
    // No guarantee deduction is silently merged into the annual settlement.
    const candidate=allocateGuarantee({
     organizationId:input.organizationId,year:input.year,
@@ -149,18 +161,22 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   results.massAggregation=aggregation;
  }
 
+ const shareIds=new Set();
  for(const c of input.shareChecks||[]){
-  if(!c || !safeId(c.id) || c.organizationId!==input.organizationId ||
+  if(!c || !safeId(c.id) || shareIds.has(c.id) || c.organizationId!==input.organizationId ||
      c.year!==input.year || !shareCatalog)
    return deny('SHARE_SCOPE_OR_CATALOG','shareChecks');
+  shareIds.add(c.id);
   const s=assessShare(shareCatalog,c);
   if(s.status==='BLOCKED')return deny(s.reason,'shareChecks');
   results.shareChecks.push({id:c.id,...s,appliedAsRopCoefficient:false});
  }
 
+ const quoteIds=new Set();
  for(const c of input.costQuotes||[]){
-  if(!c || !safeId(c.id) || c.organizationId!==input.organizationId ||
+  if(!c || !safeId(c.id) || quoteIds.has(c.id) || c.organizationId!==input.organizationId ||
      c.year!==input.year)return deny('COST_SCOPE','costQuotes');
+  quoteIds.add(c.id);
   const rate=lookupRate(rateData,input.year,c.group,c.tyreEvidence);
   if(rate.status!=='STAGING_RATE')return deny(rate.reason,'costQuotes');
   const x=compareCosts(rate,c.remainingKg,c.plannedCreditedKg,
