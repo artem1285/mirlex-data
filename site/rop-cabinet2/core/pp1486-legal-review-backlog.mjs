@@ -34,7 +34,8 @@ export function build1486LegalReviewBacklog(matrix, evidence=[]) {
     // Human assertions are not independent legal authentication.
     // They remain review candidates, never automatic release approvals.
   }
-  for(const form of matrix?.forms||[]) {
+  // The upstream auditors reject malformed datasets; this diagnostic must not throw.
+  for(const form of (Array.isArray(matrix?.forms)?matrix.forms:[])) {
     if(![1,2,3].includes(form?.appendix)||!Array.isArray(form.fields)) continue;
     for(const field of form.fields) {
       const key=form.appendix+':'+field;
