@@ -2,11 +2,29 @@
 import {exportAllocations} from './export1486.mjs';
 import {massGrams} from './mass-rounding.mjs';
 const labels={declarationNumber:'Номер декларации на товары',tnved:'Код ТН ВЭД ЕАЭС',tnvedName:'Наименование позиции ТН ВЭД ЕАЭС',description:'Описание товара',grossKg:'Масса брутто, кг',netKg:'Масса нетто, кг',additionalQuantity:'Количество в дополнительной единице измерения',cn23RegistrationNumber:'Регистрационный номер CN 23',postalTrackingNumber:'Почтовый идентификатор',statFormRegistrationNumber:'Регистрационный номер статистической формы'};
+// Headings and note numbers from the supplied PP1486 appendices 1–3.
+// Keep statutory document mass distinct from allocated ROP mass.
+const fullTnved='единой Товарной номенклатуры внешнеэкономической деятельности Евразийского экономического союза (ТН ВЭД ЕАЭС)';
+const statutoryLabels={
+ declarationNumber:'Регистрационный номер декларации на товары <1>',
+ cn23RegistrationNumber:'Регистрационный номер таможенной декларации CN 23 <1>',
+ postalTrackingNumber:'Номер отправления из таможенной декларации CN 23 <2>',
+ statFormRegistrationNumber:'Регистрационный номер статистической формы учета перемещения товаров <1>',
+ description:'Описание и характеристика товара, упаковки <3>',
+ grossKg:'вес брутто (кг)',netKg:'вес нетто (кг)',
+ additionalQuantity:'Количество товаров, упаковки в дополнительных единицах измерения <4>'
+};
+function statutoryHeading(key,appendix){
+ const note=appendix===2?3:2;
+ if(key==='tnved')return 'Код '+fullTnved+' <'+note+'>';
+ if(key==='tnvedName')return 'Наименование позиции '+fullTnved+' <'+note+'>';
+ return statutoryLabels[key]||labels[key];
+}
 const schema=[
  [1,'DT',['declarationNumber','tnved','tnvedName','description','grossKg','netKg','additionalQuantity'],'aaf1f62f0492d45c9d120135f3995428985adfe5'],
  [2,'CN23',['cn23RegistrationNumber','postalTrackingNumber','tnved','tnvedName','grossKg','netKg','additionalQuantity'],'0d79ac84e8c296cb7fcae33f1534f43e94c411ed'],
  [3,'STAT',['statFormRegistrationNumber','tnved','tnvedName','description','netKg','additionalQuantity'],'a199b0065d6bacce0670d2b6841ec43a7c910d1f']
-].map(([appendix,type,keys,url])=>({appendix,type,columns:keys.map((key,i)=>({key,number:i+1,label:labels[key]})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
+].map(([appendix,type,keys,url])=>({appendix,type,massHeader:'Данные о массе товаров, упаковки, которые были вывезены из Российской Федерации',columns:keys.map((key,i)=>({key,number:i+1,label:labels[key],statutoryHeading:statutoryHeading(key,appendix)})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
 export const PP1486_TABLES=schema;
 const str=v=>typeof v==='string'&&v.trim().length>0;
 const bad=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
