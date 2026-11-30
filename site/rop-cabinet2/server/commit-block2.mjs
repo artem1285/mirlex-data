@@ -23,9 +23,7 @@ export async function commitBlock2Calculation({db,request,principal,authorize,lo
   // These are preflight-local flags, never returned as verified until the
   // transaction actually commits and all authoritative sources resolve.
   if(trusted.allocationControl)trusted.allocationControl.serverReservationVerified=true;
-  const expanded=expandPriorExports(trusted.priorExports||[],org,year);
-  if(expanded.status!=='STAGING')throw Error(expanded.reason);
-  for(const p of expanded.claims){if(p.application)p.application.persistentReservationVerified=true;for(const part of p.parts||[])if(part.application)part.application.persistentReservationVerified=true;}
+  for(const p of trusted.priorExports||[]){if(p.application)p.application.persistentReservationVerified=true;for(const part of p.parts||[])if(part.application)part.application.persistentReservationVerified=true;}
   for(const g of trusted.guaranteeClaims||[])if(g.application)g.application.persistentReservationVerified=true;
   return trusted;
  };
@@ -65,7 +63,9 @@ export async function commitBlock2Calculation({db,request,principal,authorize,lo
    if(row.route==='PP750'&&(row.experimentAmounts?.guaranteeFeeKopecks||0)>0)
     await add('guarantee',row.securityEvidence.documentId,'fee_kopecks',row.experimentAmounts.guaranteeFeeKopecks,{row,evidence:row.securityEvidence});
   }
-  for(const p of trusted.priorExports||[]){
+  const expanded=expandPriorExports(trusted.priorExports||[],org,year);
+  if(expanded.status!=='STAGING')throw Error(expanded.reason);
+  for(const p of expanded.claims){
    const total=p.allocations.reduce((s,a)=>s+BigInt(a.grams),0n);
    await add('export_lot',p.lot.id,'mass_grams',total,p.lot);
    if(p.parentLot)await add('export_lot',p.parentLot.id,'mass_grams',total,p.parentLot);
