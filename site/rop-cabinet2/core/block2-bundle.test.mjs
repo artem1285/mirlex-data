@@ -223,3 +223,37 @@ test('PP750 discount for bank guarantee requires exact verified document and led
  assert.equal(ok.results.settlement.totalPayableKopecks,'3900000');
  assert.equal(run({rows:[{...r,securityEvidence:{...securityEvidence,feeKopecks:199999}}],allocationControl}).status,'BLOCKED');
 });
+
+test('verified previous export fee applies only to same product and mapped form',()=>{
+ const lot={id:'lot1',organizationId:'o',productKey:'p',year:2025,
+ verified:true,originalMassGrams:'100000000',previouslyExportedGrams:'0',
+ homogeneousSettlementVerified:true,settlement:'fee_paid',originalPaidKopecks:'50000000',paymentReference:'pay',paymentVerified:true};
+ const p={id:'p1',organizationId:'o',year:2026,calculationYear:2026,lot,
+ allocations:[{id:'e1',sourceKey:'dt:1',lotId:'lot1',organizationId:'o',productKey:'p',exportYear:2026,evidenceVerified:true,previouslyClaimed:false,grams:'20000000'}],
+ application:{formId:'APP1_T1',legalMappingVerified:true,persistentReservationVerified:true}};
+ const x=run({priorExports:[p]});
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.settlement.totalPayableKopecks,'40000000');
+ assert.equal(x.results.priorExports[0].appliedToPayable,true);
+ assert.equal(run({priorExports:[{...p,application:{...p.application,persistentReservationVerified:false}}]}).status,'BLOCKED');
+ assert.equal(run({priorExports:[{...p,application:{...p.application,formId:'APP1_T3'}}]}).status,'BLOCKED');
+});
+test('verified grouped guarantee applies against actual gross rows before offsets',()=>{
+ const shipment={origin:'import_non_eaeu',releaseDate:'2026-09-01',kind:'goods',productListed:true,classificationVerified:true};
+ const make=(id)=>({...baseRow,id,route:'PP750',formId:'APP3_T1',
+ shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,shipment,
+ experimentAmounts:{requiredKg:10000,prepaidKg:0,creditedKg:4000,guaranteeFeeKopecks:0,keyRateBasisPoints:1500,securityScope:'none'},
+ originEvidence:{verified:true,organizationId:'o',productKey:'p',year:2026,eventDate:'2026-09-01',origin:'import_non_eaeu',shipment}});
+ const rows=[make('a'),make('b')];
+ const evidence=rows.map(r=>({id:'act-'+r.id,maximumKg:'4000',officialVerified:true,registryVerified:true,classificationVerified:true,legalPeriodVerified:true,documentVerified:true}));
+ const allocationControl={evidence,serverReservationVerified:true,allocations:rows.map(r=>({id:'alloc-'+r.id,evidenceId:'act-'+r.id,kg:'4000',reportingYear:2026,obligationId:r.id,periodEligibilityVerified:true,groupEligibilityVerified:true,carryoverEligibilityVerified:true,externalPriorUseChecked:true}))};
+ const claim={id:'gc',organizationId:'o',year:2026,verified:true,
+ rows:rows.map(r=>({id:r.id,organizationId:'o',year:2026,table:'T1',requiredKg:10000,prepaidKg:0,creditedKg:4000,grossKopecks:6000000})),
+ guarantees:[{id:'g',organizationId:'o',claimYear:2026,verified:true,previouslyClaimed:false,rowIds:['a','b'],feeKopecks:1000000,rateBasisPoints:1500,financialLedgerVerified:true,documentVerified:true}],
+ application:{legalMappingVerified:true,persistentReservationVerified:true}};
+ const x=run({rows,allocationControl,guaranteeClaims:[claim]});
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.settlement.totalPayableKopecks,'11600000');
+ assert.equal(x.results.guaranteeClaims[0].appliedToPayable,true);
+ assert.equal(run({rows,allocationControl,guaranteeClaims:[{...claim,rows:[{...claim.rows[0],grossKopecks:1},claim.rows[1]]}]}).reason,'GUARANTEE_BASE_MISMATCH');
+});
