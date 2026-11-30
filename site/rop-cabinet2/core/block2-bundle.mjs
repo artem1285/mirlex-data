@@ -171,11 +171,9 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
  const effectiveRows=input.rows.map(r=>{
   const m=massReductions.get(r.id);
   if(!m)return r;
-  return {...r,verifiedPriorExportReduction:{kg:(m.grams/1000n).toString(),
+  return {...r,verifiedPriorExportReduction:{grams:m.grams.toString(),
    claimIds:m.claimIds,legalMappingVerified:true,persistentReservationVerified:true}};
  });
- if([...massReductions.values()].some(m=>m.grams%1000n!==0n))
-  return deny('PRIOR_EXPORT_MASS_ROUNDING_REVIEW','priorExports');
  const base=calculateRoutedCabinet({...input,rows:effectiveRows},rateData);
  if(base.status!=='STAGING_SETTLEMENT')return deny(base.reason||'ROUTED_CALCULATION_FAILED','settlement');
  results.settlement=base;
