@@ -9,6 +9,8 @@ import {check742Act} from './pp742-rules.mjs';
 import {checkRegistryEvidence} from './recycler-evidence.mjs';
 import {assessAllocation} from './allocation-guard.mjs';
 import {allocateGuarantee} from './guarantee1990.mjs';
+import {experimentMass} from './experiment-mass.mjs';
+import {readMoney} from './exact-money.mjs';
 import {settleAdjustments} from './settlement-adjustments.mjs';
 import {aggregateMass,massGrams} from './mass-rounding.mjs';
 import {assessShare} from './mandatory-share.mjs';
@@ -263,10 +265,15 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
     for(const x of c.rows){
      const row=input.rows.find(r=>r.id===x.id),p=base.details.find(d=>d.id===x.id);
      const m=row?.experimentAmounts;
-     if(!m||!p?.gross||row.formId!=='APP3_'+x.table||m.guaranteeFeeKopecks!==0||
-        m.requiredKg!==x.requiredKg||m.prepaidKg!==x.prepaidKg||m.creditedKg!==x.creditedKg||
-        BigInt(p.gross.numerator)!==BigInt(x.grossKopecks)*BigInt(p.gross.denominator))
-      return deny('GUARANTEE_BASE_MISMATCH','guaranteeClaims');
+     try{
+      const gross=x.grossKopecksExact?readMoney(x.grossKopecksExact):[BigInt(x.grossKopecks),1n],actual=readMoney(p?.gross);
+      if(!m||row.formId!=='APP3_'+x.table||(m.guaranteeFeeKopecks||0)!==0||
+         experimentMass(m.requiredKg,true)!==experimentMass(x.requiredKg,true)||
+         experimentMass(m.prepaidKg)!==experimentMass(x.prepaidKg)||
+         experimentMass(m.creditedKg)!==experimentMass(x.creditedKg)||
+         actual[0]*gross[1]!==gross[0]*actual[1])
+       return deny('GUARANTEE_BASE_MISMATCH','guaranteeClaims');
+     }catch{return deny('GUARANTEE_BASE_MISMATCH','guaranteeClaims');}
     }
     for(const x of candidate.rows){
      const row=input.rows.find(r=>r.id===x.rowId);
