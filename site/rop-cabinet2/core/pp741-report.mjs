@@ -1,3 +1,5 @@
+import {reportOrganization} from './report-organization.mjs';
+import {experiment750} from './experiment-core.mjs';
 // PP741 appendices 1 and 2, section II. Indexed columns are transcribed
 // from supplied forms and RPN consolidated edition 30.05.2026.
 // Internal draft: short display labels, not a certified reproduction.
@@ -25,7 +27,9 @@ const exact=(n,d=100n)=>{const a=n/d,b=n%d;return b===0n?a.toString():a+'.'+b.to
 const fail=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false});
 const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 export function build741Draft({organizationId,year,appendix,releaseDate,organization,rows,attachments,serverEvidenceVerified}={}){
- if(!text(organizationId)||!Number.isInteger(year)||year<2024||year>2027||![1,2].includes(appendix)||serverEvidenceVerified!==true||!organization||organization.id!==organizationId||!text(organization.name)||!/^\d{10}(?:\d{2})?$/.test(organization.inn||'')||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return fail('REPORT_CONTEXT_REQUIRED');
+ if(!text(organizationId)||!Number.isInteger(year)||year<2026||year>2030||![1,2].includes(appendix)||serverEvidenceVerified!==true||!organization||organization.id!==organizationId||!text(organization.name)||!/^\d{10}(?:\d{2})?$/.test(organization.inn||'')||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return fail('REPORT_CONTEXT_REQUIRED');
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile)return fail('ORGANIZATION_FIELDS_REQUIRED');
  if(appendix===2&&(!date(releaseDate)||Number(releaseDate.slice(0,4))!==year))return fail('RELEASE_DATE_REQUIRED');
  const tables=PP741_TABLES.filter(x=>x.appendix===appendix).map(x=>({...x,rows:[]}));
  const ids=new Set();
@@ -35,8 +39,11 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
   if(![1,2].includes(r.table)||!['production_rf','import_eaeu','import_non_eaeu'].includes(r.origin))return fail('ROW_ROUTE_REQUIRED',r.id);
   if(r.table===2&&(r.origin==='production_rf'||![r.materialLetter,r.materialCode,r.okpd,r.tnved].some(text)))return fail('PACKAGING_IDENTITY_REQUIRED',r.id);
   if(r.table===1&&(r.origin==='production_rf'?!text(r.okpd):!text(r.tnved)||!text(r.tnName)))return fail('PRODUCT_IDENTITY_REQUIRED',r.id);
-  if(appendix===1&&(r.annual741RouteVerified!==true))return fail('ANNUAL_ROUTE_UNVERIFIED',r.id);
-  if(appendix===2&&(r.origin!=='import_non_eaeu'||r.preRelease741RouteVerified!==true||r.releaseDate!==releaseDate))return fail('PRE_RELEASE_ROUTE_UNVERIFIED',r.id);
+  if(appendix===1&&(r.annual741RouteVerified!==true||r.origin==='import_non_eaeu'&&(year>=2028||r.experimentAnnualRoute!==false)))return fail('ANNUAL_ROUTE_UNVERIFIED',r.id);
+  if(appendix===2){
+   if(r.origin!=='import_non_eaeu'||r.preRelease741RouteVerified!==true||r.releaseDate!==releaseDate)return fail('PRE_RELEASE_ROUTE_UNVERIFIED',r.id);
+   if(year<2028){const scope=experiment750({...r.shipment,origin:r.origin,releaseDate});if(scope.status!=='APPLICABLE'||!scope.beforeRelease)return fail('PRE_RELEASE_EXPERIMENT_SCOPE',r.id);}
+  }
   const target=tables.find(x=>x.table===r.table);
   const row={...r,number:String(target.rows.length+1)};
   const gross=BigInt(r.grossKg);let obligation=gross;
@@ -64,5 +71,5 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
   target.rows.push({id:r.id,group:r.group,sourceRefs:r.sourceRefs||[],cells});
  }
  if(attachments.some(a=>!a||!text(a.name)||!text(a.documentId)||a.verified!==true))return fail('ATTACHMENT_UNVERIFIED');
- return {status:'STAGING_REPORT_DRAFT',formId:'PP741_APP'+appendix,organizationId,year,releaseDate:appendix===2?releaseDate:null,organization,source:PP741_SOURCE,tables,attachments,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ return {status:'STAGING_REPORT_DRAFT',formId:'PP741_APP'+appendix,organizationId,year,releaseDate:appendix===2?releaseDate:null,organization:profile,source:PP741_SOURCE,tables,attachments,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
