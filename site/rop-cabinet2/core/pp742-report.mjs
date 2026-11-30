@@ -77,7 +77,7 @@ export function build742Draft({organizationId,year,appendix,organization,massRep
    const current=mass(r.currentKg),prior=mass(r.priorKg),self=mass(r.selfRecycledKg),contract=mass(r.contractRecycledKg);
    if(!eq(add(self,contract),current)||prior[0]>0n&&r.priorReportVerified!==true)return fail('RECYCLING_MASS_CONTROL',r.id);
    if(current[0]>0n&&(!text(r.registryNumber)||!text(r.actRefs)||!text(r.outputName)||!text(r.outputOkpd)||mass(r.outputKg)[0]===0n||contract[0]>0n&&!text(r.contractRefs)))return fail('RECYCLING_DOCUMENTS_REQUIRED',r.id);
-   const credit=min(add(current,prior),requiredMass),future=max(sub(current,requiredMass),zero),fee=sub(requiredMass,credit);
+   const credit=min(add(current,prior),requiredMass),future=max(sub(current,appendix===1&&table===2?mass(row.originalRequiredKg):requiredMass),zero),fee=sub(requiredMass,credit);
    if(detail&&(!eq(credit,read(detail.creditedKgExact))||!eq(future,read(detail.nextYearCandidateKgExact))||!eq(fee,read(detail.feeMassKgExact))))return fail('CALCULATION_MASS_CONFLICT',r.id);
    const target=tables.find(t=>t.table===table);
    Object.assign(row,{number:String(target.rows.length+1),requiredKg:format(requiredMass),currentKg:r.currentKg,priorKg:r.priorKg,selfRecycledKg:r.selfRecycledKg,contractRecycledKg:r.contractRecycledKg,creditedKg:format(credit),futureKg:format(future),feeMassKg:format(fee),registryNumber:r.registryNumber,outputName:r.outputName,outputOkpd:r.outputOkpd,outputKg:r.outputKg,actRefs:r.actRefs,contractRefs:r.contractRefs,note:r.note});
