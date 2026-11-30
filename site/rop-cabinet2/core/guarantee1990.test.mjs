@@ -21,7 +21,5 @@ const exactRow={...row,id:'exact',requiredKg:'10.00050',prepaidKg:'2.001',credit
 const exactG={...b.guarantees[0],rowIds:['exact'],feeKopecks:10000};
 const exactResult=allocateGuarantee({...b,rows:[exactRow],guarantees:[exactG]});
 if(exactResult.status!=='STAGING')throw Error('FRACTIONAL_GUARANTEE_BLOCKED');
-if(BigInt(exactResult.rows[0].deduction.numerator)*2n!==BigInt(exactResult.rows[0].deduction.denominator)*999n+BigInt(exactResult.rows[0].deduction.denominator)/2n) {
- const z=exactResult.rows[0].deduction;
- if(BigInt(z.numerator)*20n!==BigInt(z.denominator)*9995n)throw Error('FRACTIONAL_GUARANTEE_CAP');
-}
+const z=exactResult.rows[0].deduction;
+if(BigInt(z.numerator)*20n!==BigInt(z.denominator)*9995n)throw Error('FRACTIONAL_GUARANTEE_CAP');
