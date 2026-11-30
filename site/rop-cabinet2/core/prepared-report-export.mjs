@@ -1,3 +1,4 @@
+import {expandReportRows} from './report-detail-rows.mjs';
 import {splitDraftTable} from './draft-print-layout.mjs';
 import {draftXlsx} from './draft-xlsx.mjs';
 // Block 3.10: printable HTML and spreadsheet XML (Excel-compatible draft).
@@ -17,11 +18,11 @@ function sheets(d){
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
-  const cols=t.columns;
+  const cols=t.columns,physicalRows=expandReportRows(t);
   if(cols.some((c,j)=>c.number!==j+1||typeof c.key!=='string')||new Set(cols.map(c=>c.key)).size!==cols.length)throw Error('COLUMN_SHAPE');
-  let lastGroup=null;const rows=t.rows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
+  let lastGroup=null;const rows=physicalRows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
    if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [['Группа № '+String(r.group)],values];}return [values];});
-  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,t),rows:[[warning],cols.map(c=>String(c.number)),cols.map(c=>c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],cols.map(c=>String(c.number)),cols.map(c=>c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
  }
  return result;
 }
