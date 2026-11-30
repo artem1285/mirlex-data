@@ -1,0 +1,27 @@
+// Block 3.11: prepare from trusted accounting records and atomically append
+// immutable draft history through the existing protected transaction contract.
+import {prepareProtectedReport} from '../core/protected-report-preparation.mjs';
+import {persistDraftInTransaction} from '../core/draft-transaction.mjs';
+import {exportPreparedReport} from '../core/prepared-report-export.mjs';
+const id=s=>typeof s==='string'&&/^[A-Za-z0-9._:-]{1,160}$/.test(s);
+const deny=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
+export async function savePreparedReport({session,request,authorize,loadReportContext,database}={}){
+ if(!id(request?.reportId))return deny('REPORT_ID_REQUIRED');
+ const prepared=await prepareProtectedReport({session,request,authorize,loadReportContext});
+ if(prepared.status!=='STAGING_PREPARED_REPORT')return prepared;
+ try{
+  const revision=await persistDraftInTransaction({session,organizationId:prepared.organizationId,year:prepared.year,reportId:request.reportId,body:prepared,sourceIds:prepared.sourceIds,database});
+  return {status:'STAGING_SAVED_REPORT',prepared,revision,officialReportAllowed:false,canFileWithAuthority:false};
+ }catch(e){return deny(['FORBIDDEN','REVISION_CONFLICT','SOURCE_OWNERSHIP_UNVERIFIED'].includes(e?.message)?e.message:'DRAFT_PERSISTENCE_FAILED');}
+}
+export async function exportSavedReport({session,request,authorize,readSavedRevision}={}){
+ if(session?.authenticated!==true||!id(session.subjectId)||!id(request?.organizationId)||!id(request.reportId)||!Number.isInteger(request.year)||!Number.isSafeInteger(request.version)||request.version<1||typeof authorize!=='function'||typeof readSavedRevision!=='function')return deny('EXPORT_REQUEST_REQUIRED');
+ const scope=Object.freeze({subjectId:session.subjectId,organizationId:request.organizationId,year:request.year,reportId:request.reportId,version:request.version,permission:'rop:draft:read'});
+ try{
+  if(await authorize(scope)!==true)return deny('FORBIDDEN');
+  const saved=await readSavedRevision(scope);
+  if(!saved||saved.revision?.reportId!==scope.reportId||saved.revision?.version!==scope.version||saved.prepared?.organizationId!==scope.organizationId||saved.prepared?.year!==scope.year)return deny('SAVED_REVISION_SCOPE');
+  if(await authorize(scope)!==true)return deny('FORBIDDEN');
+  return exportPreparedReport({...saved,format:request.format});
+ }catch{return deny('DRAFT_READ_FAILED');}
+}
