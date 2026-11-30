@@ -87,6 +87,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
  if(claimProblem)return deny(claimProblem,'allocations');
  // A guarantee/surety fee must never be treated as a self-declared discount.
  // Both source document and the financial expense must be bound to the exact row.
+ const individualSecurityIds=new Set();
  for(const row of input.rows){
   if(row.route!=='PP750')continue;
   const amount=row.experimentAmounts;
@@ -103,6 +104,8 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
      !row.evidence.some(e=>e.documentId===s.documentId&&
       e.kind===s.kind))
     return deny('SECURITY_EVIDENCE_OR_EXPENSE_UNVERIFIED','guarantee');
+  if(individualSecurityIds.has(s.documentId))return deny('GUARANTEE_SOURCE_REUSED','guarantee');
+  individualSecurityIds.add(s.documentId);
  }
  if(input.rows.some(r=>r.verifiedPriorExportReduction!==undefined))return deny('UNMAPPED_PRIOR_EXPORT_REDUCTION','priorExports');
 
@@ -231,7 +234,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
 
  if((input.guaranteeClaims||[]).length){
   const g=input.guaranteeClaims;
-  const seen=new Set(),guaranteeSourceIds=new Set(input.rows.filter(r=>r.route==='PP750'&&(r.experimentAmounts?.guaranteeFeeKopecks??0)>0).map(r=>r.securityEvidence.documentId)),guaranteedRows=new Set();
+  const seen=new Set(),guaranteeSourceIds=new Set(individualSecurityIds),guaranteedRows=new Set();
   const rowSet=new Set(input.rows.filter(r=>r.route==='PP750').map(r=>r.id));
   for(const c of g){
    if(!c || !safeId(c.id) || seen.has(c.id) ||
