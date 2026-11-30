@@ -1,3 +1,4 @@
+import {attachCalculationReview} from '../core/block2-exceptions.mjs';
 // Server-only calculation reservation boundary. Call only with authenticated
 // principal and trusted loaders/resolvers; no browser flags or source IDs accepted.
 import {createHash} from 'node:crypto';
@@ -34,7 +35,7 @@ export async function commitBlock2Calculation({db,request,principal,authorize,lo
  if(preview.status!=='STAGING_BLOCK2_BUNDLE')return preview;
  if(preview.results.priorExports.some(x=>!x.appliedToPayable)||
     preview.results.guaranteeClaims?.some(x=>!x.appliedToPayable)||
-    preview.results.settlement.moneyRoundingReviewRequired===true)return deny('UNRESOLVED_CALCULATION_ADJUSTMENT');
+    preview.results.settlement.moneyRoundingReviewRequired===true)return attachCalculationReview(deny('UNRESOLVED_CALCULATION_ADJUSTMENT'));
  const claims=new Map(),org=request.organizationId,year=request.year;
  async function add(kind,reference,unit,value,record){
   const n=typeof value==='bigint'?value:digits(String(value))?BigInt(value):-1n;
