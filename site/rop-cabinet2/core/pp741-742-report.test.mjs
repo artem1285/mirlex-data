@@ -89,3 +89,27 @@ test('PP1990 app2 uses pre-release mass report and rate, no annual offsets',()=>
  assert.equal(x.tables[0].summary.offsetRub,undefined);
  assert.equal(build1990App2Draft({...input,rows:[{...input.rows[0],preReleasePaymentRouteVerified:false}]}).reason,'PRE_RELEASE_PAYMENT_ROUTE_REQUIRED');
 });
+
+import {build1990App3Draft,PP1990_APP3_TABLES} from './pp1990-report.mjs';
+test('annual import fee draft reconciles exact calculation and two numbered table schemas',()=>{
+ const f=block2Fixture(),shipment={origin:'import_non_eaeu',releaseDate:'2026-09-01',kind:'goods',productListed:true,classificationVerified:true};
+ const cr={...f.trusted.rows[0],route:'PP750',formId:'APP3_T1',shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,shipment,
+ originEvidence:{verified:true,organizationId:'org',productKey:'product',year:2026,eventDate:'2026-09-01',origin:'import_non_eaeu',shipment},
+ experimentAmounts:{requiredKg:10000,prepaidKg:0,creditedKg:0,guaranteeFeeKopecks:0,keyRateBasisPoints:0,securityScope:'none'}};
+ const input={...f.trusted,rows:[cr],priorExports:[],decisions:[],allocationControl:undefined,serverEvidenceVerified:true};
+ const calculation=calculateBlock2Bundle(input,f.trusted.rateData);
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ const source={organizationId:'org',year:2026,calculationRowId:'r1',sourceRowId:'annual1',sourceMappingVerified:true,annualImportAggregationVerified:true,sourceVerified:true,
+ name:'Тестовый товар',tnName:'Тестовая позиция',tnved:'1234567890',group:1,table:1,sourceMode:'mass_fields',
+ grossKg:'20000',exportKg:'0',componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',obligationKg:'20000',normPercent:50,
+ requiredKg:'10000',prepaidKg:'0',creditedKg:'0',guaranteeFeeKopecks:0,keyRateBasisPoints:0,securityScope:'none'};
+ const args={...scope,calculation,rateData:f.trusted.rateData,rows:[source]};
+ const x=build1990App3Draft(args);
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.deepEqual(PP1990_APP3_TABLES.map(t=>t.columns.length),[32,27]);
+ assert.equal(cell(x,1,'feeRub'),'100000');
+ assert.equal(x.tables[0].summary.payableRub,'100000');
+ assert.equal(x.canFileWithAuthority,false);
+ assert.equal(build1990App3Draft({...args,rows:[{...source,requiredKg:'1'}]}).reason,'NORMATIVE_MASS_CONFLICT');
+ assert.equal(build1990App3Draft({...args,rows:[{...source,sourceMode:'omit_per_note4'}]}).reason,'NOTE4_SOURCE_REQUIRED');
+});
