@@ -4,7 +4,7 @@ import {readMoney,addMoney} from './exact-money.mjs';
 export function allocateGuarantee({rows,guarantees,verified,year,organizationId}){
  const bad=reason=>({status:"BLOCKED",reason});
  if(verified!==true||!Number.isInteger(year)||!organizationId||!Array.isArray(rows)||!rows.length||!Array.isArray(guarantees)||!guarantees.length)return bad("EVIDENCE_REQUIRED");
- const ids=new Set(),gids=new Set(),used=new Set(),out=[];
+ const ids=new Set(),gids=new Set(),used=new Set(),out=[],reportScopes=[];
  const normalized=new Map();
  for(const r of rows){
   if(!r?.id||ids.has(r.id)||r.organizationId!==organizationId||r.year!==year||!["T1","T2"].includes(r.table))return bad("INVALID_ROW");
@@ -42,7 +42,8 @@ export function allocateGuarantee({rows,guarantees,verified,year,organizationId}
  const mass=sum(rr,r=>r.required-r.prepaid),credit=sum(rr,r=>r.credit),gross=rr.reduce((s,r)=>addMoney(s,r.gross),[0n,1n]),fee=sum(gs,g=>g.feeKopecks),rate=sum(gs,g=>g.rateBasisPoints);
  const pn=fee*credit,pd=mass||1n,cn=gross[0]*2n*rate,cd=gross[1]*30000n*BigInt(gs.length);
  const [n,d]=pn*cd<=cn*pd?[pn,pd]:[cn,cd];
+ reportScopes.push({table,rowIds:rs.map(r=>r.id),instruments:gs.map(g=>({id:g.id,feeKopecks:g.feeKopecks,rateBasisPoints:g.rateBasisPoints}))});
  for(const r of rs){const x=normalized.get(r.id),rn=n*x.credit,rd=d*(credit||1n);if(rn*x.gross[1]>x.gross[0]*rd)return bad("ROW_DEDUCTION_EXCEEDS_FEE_REVIEW");out.push({rowId:r.id,deduction:{numerator:rn.toString(),denominator:rd.toString(),unit:"kopeck"}});}
  }
- return {status:"STAGING",rows:out,publicationAllowed:false,requiresPersistentClaimControl:true};
+ return {status:"STAGING",rows:out,reportScopes,publicationAllowed:false,requiresPersistentClaimControl:true};
 }
