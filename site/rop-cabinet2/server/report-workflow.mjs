@@ -3,6 +3,7 @@
 import {prepareProtectedReport} from '../core/protected-report-preparation.mjs';
 import {persistDraftInTransaction} from '../core/draft-transaction.mjs';
 import {exportPreparedReport} from '../core/prepared-report-export.mjs';
+import {compareReportRevisions} from '../core/report-revision-diff.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z0-9._:-]{1,160}$/.test(s);
 const deny=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
 export async function savePreparedReport({session,request,authorize,loadReportContext,database}={}){
@@ -23,5 +24,18 @@ export async function exportSavedReport({session,request,authorize,readSavedRevi
   if(!saved||saved.revision?.reportId!==scope.reportId||saved.revision?.version!==scope.version||saved.prepared?.organizationId!==scope.organizationId||saved.prepared?.year!==scope.year)return deny('SAVED_REVISION_SCOPE');
   if(await authorize(scope)!==true)return deny('FORBIDDEN');
   return exportPreparedReport({...saved,format:request.format});
+ }catch{return deny('DRAFT_READ_FAILED');}
+}
+
+export async function compareSavedReportVersions({session,request,authorize,readSavedRevision}={}){
+ if(session?.authenticated!==true||!id(session.subjectId)||!id(request?.organizationId)||!id(request.reportId)||!Number.isInteger(request.year)||!Number.isSafeInteger(request.fromVersion)||!Number.isSafeInteger(request.toVersion)||request.fromVersion<1||request.toVersion<=request.fromVersion||typeof authorize!=='function'||typeof readSavedRevision!=='function')return deny('COMPARE_REQUEST_REQUIRED');
+ const base=Object.freeze({subjectId:session.subjectId,organizationId:request.organizationId,year:request.year,reportId:request.reportId,permission:'rop:draft:read'});
+ try{
+  const a={...base,version:request.fromVersion},b={...base,version:request.toVersion};
+  if(await authorize(a)!==true||await authorize(b)!==true)return deny('FORBIDDEN');
+  const before=await readSavedRevision(a),after=await readSavedRevision(b);
+  if(!before||!after)return deny('SAVED_REVISIONS_REQUIRED');
+  if(await authorize(a)!==true||await authorize(b)!==true)return deny('FORBIDDEN');
+  return compareReportRevisions({before,after});
  }catch{return deny('DRAFT_READ_FAILED');}
 }
