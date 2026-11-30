@@ -68,3 +68,31 @@ test('actual fixture detects duplicate field in structural audit and ordered con
   assert.equal(shape.releaseAllowed,false);
   assert.equal(order.releaseAllowed,false);
 });
+
+test('actual PP1486 staging fixture rejects impossible effective dates',()=>{
+  for(const date of ['2026-02-29','2026-04-31','2026-13-01','2026-00-01','not-a-date']){
+    const data=load();
+    data.effectiveFrom=date;
+    const r=audit1486TrackedForms(data);
+    assert.ok(r.errors.includes('INVALID_EFFECTIVE_WINDOW'),date);
+    assert.equal(r.releaseAllowed,false);
+  }
+});
+
+test('actual PP1486 staging fixture rejects reversed or equal effective window',()=>{
+  for(const until of ['2025-01-01','2024-12-31']){
+    const data=load();
+    data.effectiveUntilExclusive=until;
+    const r=audit1486TrackedForms(data);
+    assert.ok(r.errors.includes('INVALID_EFFECTIVE_WINDOW'),until);
+    assert.equal(r.releaseAllowed,false);
+  }
+});
+
+test('calendar gate accepts valid leap day without granting legal approval',()=>{
+  const data=load();
+  data.effectiveFrom='2024-02-29';
+  const r=audit1486TrackedForms(data);
+  assert.deepEqual(r.errors,[]);
+  assert.equal(r.releaseAllowed,false);
+});
