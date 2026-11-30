@@ -117,7 +117,7 @@ test('Gregorian century boundary is not treated as leap year',()=>{
 
 
 test('actual PP1486 staging source pointer rejects malformed and credential-bearing URLs',()=>{
-  for(const source of ['https://','https://user:secret@example.org/form','https://example.org/form\\n','http://example.org/form','https://example.org/form ']){
+  for(const source of ['https://','https://user:secret@example.org/form','https://example.org/form'+String.fromCharCode(10),'http://example.org/form','https://example.org/form ']){
     const data=load();
     data.forms[0].source=source;
     const result=audit1486TrackedForms(data);
