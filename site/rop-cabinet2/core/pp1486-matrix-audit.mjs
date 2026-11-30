@@ -2,7 +2,7 @@
 // This is NOT a comparison to signed official statutory headings.
 // URL syntax is repository hygiene only; it does not authenticate the legal text.
 export function validSourcePointer(value) {
-  if (typeof value !== 'string' || value !== value.trim() || /[\\u0000-\\u001f\\u007f]/.test(value)) return false;
+  if (typeof value !== 'string' || value !== value.trim() || /[\u0000-\u001f\u007f]/.test(value)) return false;
   try {
     const url = new URL(value);
     return url.protocol === 'https:' && !!url.hostname && !url.username && !url.password;
