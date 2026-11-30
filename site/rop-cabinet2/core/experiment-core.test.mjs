@@ -11,7 +11,7 @@ function tests(a,b){
  eq(a({...base,kind:"packaging_of_goods",packagingRopListed:true}).status,"APPLICABLE");
  eq(a({...base,kind:"packaging_of_goods",packagingRopListed:false}).status,"NOT_APPLICABLE");
  eq(a({...base,kind:"packaging_of_goods",productListed:false,packagingRopListed:true}).status,"NOT_APPLICABLE");
- eq(a({...base,releaseDate:"2025-09-01"}).status,"BLOCKED");
+ for(const [d,expected] of [["2024-08-31",false],["2024-09-01",true],["2025-08-31",true],["2025-09-01",true],["2025-09-02",false]])eq(a({...base,releaseDate:d}).beforeRelease,expected);
  eq(a(base).annualDueDate,"2027-04-15");
  const fee={requiredKg:10000,prepaidKg:2000,creditedKg:4000,rateKopecksPerTonne:1000000,guaranteeFeeKopecks:200000,keyRateBasisPoints:1500,verified:true,securityScope:"single_position"};
  eq(b(fee).remainingKg,4000);amount(b(fee).gross,4000000);amount(b(fee).deduction,100000);amount(b(fee).feeAfterDeduction,3900000);
