@@ -6,11 +6,16 @@ function index(prepared){
  if(!draft||draft.formId!==prepared.formId)throw Error('INVALID_DRAFT');
  const tables=draft.tables||draft.forms?.map(f=>f.table)||draft.sites;
  if(!Array.isArray(tables)||!tables.length)throw Error('UNSUPPORTED_LAYOUT');
- const out=new Map();
+ const out=new Map(),tableIds=new Set(),schemas=new Map();
  tables.forEach((t,i)=>{
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('INVALID_TABLE');
   const tableId=String(t.id??draft.forms?.[i]?.formId??('table-'+i));
-  if(!id(tableId))throw Error('INVALID_TABLE_ID');
+  if(!id(tableId)||tableIds.has(tableId))throw Error('DUPLICATE_OR_INVALID_TABLE_ID');
+  tableIds.add(tableId);
+  const columnKeys=new Set(),columnNumbers=new Set();
+  for(const c of t.columns){if(!id(c?.key)||!Number.isSafeInteger(c.number)||c.number<1||columnKeys.has(c.key)||columnNumbers.has(c.number))throw Error('INVALID_COLUMN_SCHEMA');columnKeys.add(c.key);columnNumbers.add(c.number);}
+  schemas.set(tableId,[...t.columns].map(c=>({key:c.key,number:c.number})));
+
   t.rows.forEach(r=>{
    if(!id(r?.id)||!Array.isArray(r.cells)||r.cells.length!==t.columns.length)throw Error('INVALID_ROW');
    const key=tableId+'|'+r.id;
@@ -25,7 +30,7 @@ function index(prepared){
    out.set(key,{tableId,rowId:r.id,cells});
   });
  });
- return out;
+ return {rows:out,schemas};
 }
 export function compareReportRevisions({before,after}={}){
  if(before?.prepared?.status!=='STAGING_PREPARED_REPORT'||after?.prepared?.status!=='STAGING_PREPARED_REPORT'||before.revision?.persisted!==true||after.revision?.persisted!==true)return blocked('SAVED_REVISIONS_REQUIRED');
@@ -34,8 +39,12 @@ export function compareReportRevisions({before,after}={}){
  if(!/^[a-f0-9]{64}$/.test(a.digest)||!/^[a-f0-9]{64}$/.test(b.digest))return blocked('REVISION_DIGEST_REQUIRED');
  try{
   const old=index(p),now=index(q),changes=[];
-  for(const key of [...new Set([...old.keys(),...now.keys()])].sort()){
-   const x=old.get(key),y=now.get(key);
+  for(const tableId of [...new Set([...old.schemas.keys(),...now.schemas.keys()])].sort()){
+   const x=old.schemas.get(tableId),y=now.schemas.get(tableId);
+   if(JSON.stringify(x)!==JSON.stringify(y))changes.push({tableId,kind:'tableSchema',before:x??null,after:y??null});
+  }
+  for(const key of [...new Set([...old.rows.keys(),...now.rows.keys()])].sort()){
+   const x=old.rows.get(key),y=now.rows.get(key);
    if(!x||!y){const r=x||y;changes.push({tableId:r.tableId,rowId:r.rowId,kind:x?'removed':'added'});continue;}
    for(const field of [...new Set([...Object.keys(x.cells),...Object.keys(y.cells)])].sort()){
     if(!Object.hasOwn(x.cells,field)||!Object.hasOwn(y.cells,field)||x.cells[field]!==y.cells[field])changes.push({tableId:x.tableId,rowId:x.rowId,kind:'cell',field,before:Object.hasOwn(x.cells,field)?x.cells[field]:null,after:Object.hasOwn(y.cells,field)?y.cells[field]:null});
