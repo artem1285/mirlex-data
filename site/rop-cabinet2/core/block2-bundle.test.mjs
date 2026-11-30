@@ -280,3 +280,19 @@ test('PP1486 historical recycling reduces the normative obligation before carryo
  assert.equal(fractional.results.settlement.totalPayableKopecks,'30000000');
  assert.equal(run({rows:[{...baseRow,verifiedPriorExportReduction:{kg:'10000',claimIds:['fake'],legalMappingVerified:true,persistentReservationVerified:true}}]}).reason,'UNMAPPED_PRIOR_EXPORT_REDUCTION');
 });
+
+test('verified PP741 mass mapping sums source grams before rounding and calculation',()=>{
+ const map={mappingVerified:true,reportForm:'741:1',reportTable:'1',reportRowKey:'p',fields:{grossKg:'grossMass'}};
+ const row={...baseRow,massEntryMapping:map,massInput:{...annualMass,grossKg:undefined}};
+ const make=(id)=>({id,organizationId:'o',year:2026,sourceLineKey:'doc:'+id,reportForm:'741:1',reportTable:'1',reportRowKey:'p',massField:'grossMass',mass:'0.3',unit:'kg',verified:true});
+ const massEntries=[make('a'),make('b')];
+ const x=run({rows:[row],massEntries});
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.massAggregation.rows[0].exactGrams,'600');
+ assert.equal(x.results.massAggregation.rows[0].roundedKg,'1');
+ assert.equal(x.results.settlement.totalPayableKopecks,'1000');
+ assert.equal(x.validation.massRounding,'VERIFIED_ROW_MAPPING_APPLIED');
+ assert.equal(run({rows:[{...row,massInput:{...row.massInput,grossKg:'0'}}],massEntries}).reason,'ROUNDED_MASS_INPUT_CONFLICT');
+ assert.equal(run({rows:[row,{...row,id:'b'}],massEntries}).reason,'MASS_SOURCE_MISSING_OR_REUSED');
+ assert.equal(run({rows:[row]}).reason,'MASS_SOURCE_MISSING_OR_REUSED');
+});
