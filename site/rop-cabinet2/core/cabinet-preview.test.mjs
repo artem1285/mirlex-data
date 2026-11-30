@@ -13,7 +13,17 @@ assert.equal(p.publicationAllowed,false);
 assert.equal(calculateCabinetPreview({...b,rows:[{...r,requiredKg:"1"}]},d).reason,"REQUIRED_MASS_CONFLICT");
 assert.equal(calculateCabinetPreview({...b,rows:[{...r,massInput:{...m,productKey:"other"}}]},d).reason,"MASS_SCOPE_CONFLICT");
 assert.equal(calculateCabinetPreview({...b,rows:[{...r,massInput:{...m,exportEvidenceVerified:false}}]},d).status,"BLOCKED");
-assert.equal(calculateCabinetPreview({...b,rows:[{...r,massInput:{...m,grossKg:"200001"}}]},d).reason,"MASS_ROUNDING_REVIEW");
+const half=calculateCabinetPreview({...b,rows:[{...r,massInput:{...m,grossKg:"200001"}}]},d);
+assert.equal(half.status,"STAGING_SETTLEMENT");
+assert.deepEqual(half.details[0].requiredKgExact,{numerator:"150001",denominator:"2"});
+assert.deepEqual(half.details[0].feeMassKgExact,{numerator:"10001",denominator:"2"});
+assert.equal(half.details[0].feeMassKg,"5001");
+assert.equal(half.totalPayableKopecks,"5001000");
+assert.equal(half.details[0].feeMassRounded,true);
+const below=calculateCabinetPreview({...b,rows:[{...r,massInput:{...m,grossKg:"200001",normPercent:40},currentKg:"60000",priorKg:"0"}]},d);
+assert.equal(below.status,"STAGING_SETTLEMENT");
+assert.deepEqual(below.details[0].feeMassKgExact,{numerator:"2",denominator:"5"});
+assert.equal(below.details[0].feeMassKg,"0");
 
 const sm={...m,grossKg:"100000",exportKg:"0",secondaryMode:"confirmed",secondary:{organizationId:"o",productKey:"p",year:2026,section:1,origin:"production_rf",baseMassGrams:"100000000",normPercent:50,materials:[{id:"a",kind:"primary",usedGrams:"70000000",verified:true},{id:"b",kind:"secondary",usedGrams:"30000000",verified:true,origin:"RF",alreadyCredited:false}],confirmation:{kind:"ROP_1991",reference:"test",verified:true,organizationId:"o",productKey:"p",year:2026,confirmedBaseGrams:"100000000",eligibleGrams:"30000000",totalGrams:"100000000",date:"2027-03-01"}}};
 const sr={...r,formId:"APP1_T2",secondaryReportMappingVerified:true,massInput:sm,currentKg:"10000",priorKg:"0"};
