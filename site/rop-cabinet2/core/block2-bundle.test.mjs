@@ -193,3 +193,33 @@ test('two PP1486 claims on the same old lot cannot cumulatively exceed original 
  assert.equal(run({priorExports:[make('p1','60000000'),make('p2','60000000')]}).reason,'PRIOR_LOT_OVERALLOCATED');
  assert.equal(run({priorExports:[make('p1','NaN')]}).reason,'PRIOR_LOT_MASS_INVALID');
 });
+
+test('PP750 discount for bank guarantee requires exact verified document and ledger link',()=>{
+ const shipment={origin:'import_non_eaeu',releaseDate:'2026-09-01',
+  kind:'goods',productListed:true,classificationVerified:true};
+ const bankEvidence={kind:'bank_guarantee',documentId:'bankdoc'};
+ const r={...baseRow,id:'e',route:'PP750',formId:'APP3_T1',
+  shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,
+  shipment,experimentAmounts:{requiredKg:10000,prepaidKg:2000,creditedKg:4000,
+   guaranteeFeeKopecks:200000,keyRateBasisPoints:1500,securityScope:'single_position'},
+  evidence:[bankEvidence],
+  originEvidence:{verified:true,organizationId:'o',productKey:'p',
+   year:2026,eventDate:'2026-09-01',origin:'import_non_eaeu',shipment}};
+ const ev={id:'act',maximumKg:'4000',officialVerified:true,
+  registryVerified:true,classificationVerified:true,
+  legalPeriodVerified:true,documentVerified:true};
+ const allocationControl={evidence:[ev],serverReservationVerified:true,
+  allocations:[{id:'allocated',evidenceId:'act',kg:'4000',
+   reportingYear:2026,obligationId:'e',periodEligibilityVerified:true,
+   groupEligibilityVerified:true,carryoverEligibilityVerified:true,
+   externalPriorUseChecked:true}]};
+ const missing=run({rows:[r],allocationControl});
+ assert.equal(missing.reason,'SECURITY_EVIDENCE_OR_EXPENSE_UNVERIFIED');
+ const securityEvidence={verified:true,serverFinancialLedgerVerified:true,
+  scopeVerified:true,organizationId:'o',year:2026,rowId:'e',
+  kind:'bank_guarantee',documentId:'bankdoc',feeKopecks:200000};
+ const ok=run({rows:[{...r,securityEvidence}],allocationControl});
+ assert.equal(ok.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(ok.results.settlement.totalPayableKopecks,'3900000');
+ assert.equal(run({rows:[{...r,securityEvidence:{...securityEvidence,feeKopecks:199999}}],allocationControl}).status,'BLOCKED');
+});
