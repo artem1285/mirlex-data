@@ -14,11 +14,12 @@ test('PP741 and PP742 exact numbered table widths from RPN editions',()=>{
  for(const t of [...PP741_TABLES,...PP742_TABLES])assert.equal(new Set(t.columns.map(c=>c.key)).size,t.columns.length);
 });
 test('PP741 annual report uses exact mass balance and no previous export deduction in column 31',()=>{
- const r={...row,exportKg:'1000',priorExportKg:'2000',exportDocs:'DT',exporters:'Лицо',exportEvidenceVerified:true};
+ const r={...row,exportKg:'1000',priorExportKg:'2000',priorExportFeePaidVerified:true,exportDocs:'DT',exporters:'Лицо',exportEvidenceVerified:true};
  const x=build741Draft({...scope,rows:[r]});
  assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
  assert.equal(cell(x,1,'obligationKg'),'99000');
  assert.equal(cell(x,1,'requiredKg'),'49500');
+ assert.equal(build741Draft({...scope,rows:[{...r,priorExportFeePaidVerified:false}]}).reason,'PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED');
  assert.equal(x.canFileWithAuthority,false);
  assert.equal(build741Draft({...scope,rows:[{...r,requiredKg:'1'}]}).reason,'REQUIRED_MASS_CONFLICT');
  assert.equal(build741Draft({...scope,rows:[{...row,origin:'import_non_eaeu',tnName:'Товар',tnved:'1234567890',experimentAnnualRoute:true}]}).reason,'ANNUAL_ROUTE_UNVERIFIED');
