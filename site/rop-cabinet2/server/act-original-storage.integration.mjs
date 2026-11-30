@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {storeActOriginal,readActOriginal} from './act-original-storage.mjs';
+if(!process.env.MIRLEX_PG_PACKAGE)throw Error('MIRLEX_PG_PACKAGE required');
+const {Pool}=createRequire(import.meta.url)(process.env.MIRLEX_PG_PACKAGE);
+const ci=process.env.CI==='true'&&process.env.MIRLEX_CI_POSTGRES==='1';
+const pool=new Pool({host:ci?'127.0.0.1':'/var/run/postgresql',database:'mirlex_cabinet2_test',user:'postgres',password:ci?process.env.PGPASSWORD:undefined,port:5432,max:4,connectionTimeoutMillis:5000,statement_timeout:10000});
+const organizationId='test-'+randomUUID(),year=2026,session={authenticated:true,subjectId:'user1'};
+const authorize=async(c,s)=>s.organizationId===organizationId&&s.subjectId===session.subjectId;
+const request={organizationId,year,fileName:'act.pdf',mimeType:'application/pdf'};
+const original=Buffer.from('%PDF-1.4\nsynthetic test bytes\n%%EOF');
+try{
+ assert.equal((await pool.query('select current_database() as name')).rows[0].name,'mirlex_cabinet2_test');
+ const first=await storeActOriginal({pool,session,request,bytes:original,authorize});
+ assert.equal(first.status,'STAGING_ORIGINAL_STORED',first.reason);
+ assert.equal(first.original.extractionReviewed,false);
+ const documentId=first.original.documentId;
+ const second=await storeActOriginal({pool,session,request:{...request,documentId,expectedVersion:1},bytes:Buffer.from('%PDF-1.4\nchanged\n%%EOF'),authorize});
+ assert.equal(second.original.version,'2');
+ const old=await readActOriginal({pool,session,request:{organizationId,year,documentId,version:1},authorize});
+ assert.deepEqual(old.bytes,original);
+ assert.equal(old.original.sha256,first.original.sha256);
+ assert.equal((await storeActOriginal({pool,session,request:{...request,documentId,expectedVersion:1},bytes:original,authorize})).reason,'DOCUMENT_VERSION_CONFLICT');
+ assert.equal((await readActOriginal({pool,session,request:{organizationId:'foreign',year,documentId,version:1},authorize})).reason,'FORBIDDEN');
+ assert.equal((await storeActOriginal({pool,session,request:{...request,fileName:'../act.pdf'},bytes:original,authorize})).reason,'FILE_TYPE_OR_NAME_REJECTED');
+ assert.equal((await storeActOriginal({pool,session,request,bytes:Buffer.from('not pdf'),authorize})).reason,'FILE_TYPE_OR_NAME_REJECTED');
+ assert.equal((await pool.query('select count(*)::int as n from mirlex2_act_original where organization_id=$1',[organizationId])).rows[0].n,2);
+ console.log('block3_act_original_storage_postgresql_ok');
+}finally{try{await pool.query('delete from mirlex2_act_original where organization_id=$1',[organizationId]);}finally{await pool.end();}}
