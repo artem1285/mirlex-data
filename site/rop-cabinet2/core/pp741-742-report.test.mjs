@@ -114,3 +114,40 @@ test('annual import fee draft reconciles exact calculation and two numbered tabl
  assert.equal(build1990App3Draft({...args,rows:[{...source,requiredKg:'1'}]}).reason,'NORMATIVE_MASS_CONFLICT');
  assert.equal(build1990App3Draft({...args,rows:[{...source,sourceMode:'omit_per_note4'}]}).reason,'NOTE4_SOURCE_REQUIRED');
 });
+
+import {expandReportRows} from './report-detail-rows.mjs';
+test('PP742 separate recycler lines: total obligation once, each act and contract separately',()=>{
+ const massReport=build741Draft({...scope,rows:[row]});
+ const f=block2Fixture(),input={...f.trusted,priorExports:[],decisions:[],serverEvidenceVerified:true,allocationControl:{...f.trusted.allocationControl,serverReservationVerified:true}};
+ const calculation=calculateBlock2Bundle(input,f.trusted.rateData);
+ const base={organizationId:'org',year:2026,obligationId:'r1',group:1,verified:true,registryVerified:true,allocationVerified:true,mode:'contract',selfRecycledKg:'0',contractRecycledKg:'2000',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'2000'};
+ const lines=[{...base,id:'a',allocationIds:['alloc1'],registryNumber:'reg1',actRefs:'act1',contractRefs:'contract1'},{...base,id:'b',allocationIds:['alloc2'],registryNumber:'reg2',actRefs:'act2',contractRefs:'contract2'}];
+ const recycle={id:'rec',organizationId:'org',year:2026,group:1,table:1,massRowId:'r1',calculationRowId:'r1',sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'4000',priorKg:'2000',priorReportVerified:true,selfRecycledKg:'0',contractRecycledKg:'4000',recyclerLines:lines};
+ const args={...scope,massReport,calculation,rows:[recycle]};
+ const x=build742Draft(args);assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ const physical=expandReportRows(x.tables[0]),get=(r,k)=>r.cells.find(c=>c.key===k).value;
+ assert.equal(physical.length,2);assert.equal(get(physical[0],'requiredKg'),'50000');assert.equal(get(physical[1],'requiredKg'),null);
+ assert.equal(get(physical[0],'currentKg'),'4000');assert.equal(get(physical[0],'contractRecycledKg'),'2000');assert.equal(get(physical[1],'contractRecycledKg'),'2000');assert.equal(get(physical[1],'actRefs'),'act2');
+ assert.equal(build742Draft({...args,rows:[{...recycle,recyclerLines:[lines[0],{...lines[1],allocationIds:['alloc1']}]}]}).reason,'RECYCLER_ALLOCATION_REUSED');
+ assert.equal(build742Draft({...args,rows:[{...recycle,recyclerLines:[lines[0],{...lines[1],contractRecycledKg:'1999'}]}]}).reason,'RECYCLER_LINES_MASS_MISMATCH');
+});
+test('PP1990 app3 grouped guarantee expense once, deductions in both actual fee rows',()=>{
+ const f=block2Fixture(),shipment={origin:'import_non_eaeu',releaseDate:'2026-09-01',kind:'goods',productListed:true,classificationVerified:true};
+ const make=id=>({...f.trusted.rows[0],id,route:'PP750',formId:'APP3_T1',shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,shipment,
+ originEvidence:{verified:true,organizationId:'org',productKey:'product',year:2026,eventDate:'2026-09-01',origin:'import_non_eaeu',shipment},
+ experimentAmounts:{requiredKg:10000,prepaidKg:0,creditedKg:4000,guaranteeFeeKopecks:0,keyRateBasisPoints:1500,securityScope:'none'}});
+ const rows=['a','b'].map(make),evidence=rows.map(r=>({id:'act-'+r.id,maximumKg:'4000',officialVerified:true,registryVerified:true,classificationVerified:true,legalPeriodVerified:true,documentVerified:true}));
+ const allocationControl={evidence,serverReservationVerified:true,allocations:rows.map(r=>({id:'alloc-'+r.id,evidenceId:'act-'+r.id,kg:'4000',reportingYear:2026,obligationId:r.id,periodEligibilityVerified:true,groupEligibilityVerified:true,carryoverEligibilityVerified:true,externalPriorUseChecked:true}))};
+ const claim={id:'gc',organizationId:'org',year:2026,verified:true,rows:rows.map(r=>({id:r.id,organizationId:'org',year:2026,table:'T1',requiredKg:10000,prepaidKg:0,creditedKg:4000,grossKopecks:6000000})),
+ guarantees:[{id:'g',organizationId:'org',claimYear:2026,verified:true,previouslyClaimed:false,rowIds:['a','b'],feeKopecks:1000000,rateBasisPoints:1500,financialLedgerVerified:true,documentVerified:true}],application:{legalMappingVerified:true,persistentReservationVerified:true}};
+ const calculation=calculateBlock2Bundle({...f.trusted,rows,priorExports:[],decisions:[],allocationControl,guaranteeClaims:[claim],serverEvidenceVerified:true},f.trusted.rateData);
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ const sourceRows=rows.map(r=>({organizationId:'org',year:2026,calculationRowId:r.id,sourceRowId:'src-'+r.id,sourceMappingVerified:true,annualImportAggregationVerified:true,sourceVerified:true,name:'Товар',tnName:'Позиция',tnved:'1234567890',group:1,table:1,sourceMode:'mass_fields',grossKg:'20000',exportKg:'0',componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',obligationKg:'20000',normPercent:50,requiredKg:'10000',prepaidKg:'0',creditedKg:'4000',recyclingReportVerified:true,guaranteeFeeKopecks:0,keyRateBasisPoints:1500,securityScope:'none'}));
+ const documents=[{id:'g',organizationId:'org',year:2026,verified:true,reference:'Гарантия 1 от 01.09.2026',feeKopecks:1000000,rateBasisPoints:1500}];
+ const args={...scope,calculation,rateData:f.trusted.rateData,rows:sourceRows,guaranteeReportDocuments:documents};
+ const x=build1990App3Draft(args);assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ const [a,b]=x.tables[0].rows,get=(r,k)=>r.cells.find(c=>c.key===k).value;
+ assert.equal(get(a,'guaranteeFeeRub'),'10000');assert.equal(get(b,'guaranteeFeeRub'),null);
+ assert.equal(get(a,'deductionRub'),'2000');assert.equal(get(b,'deductionRub'),'2000');assert.equal(x.tables[0].summary.payableRub,'116000');
+ assert.equal(build1990App3Draft({...args,guaranteeReportDocuments:[]}).reason,'GUARANTEE_REPORT_DOCUMENT');
+});
