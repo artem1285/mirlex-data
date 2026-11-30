@@ -2,6 +2,7 @@ import {annualPreview} from './annual-preview.mjs';
 import {experiment750,experimentFee1990} from './experiment-core.mjs';
 import {allocateOffset} from './offset1990.mjs';
 import {lookupRate} from './rate-core.mjs';
+import {moneyJson,displayMoney,summarizeMoney} from './exact-money.mjs';
 // Internal preview only. All evidence must be verified server-side.
 export function settlementPreview(input,rateData){
  const deny=reason=>({status:"BLOCKED",reason,publicationAllowed:false});
@@ -32,11 +33,11 @@ export function settlementPreview(input,rateData){
  }
  const forms=[];
  for(const [id,[n,d]] of totals){
-  // Do not guess rounding; only exact whole kopeck totals admitted.
-  if(n%d!==0n||n/d>BigInt(Number.MAX_SAFE_INTEGER))return deny("ROUNDING_OR_PRECISION_REVIEW");
-  forms.push({id,grossKopecks:Number(n/d)});
+  let grossKopecks;
+  try{grossKopecks=displayMoney([n,d]);}catch{return deny("ROUNDING_OR_PRECISION_REVIEW");}
+  forms.push({id,grossKopecks,exactGrossKopecks:moneyJson([n,d])});
  }
  const offset=allocateOffset({organizationId:input.organizationId,year:input.year,forms,decisions:input.decisions});
  if(offset.status!=="STAGING")return deny(offset.reason);
- return {status:"STAGING_SETTLEMENT",details,forms:offset.forms,totalPayableKopecks:offset.forms.reduce((s,f)=>s+BigInt(f.payableKopecks),0n).toString(),publicationAllowed:false,officialReportAllowed:false,requiresPersistentReservation:true};
+ return {status:"STAGING_SETTLEMENT",details,forms:offset.forms,...summarizeMoney(offset.forms),publicationAllowed:false,officialReportAllowed:false,requiresPersistentReservation:true};
 }
