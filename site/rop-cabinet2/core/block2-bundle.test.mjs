@@ -257,3 +257,22 @@ test('verified grouped guarantee applies against actual gross rows before offset
  assert.equal(x.results.guaranteeClaims[0].appliedToPayable,true);
  assert.equal(run({rows,allocationControl,guaranteeClaims:[{...claim,rows:[{...claim.rows[0],grossKopecks:5900000},claim.rows[1]]}]}).reason,'GUARANTEE_BASE_MISMATCH');
 });
+
+test('PP1486 historical recycling reduces the normative obligation before carryover and fees',()=>{
+ const lot={id:'lot1',organizationId:'o',productKey:'p',year:2025,verified:true,
+ originalMassGrams:'100000000',previouslyExportedGrams:'0',homogeneousSettlementVerified:true,
+ settlement:'recycling_completed',recyclingVerified:true,actReference:'old-act'};
+ const p={id:'p1',organizationId:'o',year:2026,calculationYear:2026,lot,
+ allocations:[{id:'e1',sourceKey:'dt:1',lotId:'lot1',organizationId:'o',productKey:'p',exportYear:2026,evidenceVerified:true,previouslyClaimed:false,grams:'20000000'}],
+ application:{rowId:'a',formId:'APP1_T1',legalMappingVerified:true,persistentReservationVerified:true,reportingPeriodVerified:true}};
+ const x=run({priorExports:[p]});
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE');
+ assert.equal(x.results.settlement.totalPayableKopecks,'30000000');
+ assert.equal(x.results.settlement.massDetails[0].originalRequiredWholeKg,'50000');
+ assert.equal(x.results.settlement.massDetails[0].adjustedRequiredKg,'30000');
+ assert.equal(x.results.priorExports[0].appliedToPayable,true);
+ assert.equal(run({priorExports:[{...p,application:{...p.application,reportingPeriodVerified:false}}]}).reason,'PRIOR_EXPORT_MASS_APPLICATION_SCOPE');
+ assert.equal(run({priorExports:[{...p,allocations:[{...p.allocations[0],grams:'60000000'}]}]}).reason,'PRIOR_EXPORT_MASS_EXCEEDS_OBLIGATION');
+ assert.equal(run({priorExports:[{...p,application:undefined}]}).results.settlement.totalPayableKopecks,'50000000');
+ assert.equal(run({rows:[{...baseRow,verifiedPriorExportReduction:{kg:'10000',claimIds:['fake'],legalMappingVerified:true,persistentReservationVerified:true}}]}).reason,'UNMAPPED_PRIOR_EXPORT_REDUCTION');
+});
