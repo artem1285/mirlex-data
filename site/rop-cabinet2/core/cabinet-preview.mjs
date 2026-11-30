@@ -43,7 +43,7 @@ export function calculateCabinetPreview(input,rateData){
    if(requiredKg===null&&!feeMassRoundingVerified&&!exactSecondaryMassVerified)return deny("MASS_ROUNDING_REVIEW");
    if(row.requiredKg!=null&&row.requiredKg!==requiredKg)return deny("REQUIRED_MASS_CONFLICT");
    const requiredKgFraction=requiredKg===null?{numerator:nn.toString(),denominator:dd.toString()}:undefined;
-   rows.push({...row,requiredKg,requiredKgFraction,feeMassRoundingVerified,exactSecondaryMassVerified,normMassVerified:true});
+   rows.push({...row,requiredKg,requiredKgFraction,feeMassRoundingVerified,exactSecondaryMassVerified,originalRequiredKgExact:secondaryFields?.originalRequiredKg,normMassVerified:true});
    massDetails.push({id:row.id,...result,secondaryFields,
     originalRequiredWholeKg:n%d===0n?(n/d).toString():null,
     priorExportReductionKg:reductionGrams%1000n===0n?(reductionGrams/1000n).toString():null,
