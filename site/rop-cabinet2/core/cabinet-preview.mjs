@@ -23,10 +23,10 @@ export function calculateCabinetPreview(input,rateData){
    const n=BigInt(result.requiredKg.numerator),d=BigInt(result.requiredKg.denominator);
    if(d<=0n)return deny("MASS_ROUNDING_REVIEW");
    // PP1990 app.1 notes 5 and 28 specify whole kg for the fee-mass field.
-   // Table 2 instead derives its own mass under notes 20–22; keep fractional
-   // secondary obligations pending a separately verified mapping.
+   // Table 2 derives its own exact mass difference under notes 20–22.
    const feeMassRoundingVerified=(row.formId==="APP1_T1"&&m.table==="T1"||
      row.formId==="APP1_T3"&&m.table==="T2")&&!result.requiresSeparateReportRows;
+   const exactSecondaryMassVerified=row.formId==='APP1_T2'&&result.requiresSeparateReportRows===true&&row.secondaryReportMappingVerified===true;
    const adjustment=row.verifiedPriorExportReduction;
    let reductionGrams=0n;
    if(adjustment!==undefined){
@@ -40,10 +40,10 @@ export function calculateCabinetPreview(input,rateData){
    }
    const nn=n*1000n-reductionGrams*d,dd=d*1000n;
    const requiredKg=nn%dd===0n?String(nn/dd):null;
-   if(requiredKg===null&&!feeMassRoundingVerified)return deny("MASS_ROUNDING_REVIEW");
+   if(requiredKg===null&&!feeMassRoundingVerified&&!exactSecondaryMassVerified)return deny("MASS_ROUNDING_REVIEW");
    if(row.requiredKg!=null&&row.requiredKg!==requiredKg)return deny("REQUIRED_MASS_CONFLICT");
    const requiredKgFraction=requiredKg===null?{numerator:nn.toString(),denominator:dd.toString()}:undefined;
-   rows.push({...row,requiredKg,requiredKgFraction,feeMassRoundingVerified,normMassVerified:true});
+   rows.push({...row,requiredKg,requiredKgFraction,feeMassRoundingVerified,exactSecondaryMassVerified,normMassVerified:true});
    massDetails.push({id:row.id,...result,secondaryFields,
     originalRequiredWholeKg:n%d===0n?(n/d).toString():null,
     priorExportReductionKg:reductionGrams%1000n===0n?(reductionGrams/1000n).toString():null,
