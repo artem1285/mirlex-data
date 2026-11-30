@@ -1,0 +1,19 @@
+// Manufacturer/importer act intake: reviewed data + original document reference.
+// No automated signature verification or legal mass credit is implied.
+import {validateActShape} from './act762-shape.mjs';
+import {check742Act} from './pp742-rules.mjs';
+import {checkRegistryEvidence} from './recycler-evidence.mjs';
+const source='https://rpn.gov.ru/activity/rop/form-utilization/';
+const keys=['inputName','inputCode','hazardClass','ropGroup','acceptedKg','productName','productOkpd2','standardDocument','productKg','secondaryName','secondaryOkpd2','secondaryUsedKg'];
+export const ACT762_COLUMNS=keys.map((key,i)=>({key,number:i+1}));
+const str=x=>typeof x==='string'&&x.trim().length>0;
+const bad=(reason,issues=[])=>({status:'BLOCKED',reason,issues,creditedMass:null,officialReportAllowed:false,canFileWithAuthority:false});
+export function buildAct762Review({organizationId,year,act,original,period,registry,asOf,serverEvidenceVerified}={}){
+ if(!str(organizationId)||!Number.isInteger(year)||serverEvidenceVerified!==true||!original||original.organizationId!==organizationId||!str(original.documentId)||!str(original.version)||!str(original.fileName)||!['application/pdf','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','image/png','image/jpeg'].includes(original.mimeType)||!/^\p{ASCII}{64}$/u.test(original.sha256||'')||!/^[a-f0-9]{64}$/.test(original.sha256||'')||original.storageVerified!==true||original.extractionReviewed!==true)return bad('ORIGINAL_DOCUMENT_REQUIRED');
+ if(!act||act.organizationId!==organizationId||act.reportingYear!==year||!str(act.executorContact)||act.ownInfrastructure===false&&!str(act.customerContact))return bad('ACT_SCOPE_REQUIRED');
+ const shape=validateActShape(act);if(shape.status!=='STAGING_SHAPE_PASS')return bad('ACT_SHAPE_REVIEW',shape.issues);
+ const p=check742Act(period||{});if(p.status!=='PRELIMINARY_PASS')return bad(p.reason);
+ const reg=checkRegistryEvidence({act,record:registry,asOf});if(reg.status!=='STAGING_EVIDENCE_MATCH')return bad(reg.reason);
+ const sites=act.sites.map(s=>({siteAddress:s.siteAddress,siteCadastralNumber:s.siteCadastralNumber,siteOktmo:s.siteOktmo,columns:ACT762_COLUMNS,rows:s.rows.map(r=>({id:r.id,cells:ACT762_COLUMNS.map(c=>({...c,value:r[c.key]??null}))}))}));
+ return {status:'STAGING_ACT_REVIEW_PASS',formId:'ACT762',organizationId,year,original:{documentId:original.documentId,version:original.version,fileName:original.fileName,sha256:original.sha256},actNumber:act.actNumber,actDate:act.actDate,sites,source,creditedMass:null,requiresAllocationAndSignatureReview:true,officialReportAllowed:false,canFileWithAuthority:false};
+}
