@@ -81,6 +81,25 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
  if(conflict)return deny(conflict,'rows');
  const claimProblem=verifyClaimLinks(input);
  if(claimProblem)return deny(claimProblem,'allocations');
+ // A guarantee/surety fee must never be treated as a self-declared discount.
+ // Both source document and the financial expense must be bound to the exact row.
+ for(const row of input.rows){
+  if(row.route!=='PP750')continue;
+  const amount=row.experimentAmounts;
+  if(!amount||!Number.isSafeInteger(amount.guaranteeFeeKopecks||0)||
+      amount.guaranteeFeeKopecks<0)return deny('SECURITY_AMOUNT_INVALID','guarantee');
+  if(amount.guaranteeFeeKopecks===0)continue;
+  const s=row.securityEvidence;
+  if(!s || s.verified!==true || s.serverFinancialLedgerVerified!==true ||
+     s.scopeVerified!==true || s.organizationId!==input.organizationId ||
+     s.year!==input.year || s.rowId!==row.id || !safeId(s.documentId) ||
+     !['bank_guarantee','surety'].includes(s.kind) ||
+     s.feeKopecks!==amount.guaranteeFeeKopecks ||
+     !Array.isArray(row.evidence) ||
+     !row.evidence.some(e=>e.documentId===s.documentId&&
+      e.kind===s.kind))
+    return deny('SECURITY_EVIDENCE_OR_EXPENSE_UNVERIFIED','guarantee');
+ }
  const base=calculateRoutedCabinet(input,rateData);
  if(base.status!=='STAGING_SETTLEMENT')return deny(base.reason||'ROUTED_CALCULATION_FAILED','settlement');
 
