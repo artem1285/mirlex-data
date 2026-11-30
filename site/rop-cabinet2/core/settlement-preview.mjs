@@ -23,7 +23,11 @@ export function settlementPreview(input,rateData){
    const scope=experiment750(r.shipment);if(scope.status!=="APPLICABLE")return deny("EXPERIMENT_ROUTE_CONFLICT");
    const rate=lookupRate(rateData,input.year,r.group,r.tyreEvidence);
    if(rate.status!=="STAGING_RATE")return deny(rate.reason);
-   const p=experimentFee1990({...r.experimentAmounts,rateKopecksPerTonne:rate.rateRubPerTonne*100,verified:true});
+   const coeff=String(rate.coefficient);
+   if(!/^\d+(?:\.\d+)?$/.test(coeff)||!Number.isSafeInteger(rate.baseRubPerTonne))return deny("RATE_PRECISION_REVIEW");
+   const [w,f=""]=coeff.split("."),rn=BigInt(rate.baseRubPerTonne)*BigInt(w+f)*100n,rd=10n**BigInt(f.length);
+   if(rn%rd!==0n||rn/rd>BigInt(Number.MAX_SAFE_INTEGER))return deny("RATE_PRECISION_REVIEW");
+   const p=experimentFee1990({...r.experimentAmounts,rateKopecksPerTonne:Number(rn/rd),verified:true});
    if(p.status!=="STAGING_CALCULATION")return deny(p.reason);
    fee=p.feeAfterDeduction;form=r.formId;details.push({id:r.id,...p});
   }else return deny("UNSUPPORTED_ROUTE");
