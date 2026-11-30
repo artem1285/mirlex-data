@@ -101,21 +101,21 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
       e.kind===s.kind))
     return deny('SECURITY_EVIDENCE_OR_EXPENSE_UNVERIFIED','guarantee');
  }
- const base=calculateRoutedCabinet(input,rateData);
- if(base.status!=='STAGING_SETTLEMENT')return deny(base.reason||'ROUTED_CALCULATION_FAILED','settlement');
+ if(input.rows.some(r=>r.verifiedPriorExportReduction!==undefined))return deny('UNMAPPED_PRIOR_EXPORT_REDUCTION','priorExports');
 
  const results={
-  settlement:base,priorExports:[],actChecks:[],guaranteeClaims:null,
+  settlement:null,priorExports:[],actChecks:[],guaranteeClaims:null,
   massAggregation:null,shareChecks:[],costQuotes:[]
  };
- const adjustments=[];
+ const adjustments=[],massReductions=new Map();
  const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set(),priorLotTotals=new Map();
  for(const p of input.priorExports||[]) {
   if(!p || !safeId(p.id) || usedPriorIds.has(p.id) || p.organizationId!==input.organizationId ||
      p.year!==input.year || p.calculationYear!==input.year ||
      p.lot?.organizationId!==input.organizationId)
    return deny('PRIOR_EXPORT_SCOPE','priorExports');
-  for(const a of p.allocations||[]){
+  if(!Array.isArray(p.allocations))return deny('PRIOR_LOT_MASS_INVALID','priorExports');
+  for(const a of p.allocations){
    if(!a?.id || !a.sourceKey || usedExportAllocations.has(a.id) ||
       usedExportSources.has(a.sourceKey))
     return deny('EXPORT_EVIDENCE_REUSED','priorExports');
@@ -135,28 +135,50 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   const already=BigInt(p.lot.previouslyExportedGrams||'0');
   const grams=(p.allocations||[]).reduce((sum,a)=>sum+BigInt(a.grams||'0'),0n);
   if(prior && (prior.base!==base || prior.already!==already ||
-     prior.productKey!==p.lot.productKey || prior.settlement!==p.lot.settlement))
+     prior.productKey!==p.lot.productKey || prior.settlement!==p.lot.settlement ||
+     prior.originalPaidKopecks!==p.lot.originalPaidKopecks || prior.paymentReference!==p.lot.paymentReference || prior.actReference!==p.lot.actReference || prior.originalYear!==p.lot.year))
    return deny('PRIOR_LOT_INCONSISTENT','priorExports');
   const cumulative=(prior?.cumulative||0n)+grams;
   if(!base || cumulative+already>base)return deny('PRIOR_LOT_OVERALLOCATED','priorExports');
   priorLotTotals.set(key,{base,already,cumulative,productKey:p.lot.productKey,
-   settlement:p.lot.settlement});
+   settlement:p.lot.settlement,originalPaidKopecks:p.lot.originalPaidKopecks,paymentReference:p.lot.paymentReference,actReference:p.lot.actReference,originalYear:p.lot.year});
   const r=priorExportCandidate(p);
   if(r.status!=='STAGING_CANDIDATE')return deny(r.reason,'priorExports');
   let applied=false;
   if(p.application!==undefined){
    const a=p.application;
-   if(r.kind!=='fee_reduction'||!a||a.legalMappingVerified!==true||a.persistentReservationVerified!==true||
+   if(!a||a.legalMappingVerified!==true||a.persistentReservationVerified!==true||
      !input.rows.some(x=>x.formId===a.formId&&x.productKey===p.lot.productKey))
     return deny('PRIOR_EXPORT_APPLICATION_SCOPE','priorExports');
-   adjustments.push({id:'export:'+p.id,organizationId:input.organizationId,year:input.year,
-    formId:a.formId,kind:'prior_export_fee',amount:r.candidateKopecks,
-    legalMappingVerified:true,persistentReservationVerified:true});
+   if(r.kind==='fee_reduction'){
+    adjustments.push({id:'export:'+p.id,organizationId:input.organizationId,year:input.year,
+     formId:a.formId,kind:'prior_export_fee',amount:r.candidateKopecks,
+     legalMappingVerified:true,persistentReservationVerified:true});
+   }else if(r.kind==='recycling_mass_reduction'){
+    const target=input.rows.find(x=>x.id===a.rowId&&x.formId===a.formId&&x.productKey===p.lot.productKey);
+    if(!target||target.route!=='PP742_APP1'||a.reportingPeriodVerified!==true||
+       target.massInput?.secondaryMode!=='none')
+     return deny('PRIOR_EXPORT_MASS_APPLICATION_SCOPE','priorExports');
+    const old=massReductions.get(target.id)||{grams:0n,claimIds:[]};
+    old.grams+=BigInt(r.candidateGrams);old.claimIds.push(p.id);
+    massReductions.set(target.id,old);
+   }else return deny('PRIOR_EXPORT_APPLICATION_SCOPE','priorExports');
    applied=true;
   }
   results.priorExports.push({id:p.id,...r,appliedToPayable:applied});
  }
 
+ const effectiveRows=input.rows.map(r=>{
+  const m=massReductions.get(r.id);
+  if(!m)return r;
+  return {...r,verifiedPriorExportReduction:{kg:(m.grams/1000n).toString(),
+   claimIds:m.claimIds,legalMappingVerified:true,persistentReservationVerified:true}};
+ });
+ if([...massReductions.values()].some(m=>m.grams%1000n!==0n))
+  return deny('PRIOR_EXPORT_MASS_ROUNDING_REVIEW','priorExports');
+ const base=calculateRoutedCabinet({...input,rows:effectiveRows},rateData);
+ if(base.status!=='STAGING_SETTLEMENT')return deny(base.reason||'ROUTED_CALCULATION_FAILED','settlement');
+ results.settlement=base;
  const actIds=new Set();
  for(const v of input.actChecks||[]) {
   if(!v || !safeId(v.id) || actIds.has(v.id) || v.organizationId!==input.organizationId ||
@@ -229,7 +251,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
 
  if((input.massEntries||[]).length) {
   const entries=input.massEntries;
-  if(entries.some(r=>r.organizationId!==input.organizationId||r.year!==input.year))
+  if(entries.some(r=>!r||r.organizationId!==input.organizationId||r.year!==input.year))
    return deny('MASS_SOURCE_SCOPE','massEntries');
   const aggregation=aggregateMass(entries);
   if(aggregation.status!=='STAGING')return deny(aggregation.reason,'massEntries');
