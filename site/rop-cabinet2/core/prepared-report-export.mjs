@@ -1,3 +1,4 @@
+import {draftXlsx} from './draft-xlsx.mjs';
 // Block 3.10: printable HTML and spreadsheet XML (Excel-compatible draft).
 // Deliberately not an official form, signed document, or import schema of RPN.
 import {buildDraftRevision,snapshotDigest} from './draft-revisions.mjs';
@@ -11,19 +12,19 @@ function flatten(v,prefix='',out=[]){
  return out;
 }
 function sheets(d){
- const result=[{name:'Сведения',rows:[[warning],['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(d.source||{},'Источник'),...flatten(d.attachments||[],'Приложения')]}];
+ const result=[{name:'Сведения',rows:[[warning],['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.attachments||[],'Приложения')]}];
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
   const cols=t.columns;
   if(cols.some((c,j)=>c.number!==j+1||typeof c.key!=='string')||new Set(cols.map(c=>c.key)).size!==cols.length)throw Error('COLUMN_SHAPE');
   const rows=t.rows.map(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');return r.cells.map(c=>show(c.value));});
-  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),rows:[[warning],cols.map(c=>String(c.number)),cols.map(c=>c.label||c.key),...rows,...flatten(t.summary||{},'Итого')]});
+  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),rows:[[warning],cols.map(c=>String(c.number)),cols.map(c=>c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
  }
  return result;
 }
 export function exportPreparedReport({prepared,revision,format}={}){
- if(prepared?.status!=='STAGING_PREPARED_REPORT'||prepared.officialReportAllowed!==false||prepared.canFileWithAuthority!==false||!revision||revision.persisted!==true||revision.organizationId!==prepared.organizationId||revision.year!==prepared.year||!['html','xls','json'].includes(format))return bad('EXPORT_CONTEXT_REQUIRED');
+ if(prepared?.status!=='STAGING_PREPARED_REPORT'||prepared.officialReportAllowed!==false||prepared.canFileWithAuthority!==false||!revision||revision.persisted!==true||revision.organizationId!==prepared.organizationId||revision.year!==prepared.year||!['html','xls','xlsx','json'].includes(format))return bad('EXPORT_CONTEXT_REQUIRED');
  try{
   const previous=revision.version===1?null:{...revision,version:revision.version-1,digest:revision.previousDigest};
   const verified=buildDraftRevision({organizationId:prepared.organizationId,year:prepared.year,reportId:revision.reportId,previous,body:prepared,sourceIds:prepared.sourceIds});
@@ -32,7 +33,8 @@ export function exportPreparedReport({prepared,revision,format}={}){
   let content,mime,extension=format;
   if(format==='json'){const payload={schema:'mirlex.report-draft.v2',prepared,revision};content=JSON.stringify({payload,digest:snapshotDigest(payload)},null,2);mime='application/json';}
   else if(format==='html'){content='<!doctype html><html lang="ru"><meta charset="utf-8"><title>'+esc(prepared.formId)+'</title><style>body{font:13px Arial;color:#111}table{border-collapse:collapse;width:100%;margin-bottom:20px}td{border:1px solid #aaa;padding:5px;vertical-align:top;overflow-wrap:anywhere}h2{font-size:16px}@media print{body{font-size:10px}tr{break-inside:avoid}}</style><h1>'+esc(warning)+'</h1>'+tables.map(t=>'<h2>'+esc(t.name)+'</h2><table>'+t.rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table>').join('')+'</html>';mime='text/html;charset=utf-8';}
+  else if(format==='xlsx'){content=draftXlsx(tables).toString('base64');mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';}
   else {extension='xml';content='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+tables.map((t,i)=>'<Worksheet ss:Name="Лист '+(i+1)+'"><Table>'+t.rows.map(r=>'<Row>'+r.map(c=>'<Cell><Data ss:Type="String">'+esc(c)+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet>').join('')+'</Workbook>';mime='application/xml;charset=utf-8';}
-  return {status:'STAGING_EXPORT_PACKAGE',fileName:prepared.formId+'-'+prepared.year+'-v'+revision.version+'-draft.'+extension,mime,content,officialReportAllowed:false,canFileWithAuthority:false};
+  return {status:'STAGING_EXPORT_PACKAGE',fileName:prepared.formId+'-'+prepared.year+'-v'+revision.version+'-draft.'+extension,mime,content,encoding:format==='xlsx'?'base64':'utf8',officialReportAllowed:false,canFileWithAuthority:false};
  }catch{return bad('UNSAFE_EXPORT_CONTENT');}
 }
