@@ -38,3 +38,26 @@ test('browser-injected claim values are ignored and failed reservation never ret
  const rejected=await commitBlock2Calculation({...f,db:{connect:async()=>{throw Error('offline')}}});
  assert.equal(rejected.status,'BLOCKED');assert.notEqual(rejected.persistentClaimReservationVerified,true);
 });
+
+test('mixed prior export reserves parent, distinct portions and documents while applying both legal routes',async()=>{
+ const f=block2Fixture(),{db,queries}=fake(),old=f.trusted.priorExports[0];
+ const base=old.lot;
+ const make=(key,mode,grams)=>({id:'claim-'+key,lot:{...base,id:key,settlement:mode,partitionSourceReference:'evidence-'+key,originalMassGrams:'50000000',originalPaidKopecks:mode==='fee_paid'?'25000000':undefined,recyclingVerified:mode==='recycling_completed',actReference:mode==='recycling_completed'?'old-act':undefined},
+ allocations:[{...old.allocations[0],id:'alloc-'+key,lotId:key,sourceKey:'dt:'+key,grams}],
+ application:{...old.application,rowId:'r1',reportingPeriodVerified:true}});
+ const mixed={...old,lot:{...base,settlement:'mixed',partitionVerified:true,partitionReference:'partition-1'},allocations:undefined,application:undefined,
+ parts:[make('paid','fee_paid','10000000'),make('recycled','recycling_completed','10000000')]};
+ const loadRows=async()=>({...f.trusted,priorExports:[mixed]});
+ const x=await commitBlock2Calculation({...f,db,loadRows});
+ assert.equal(x.status,'STAGING_BLOCK2_BUNDLE',x.reason);
+ assert.equal(x.results.settlement.totalPayableKopecks,'28990000');
+ assert.equal(x.results.priorExports.length,2);
+ const updates=queries.filter(q=>q.sql.startsWith('UPDATE')).map(q=>[q.params[1],q.params[2]]);
+ assert.ok(updates.some(([id,v])=>id==='export_lot:lot1'&&v==='20000000'));
+ assert.ok(updates.some(([id,v])=>id==='export_lot:paid'&&v==='10000000'));
+ assert.ok(updates.some(([id,v])=>id==='export_lot:recycled'&&v==='10000000'));
+ const invalid=fake();
+ const bad=await commitBlock2Calculation({...f,db:invalid.db,loadRows:async()=>({...f.trusted,priorExports:[{...mixed,parts:[mixed.parts[0],{...mixed.parts[1],lot:{...mixed.parts[1].lot,originalMassGrams:'60000000'}}]}]})});
+ assert.equal(bad.reason,'MIXED_PARTITION_BALANCE');
+ assert.equal(invalid.queries.length,0);
+});
