@@ -25,3 +25,17 @@ test('unverified reviewer claims never grant legal verification',()=>{
  assert.equal(r.structurallyValid,false);
  assert.ok(r.errors.some(e=>e.startsWith('ORPHAN_EVIDENCE:')));
 });
+
+test('complete syntactic reviewer claims remain unverified and cannot release',()=>{
+ const claims=matrix.forms.flatMap(form=>form.fields.map(field=>({
+  appendix:form.appendix,field,
+  officialDocumentUrl:'https://publication.pravo.gov.ru/document/0000000000000000',
+  officialHeading:'Unverified comparison placeholder',
+  reviewer:'staging-reviewer',signedTextCompared:true,footnotesCompared:true
+ })));
+ const r=summarize1486ReviewCoverage(matrix,claims);
+ assert.deepEqual(r.appendices.map(a=>a.claimedUnverified),[7,7,6]);
+ assert.deepEqual(r.appendices.map(a=>a.awaitingSignedComparison),[0,0,0]);
+ assert.equal(r.legalVerification,'NOT_VERIFIED');
+ assert.equal(r.releaseAllowed,false);
+});
