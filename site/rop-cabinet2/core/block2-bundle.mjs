@@ -1,0 +1,192 @@
+// MIRLEX Cabinet 2 — isolated calculation bundle. SERVER-ONLY STAGING.
+// This module joins existing validated calculation primitives. It does NOT submit
+// official reports, authorize clients, reserve claims, or certify legal evidence.
+import {calculateRoutedCabinet} from './routed-cabinet.mjs';
+import {priorExportCandidate} from './export-adjustment.mjs';
+import {validateActShape} from './act762-shape.mjs';
+import {check742Act} from './pp742-rules.mjs';
+import {checkRegistryEvidence} from './recycler-evidence.mjs';
+import {assessAllocation} from './allocation-guard.mjs';
+import {allocateGuarantee} from './guarantee1990.mjs';
+import {aggregateMass} from './mass-rounding.mjs';
+import {assessShare} from './mandatory-share.mjs';
+import {lookupRate,compareCosts} from './rate-core.mjs';
+
+const deny = (reason, at='bundle') => ({
+ status:'BLOCKED',reason,at,publicationAllowed:false,
+ officialReportAllowed:false,canFileWithAuthority:false
+});
+const integerText = x => typeof x==='string' && /^\d{1,20}$/.test(x);
+const safeId = x => typeof x==='string' && /^[a-zA-Z0-9._:-]{1,160}$/.test(x);
+const isArray = x => x===undefined || Array.isArray(x);
+const validYear = y => Number.isInteger(y) && y>=2024 && y<=2030;
+
+function verifyCollection(rows,scope,name) {
+ const ids=new Set();
+ for(const x of rows) {
+  if(!x || !safeId(x.id) || ids.has(x.id) ||
+     x.organizationId!==scope.organizationId || x.year!==scope.year)
+   return name+'_SCOPE_OR_DUPLICATE';
+  ids.add(x.id);
+ }
+ return null;
+}
+function currentCreditedMass(row) {
+ if(row.route==='PP742_APP1')return row.currentKg;
+ if(row.route==='PP750')return row.experimentAmounts?.creditedKg;
+ return null;
+}
+function verifyClaimLinks(input) {
+ const claims=input.allocationControl;
+ const needs=input.rows.some(r=> {
+  const x=currentCreditedMass(r);
+  return x!==0 && x!=='0';
+ });
+ if(!claims) return needs?'RECYCLING_ALLOCATION_CONTROL_REQUIRED':null;
+ const result=assessAllocation(claims);
+ if(result.status!=='STAGING_ALLOCATION_CONSISTENT') return result.reason;
+ const expected=new Map(input.rows.map(r=>[r.id,currentCreditedMass(r)]));
+ const sums=new Map();
+ for(const a of claims.allocations){
+  if(!expected.has(a.obligationId) || a.reportingYear!==input.year)
+   return 'ORPHAN_OR_OTHER_YEAR_RECYCLING_CLAIM';
+  const s=a.kg;
+  if(typeof s!=='string' || !/^\d{1,12}(?:\.\d{1,3})?$/.test(s))
+   return 'INVALID_CLAIM_MASS';
+  const [whole,fraction='']=s.split('.');
+  const g=BigInt(whole)*1000n+BigInt(fraction.padEnd(3,'0'));
+  sums.set(a.obligationId,(sums.get(a.obligationId)||0n)+g);
+ }
+ for(const [id,value] of expected){
+  if(value==null) return 'UNSUPPORTED_CLAIM_ROUTE';
+  if(!integerText(String(value)) || (sums.get(id)||0n)!==BigInt(value)*1000n)
+   return 'RECYCLING_CLAIM_MASS_MISMATCH';
+ }
+ return null;
+}
+
+/**
+ * input must be assembled from authenticated, organization-scoped server records.
+ * Returns a coherent INTERNAL staging bundle, not a production or filing result.
+ * Prior-year export candidates and guarantee deductions are kept OUT of payable
+ * amounts until dedicated legal and persistent-reservation rules are completed.
+ */
+export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
+ if(!input || !safeId(input.organizationId) || !validYear(input.year) ||
+    input.serverEvidenceVerified!==true || !Array.isArray(input.rows) ||
+    !input.rows.length || !Array.isArray(input.decisions) ||
+    !['priorExports','actChecks','guaranteeClaims','massEntries','shareChecks','costQuotes'].every(k=>isArray(input[k])))
+  return deny('SERVER_CONTEXT_REQUIRED');
+ const conflict=verifyCollection(input.rows,input,'rows');
+ if(conflict)return deny(conflict,'rows');
+ const claimProblem=verifyClaimLinks(input);
+ if(claimProblem)return deny(claimProblem,'allocations');
+ const base=calculateRoutedCabinet(input,rateData);
+ if(base.status!=='STAGING_SETTLEMENT')return deny(base.reason||'ROUTED_CALCULATION_FAILED','settlement');
+
+ const results={
+  settlement:base,priorExports:[],actChecks:[],guaranteeClaims:null,
+  massAggregation:null,shareChecks:[],costQuotes:[]
+ };
+ const usedExportSources=new Set(),usedExportAllocations=new Set();
+ for(const p of input.priorExports||[]) {
+  if(!p || !safeId(p.id) || p.organizationId!==input.organizationId ||
+     p.year!==input.year || p.calculationYear!==input.year ||
+     p.lot?.organizationId!==input.organizationId)
+   return deny('PRIOR_EXPORT_SCOPE','priorExports');
+  for(const a of p.allocations||[]){
+   if(!a?.id || !a.sourceKey || usedExportAllocations.has(a.id) ||
+      usedExportSources.has(a.sourceKey))
+    return deny('EXPORT_EVIDENCE_REUSED','priorExports');
+   usedExportAllocations.add(a.id);usedExportSources.add(a.sourceKey);
+  }
+  const r=priorExportCandidate(p);
+  if(r.status!=='STAGING_CANDIDATE')return deny(r.reason,'priorExports');
+  results.priorExports.push({id:p.id,...r,appliedToPayable:false});
+ }
+
+ for(const v of input.actChecks||[]) {
+  if(!v || !safeId(v.id) || v.organizationId!==input.organizationId ||
+     v.year!==input.year)return deny('ACT_SCOPE','actChecks');
+  const shape=validateActShape(v.act);
+  if(shape.status!=='STAGING_SHAPE_PASS')return deny('ACT_SHAPE_REVIEW','actChecks');
+  const period=check742Act(v.period||{});
+  if(period.status!=='PRELIMINARY_PASS')return deny(period.reason,'actChecks');
+  // Official registry verification is required; shape and dates alone never credit kg.
+  const registry=checkRegistryEvidence({act:v.act,record:v.registry,asOf:v.asOf});
+  if(registry.status!=='STAGING_EVIDENCE_MATCH')
+   return deny(registry.reason,'actChecks');
+  results.actChecks.push({id:v.id,status:'STAGING_ACT_REVIEW_PASS',creditedKg:null});
+ }
+
+ if((input.guaranteeClaims||[]).length){
+  const g=input.guaranteeClaims;
+  const seen=new Set(),rowSet=new Set(input.rows.filter(r=>r.route==='PP750').map(r=>r.id));
+  for(const c of g){
+   if(!c || !safeId(c.id) || seen.has(c.id) ||
+      c.organizationId!==input.organizationId ||
+      c.year!==input.year || !Array.isArray(c.rows) ||
+      c.rows.some(r=>!rowSet.has(r.id)))
+    return deny('GUARANTEE_EXPERIMENT_SCOPE','guaranteeClaims');
+   seen.add(c.id);
+   // No guarantee deduction is silently merged into the annual settlement.
+   const candidate=allocateGuarantee({
+    organizationId:input.organizationId,year:input.year,
+    verified:c.verified,rows:c.rows,guarantees:c.guarantees
+   });
+   if(candidate.status!=='STAGING')return deny(candidate.reason,'guaranteeClaims');
+   results.guaranteeClaims ??= [];
+   results.guaranteeClaims.push({id:c.id,...candidate,appliedToPayable:false});
+  }
+ }
+
+ if((input.massEntries||[]).length) {
+  const entries=input.massEntries;
+  if(entries.some(r=>r.organizationId!==input.organizationId||r.year!==input.year))
+   return deny('MASS_SOURCE_SCOPE','massEntries');
+  const aggregation=aggregateMass(entries);
+  if(aggregation.status!=='STAGING')return deny(aggregation.reason,'massEntries');
+  results.massAggregation=aggregation;
+ }
+
+ for(const c of input.shareChecks||[]){
+  if(!c || !safeId(c.id) || c.organizationId!==input.organizationId ||
+     c.year!==input.year || !shareCatalog)
+   return deny('SHARE_SCOPE_OR_CATALOG','shareChecks');
+  const s=assessShare(shareCatalog,c);
+  if(s.status==='BLOCKED')return deny(s.reason,'shareChecks');
+  results.shareChecks.push({id:c.id,...s,appliedAsRopCoefficient:false});
+ }
+
+ for(const c of input.costQuotes||[]){
+  if(!c || !safeId(c.id) || c.organizationId!==input.organizationId ||
+     c.year!==input.year)return deny('COST_SCOPE','costQuotes');
+  const rate=lookupRate(rateData,input.year,c.group,c.tyreEvidence);
+  if(rate.status!=='STAGING_RATE')return deny(rate.reason,'costQuotes');
+  const x=compareCosts(rate,c.remainingKg,c.plannedCreditedKg,
+                       c.quoteRubPerCreditedTonne,c.additionalRub||0);
+  if(x.status!=='PRELIMINARY')return deny(x.reason,'costQuotes');
+  results.costQuotes.push({id:c.id,...x,appliedToPayable:false});
+ }
+ return {
+  status:'STAGING_BLOCK2_BUNDLE',
+  organizationId:input.organizationId,year:input.year,
+  results,
+  validation:{
+   originAndExperimentRoutes:'STAGING_PASS',
+   annualMassAndSecondary:'STAGING_PASS',
+   carryoverAndFee:'STAGING_PASS',
+   priorExport:'CANDIDATE_NOT_APPLIED',
+   actAndRegistry:results.actChecks.length?'STAGING_CHECKED':'NOT_PROVIDED',
+   recyclingClaims:input.allocationControl?'STAGING_RECONCILED':'NO_CURRENT_CLAIMS',
+   guarantee:'CANDIDATE_NOT_APPLIED',
+   offsets:'SERVER_DECISIONS_ONLY',
+   massRounding:'TECHNICAL_AGGREGATION_ONLY',
+   comparison:'INFORMATION_ONLY'
+  },
+  publicationAllowed:false,officialReportAllowed:false,
+  canFileWithAuthority:false,requiresAuthenticatedBackend:true,
+  requiresPersistentClaimReservation:true,requiresStatutoryFormVerification:true,
+  requiresOfficialRoundingReview:true
+ };
+}
