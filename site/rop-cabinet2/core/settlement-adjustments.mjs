@@ -17,8 +17,8 @@ export function settleAdjustments({settlement,rows,adjustments,organizationId,ye
   const n=BigInt(a.amount.numerator),d=BigInt(a.amount.denominator);
   if(a.kind==='guarantee'){
    const r=byRow.get(a.rowId),p=details.get(a.rowId);
-   if(r?.route!=='PP750'||r.formId!==a.formId||!p||r.experimentAmounts.guaranteeFeeKopecks!==0)return deny('GUARANTEE_SCOPE_OR_DOUBLE_DISCOUNT');
-   const old=rowTotals.get(r.id)||[0n,1n],nn=old[0]*d+n*old[1],dd=old[1]*d;
+   if(r?.route!=='PP750'||r.formId!==a.formId||!p||(r.experimentAmounts?.guaranteeFeeKopecks??0)!==0)return deny('GUARANTEE_SCOPE_OR_DOUBLE_DISCOUNT');
+   const [nn,dd]=addMoney(rowTotals.get(r.id)||[0n,1n],[n,d]);
    if(nn*BigInt(p.gross.denominator)>BigInt(p.gross.numerator)*dd)return deny('ROW_DISCOUNT_EXCEEDS_FEE');
    rowTotals.set(r.id,[nn,dd]);
   }else if(a.kind!=='prior_export_fee')return deny('UNSUPPORTED_ADJUSTMENT');
