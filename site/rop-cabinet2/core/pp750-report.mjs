@@ -1,0 +1,56 @@
+// PP750 consolidated 30.05.2026, appendices 2 and 3. Internal drafts only.
+import {reportOrganization} from './report-organization.mjs';
+import {experimentMass as mass,experimentMassJson as fmt,experimentMassScale as scale} from './experiment-mass.mjs';
+const source={edition:'2026-05-30',url:'https://rpn.gov.ru/upload/iblock/f3c/auycq8r4ns2guj6hkte944ecnupjfupt/Postanovlenie-Pravitelstva-RF-ot-01.06.2024-N-750-_red.-ot.pdf'};
+const goods=['number','name','tnName','tnved'],packs=['number','name','materialLetter','materialCode','okpd','tnved'];
+const flow=['grossKg','outsideExperimentKg','experimentKg','exportKg','priorExportKg','exporters','exportDocs'];
+const comp=['componentsKg','selfComponentsKg','transferredComponentsKg','componentRecipients','componentDocs','endProductNames','endProductCodes'];
+const tail=['obligationKg','normPercent','requiredKg','prepaidKg','paymentDocs','remainingObligationKg','note'];
+const rec=['requiredKg','currentKg','registryNumber','selfRecycledKg','contractRecycledKg','outputName','outputOkpd','outputKg','actRefs','contractRefs','priorKg','creditedKg','futureKg','feeMassKg','note'];
+const table=(a,t,keys)=>({id:'750:'+a+':'+t,appendix:a,table:t,columns:keys.map((key,i)=>({number:i+1,key}))});
+export const PP750_TABLES=[table(2,1,[...goods,...flow,...comp,...tail]),table(2,2,[...packs,...flow,...tail]),table(3,1,[...goods,...rec]),table(3,2,[...packs,...rec])];
+const str=v=>typeof v==='string'&&v.trim().length>0;
+const bad=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false,canFileWithAuthority:false});
+const min=(a,b)=>a<b?a:b,max=(a,b)=>a>b?a:b;
+export function build750Draft({organizationId,year,appendix,organization,rows,attachments,massReport,serverEvidenceVerified}={}){
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile||!profile.roles.includes('importer')||serverEvidenceVerified!==true||![2024,2025,2026,2027].includes(year)||![2,3].includes(appendix)||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return bad('REPORT_CONTEXT_REQUIRED');
+ if(appendix===3&&(massReport?.formId!=='PP750_APP2'||massReport.status!=='STAGING_REPORT_DRAFT'||massReport.organizationId!==organizationId||massReport.year!==year))return bad('MASS_REPORT_REQUIRED');
+ const tables=PP750_TABLES.filter(t=>t.appendix===appendix).map(t=>({...t,rows:[]}));
+ const ids=new Set(),refs=new Set();
+ for(const r of rows){
+  if(!r||!str(r.id)||ids.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||!Number.isInteger(r.group)||r.group<1||![1,2].includes(r.table)||!str(r.sourceRowId)||refs.has(r.sourceRowId))return bad('ROW_SCOPE_OR_DUPLICATE',r?.id);
+  ids.add(r.id);refs.add(r.sourceRowId);
+  const target=tables.find(t=>t.table===r.table);
+  let row={...r,number:String(target.rows.length+1)};
+  try{
+   if(appendix===2){
+    if(r.experimentAnnualRouteVerified!==true||r.origin!=='import_non_eaeu'||!str(r.name)||r.table===1&&(!str(r.tnved)||!str(r.tnName))||r.table===2&&![r.materialLetter,r.materialCode,r.okpd,r.tnved].some(str)||r.periodSplitVerified!==true||r.normVerified!==true)return bad('IMPORT_SCOPE_REQUIRED',r.id);
+    const gross=mass(r.grossKg),outside=mass(r.outsideExperimentKg),inside=mass(r.experimentKg),exp=mass(r.exportKg),priorExp=mass(r.priorExportKg),c=r.table===1?mass(r.componentsKg):0n;
+    if(gross!==outside+inside||exp+c>gross||exp>0n&&c>0n&&r.disjointMassVerified!==true||!Number.isInteger(r.normPercent)||r.normPercent<0||r.normPercent>100)return bad('MASS_BALANCE_CONFLICT',r.id);
+    if((exp>0n||priorExp>0n)&&(!str(r.exporters)||!str(r.exportDocs)||r.exportEvidenceVerified!==true))return bad('EXPORT_EVIDENCE_REQUIRED',r.id);
+    if(r.table===1&&(mass(r.selfComponentsKg)+mass(r.transferredComponentsKg)!==c||c>0n&&(r.componentEvidenceVerified!==true||!str(r.endProductNames)||!str(r.endProductCodes))||mass(r.transferredComponentsKg)>0n&&(!str(r.componentRecipients)||!str(r.componentDocs))))return bad('COMPONENT_EVIDENCE_REQUIRED',r.id);
+    const obligation=gross-exp-c,raw=obligation*BigInt(r.normPercent);
+    if(raw%100n!==0n)return bad('DERIVED_MASS_PRECISION_REVIEW',r.id);
+    const required=raw/100n,paid=mass(r.prepaidKg);
+    if(paid>required||paid>0n&&(!str(r.paymentDocs)||r.paymentEvidenceVerified!==true))return bad('PREPAID_MASS_CONTROL',r.id);
+    Object.assign(row,{obligationKg:fmt(obligation),requiredKg:fmt(required),remainingObligationKg:fmt(required-paid)});
+   }else{
+    const hit=massReport.tables.flatMap(t=>t.rows.filter(x=>x.id===r.sourceRowId).map(x=>({t,x})));
+    if(hit.length!==1||hit[0].t.table!==r.table||hit[0].x.group!==r.group||r.recyclingEvidenceVerified!==true)return bad('RECYCLING_SOURCE_REQUIRED',r.id);
+    const m=Object.fromEntries(hit[0].x.cells.map(c=>[c.key,c.value])),required=mass(m.remainingObligationKg,true),current=mass(r.currentKg),prior=mass(r.priorKg),self=mass(r.selfRecycledKg),other=mass(r.contractRecycledKg);
+    if(self+other!==current||prior>0n&&r.priorReportVerified!==true)return bad('RECYCLING_MASS_CONTROL',r.id);
+    if(current>0n&&(!str(r.registryNumber)||!str(r.actRefs)||!str(r.outputName)||!str(r.outputOkpd)||mass(r.outputKg)===0n||other>0n&&!str(r.contractRefs)))return bad('RECYCLING_DOCUMENTS_REQUIRED',r.id);
+    // One source row per obligation; splitting among multiple recyclers needs separately verified form mapping.
+    const credited=min(current+prior,required);
+    row={...m,...row,number:String(target.rows.length+1),requiredKg:fmt(required),creditedKg:fmt(credited),futureKg:fmt(max(current-required,0n)),feeMassKg:fmt(required-credited)};
+    for(const k of (r.table===1?goods:packs).slice(1))row[k]=m[k];
+   }
+   const cells=target.columns.map(c=>({...c,value:row[c.key]??null}));
+   if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return bad('INVALID_CELL',r.id);
+   target.rows.push({id:r.id,group:r.group,sourceRefs:[r.sourceRowId],cells});
+  }catch{return bad('INVALID_REPORT_MASS',r.id);}
+ }
+ if(attachments.some(a=>!a||!str(a.name)||!str(a.documentId)||a.verified!==true||a.organizationId!==organizationId))return bad('ATTACHMENT_UNVERIFIED');
+ return {status:'STAGING_REPORT_DRAFT',formId:'PP750_APP'+appendix,organizationId,year,organization:profile,source,tables,attachments,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+}
