@@ -1,0 +1,49 @@
+// Block 3.8–3.9. One protected entrypoint for all report draft builders.
+// No values, verification flags or calculated amounts are accepted from the browser.
+import {build741Draft} from './pp741-report.mjs';
+import {build742Draft} from './pp742-report.mjs';
+import {build1990App1Draft,build1990App2Draft,build1990App3Draft} from './pp1990-report.mjs';
+import {build1990Application} from './pp1990-applications.mjs';
+import {build750Draft} from './pp750-report.mjs';
+import {build1486Drafts} from './pp1486-report.mjs';
+import {build1991ProductionDraft,build1991TechnicalDraft} from './pp1991-report.mjs';
+import {buildAct762Review} from './act762-report.mjs';
+const definitions={
+ PP741_APP1:[build741Draft,{appendix:1}],PP741_APP2:[build741Draft,{appendix:2}],
+ PP742_APP1:[build742Draft,{appendix:1}],PP742_APP2:[build742Draft,{appendix:2}],
+ PP1990_APP1:[build1990App1Draft,{}],PP1990_APP2:[build1990App2Draft,{}],PP1990_APP3:[build1990App3Draft,{}],
+ PP1990_APP4:[build1990Application,{appendix:4}],PP1990_APP6:[build1990Application,{appendix:6}],PP1990_APP8:[build1990Application,{appendix:8}],
+ PP750_APP2:[build750Draft,{appendix:2}],PP750_APP3:[build750Draft,{appendix:3}],
+ PP1486:[build1486Drafts,{}],
+ PP1991_ROP_APP1:[build1991ProductionDraft,{procedure:'ROP'}],PP1991_SHARE_APP1:[build1991ProductionDraft,{procedure:'SHARE'}],
+ PP1991_ROP_TECHNICAL:[build1991TechnicalDraft,{procedure:'ROP'}],PP1991_SHARE_TECHNICAL:[build1991TechnicalDraft,{procedure:'SHARE'}],
+ ACT762:[buildAct762Review,{}]
+};
+export const REPORT_TYPES=Object.freeze(Object.keys(definitions));
+const id=s=>typeof s==='string'&&/^[A-Za-z0-9._:-]{1,160}$/.test(s);
+const deny=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
+function normalize(v){
+ if(v===null||typeof v==='string'||typeof v==='boolean')return v;
+ if(typeof v==='number'){if(!Number.isFinite(v))throw Error('INVALID_NUMBER');return Number.isSafeInteger(v)&&!Object.is(v,-0)?v:String(v);}
+ if(Array.isArray(v))return v.map(normalize);
+ if(v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype){
+  const entries=Object.entries(v).filter(([,x])=>x!==undefined);
+  if(entries.some(([k])=>['__proto__','constructor','prototype'].includes(k)))throw Error('INVALID_KEY');
+  return Object.fromEntries(entries.map(([k,x])=>[k,normalize(x)]));
+ }throw Error('INVALID_VALUE');
+}
+export async function prepareProtectedReport({session,request,authorize,loadReportContext}={}){
+ if(session?.authenticated!==true||!id(session.subjectId)||!id(request?.organizationId)||!Number.isInteger(request.year)||request.year<2024||request.year>2030||!Object.hasOwn(definitions,request.formId)||!Array.isArray(request.sourceIds)||!request.sourceIds.length||request.sourceIds.length>10000||request.sourceIds.some(x=>!id(x))||new Set(request.sourceIds).size!==request.sourceIds.length||typeof authorize!=='function'||typeof loadReportContext!=='function')return deny('REPORT_REQUEST_REQUIRED');
+ const scope=Object.freeze({subjectId:session.subjectId,organizationId:request.organizationId,year:request.year,formId:request.formId,sourceIds:Object.freeze([...request.sourceIds].sort()),permission:'rop:draft:read'});
+ try{
+  if(await authorize(scope)!==true)return deny('FORBIDDEN');
+  const trusted=await loadReportContext(scope);
+  if(!trusted||trusted.authenticated!==true||trusted.subjectId!==scope.subjectId||trusted.organizationId!==scope.organizationId||trusted.year!==scope.year||trusted.formId!==scope.formId||trusted.serverEvidenceVerified!==true||!Array.isArray(trusted.sourceIds)||JSON.stringify([...trusted.sourceIds].sort())!==JSON.stringify(scope.sourceIds)||!trusted.input||typeof trusted.input!=='object')return deny('SOURCE_CONTEXT_UNVERIFIED');
+  if(await authorize(scope)!==true)return deny('FORBIDDEN');
+  const [builder,params]=definitions[scope.formId];
+  const draft=builder({...trusted.input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true});
+  if(draft?.status==='BLOCKED')return deny(draft.reason);
+  if(!['STAGING_REPORT_DRAFT','STAGING_APPLICATION_DRAFT','STAGING_EXPORT_DRAFTS','STAGING_ACT_REVIEW_PASS'].includes(draft?.status)||draft.organizationId!==scope.organizationId||draft.year!==undefined&&draft.year!==scope.year||draft.formId!==undefined&&draft.formId!==scope.formId)return deny('REPORT_RESULT_SCOPE');
+  return {status:'STAGING_PREPARED_REPORT',organizationId:scope.organizationId,year:scope.year,formId:scope.formId,sourceIds:[...scope.sourceIds],draft:normalize(draft),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ }catch{return deny('REPORT_PREPARATION_FAILED');}
+}
