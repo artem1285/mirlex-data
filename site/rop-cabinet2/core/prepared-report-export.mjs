@@ -22,7 +22,7 @@ function sheets(d){
   if(cols.some((c,j)=>c.number!==j+1||typeof c.key!=='string')||new Set(cols.map(c=>c.key)).size!==cols.length)throw Error('COLUMN_SHAPE');
   let lastGroup=null;const rows=physicalRows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
    if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [['Группа № '+String(r.group)],values];}return [values];});
-  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],cols.map(c=>String(c.number)),cols.map(c=>c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(t.massHeader?[[t.massHeader]]:[]),cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
  }
  return result;
 }
@@ -38,7 +38,7 @@ function printTable(t){
    if(r.group!==null&&r.group!==group){group=r.group;g='<tr><th colspan="'+b.columns.length+'">'+esc('Группа № '+group)+'</th></tr>';}
    return g+'<tr>'+r.cells.map(c=>'<td>'+esc(show(c.value))+'</td>').join('')+'</tr>';
   }).join('');
-  return '<section class="'+(i?'continuation':'')+'">'+heading+'<p>Графы '+b.from+'–'+b.to+'</p><table><thead><tr>'+b.columns.map(c=>'<th>'+esc(c.label||c.key)+'</th>').join('')+'</tr><tr>'+b.columns.map(c=>'<th>'+c.number+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></section>';
+  return '<section class="'+(i?'continuation':'')+'">'+heading+'<p>Графы '+b.from+'–'+b.to+'</p><table><thead><tr>'+b.columns.map(c=>'<th>'+esc(c.statutoryHeading||c.label||c.key)+'</th>').join('')+'</tr><tr>'+b.columns.map(c=>'<th>'+c.number+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></section>';
  });
  const extra=t.rows.filter(r=>r[0]&&typeof r[0]==='string'&&(/^(Итого|Площадка)\./.test(r[0])));
  return parts.join('')+(extra.length?plain(extra):'');
