@@ -1,3 +1,4 @@
+import {splitDraftTable} from './draft-print-layout.mjs';
 import {draftXlsx} from './draft-xlsx.mjs';
 // Block 3.10: printable HTML and spreadsheet XML (Excel-compatible draft).
 // Deliberately not an official form, signed document, or import schema of RPN.
@@ -20,9 +21,26 @@ function sheets(d){
   if(cols.some((c,j)=>c.number!==j+1||typeof c.key!=='string')||new Set(cols.map(c=>c.key)).size!==cols.length)throw Error('COLUMN_SHAPE');
   let lastGroup=null;const rows=t.rows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
    if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [['Группа № '+String(r.group)],values];}return [values];});
-  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),rows:[[warning],cols.map(c=>String(c.number)),cols.map(c=>c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+  result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,t),rows:[[warning],cols.map(c=>String(c.number)),cols.map(c=>c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
  }
  return result;
+}
+function printTable(t){
+ const heading='<h2>'+esc(t.name)+'</h2>';
+ const plain=rows=>'<table>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table>';
+ if(!t.printBands||t.printBands.length===1)return heading+plain(t.rows);
+ let start=0;
+ const parts=t.printBands.map((b,i)=>{
+  let group=null;
+  const rows=b.rows.map(r=>{
+   let g='';
+   if(r.group!==null&&r.group!==group){group=r.group;g='<tr><th colspan="'+b.columns.length+'">'+esc('Группа № '+group)+'</th></tr>';}
+   return g+'<tr>'+r.cells.map(c=>'<td>'+esc(show(c.value))+'</td>').join('')+'</tr>';
+  }).join('');
+  return '<section class="'+(i?'continuation':'')+'">'+heading+'<p>Графы '+b.from+'–'+b.to+'</p><table><thead><tr>'+b.columns.map(c=>'<th>'+esc(c.label||c.key)+'</th>').join('')+'</tr><tr>'+b.columns.map(c=>'<th>'+c.number+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></section>';
+ });
+ const extra=t.rows.filter(r=>r[0]&&typeof r[0]==='string'&&(/^(Итого|Площадка)\./.test(r[0])));
+ return parts.join('')+(extra.length?plain(extra):'');
 }
 export function exportPreparedReport({prepared,revision,format}={}){
  if(prepared?.status!=='STAGING_PREPARED_REPORT'||prepared.officialReportAllowed!==false||prepared.canFileWithAuthority!==false||!revision||revision.persisted!==true||revision.organizationId!==prepared.organizationId||revision.year!==prepared.year||!['html','xls','xlsx','json'].includes(format))return bad('EXPORT_CONTEXT_REQUIRED');
@@ -33,7 +51,7 @@ export function exportPreparedReport({prepared,revision,format}={}){
   const tables=sheets({...prepared.draft,formId:prepared.formId,year:prepared.year});
   let content,mime,extension=format;
   if(format==='json'){const payload={schema:'mirlex.report-draft.v2',prepared,revision};content=JSON.stringify({payload,digest:snapshotDigest(payload)},null,2);mime='application/json';}
-  else if(format==='html'){content='<!doctype html><html lang="ru"><meta charset="utf-8"><title>'+esc(prepared.formId)+'</title><style>body{font:13px Arial;color:#111}table{border-collapse:collapse;width:100%;margin-bottom:20px}td{border:1px solid #aaa;padding:5px;vertical-align:top;overflow-wrap:anywhere}h2{font-size:16px}@media print{body{font-size:10px}tr{break-inside:avoid}}</style><h1>'+esc(warning)+'</h1>'+tables.map(t=>'<h2>'+esc(t.name)+'</h2><table>'+t.rows.map(r=>'<tr>'+r.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</table>').join('')+'</html>';mime='text/html;charset=utf-8';}
+  else if(format==='html'){content='<!doctype html><html lang="ru"><meta charset="utf-8"><title>'+esc(prepared.formId)+'</title><style>body{font:13px Arial;color:#111}table{border-collapse:collapse;width:100%;margin-bottom:20px}td{border:1px solid #aaa;padding:5px;vertical-align:top;overflow-wrap:anywhere}h2{font-size:16px}@page{size:A4 landscape;margin:12mm}@media print{body{font-size:10px}tr{break-inside:avoid}.continuation{break-before:page}}thead{display:table-header-group}th{border:1px solid #aaa;padding:4px}</style><h1>'+esc(warning)+'</h1>'+tables.map(t=>printTable(t)).join('')+'</html>';mime='text/html;charset=utf-8';}
   else if(format==='xlsx'){content=draftXlsx(tables).toString('base64');mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';}
   else {extension='xml';content='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+tables.map((t,i)=>'<Worksheet ss:Name="Лист '+(i+1)+'"><Table>'+t.rows.map(r=>'<Row>'+r.map(c=>'<Cell><Data ss:Type="String">'+esc(c)+'</Data></Cell>').join('')+'</Row>').join('')+'</Table></Worksheet>').join('')+'</Workbook>';mime='application/xml;charset=utf-8';}
   return {status:'STAGING_EXPORT_PACKAGE',fileName:prepared.formId+'-'+prepared.year+'-v'+revision.version+'-draft.'+extension,mime,content,encoding:format==='xlsx'?'base64':'utf8',officialReportAllowed:false,canFileWithAuthority:false};
