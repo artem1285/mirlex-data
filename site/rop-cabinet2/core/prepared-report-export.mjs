@@ -23,8 +23,12 @@ function flatten(v,prefix='',out=[]){
  for(const [k,x] of Object.entries(v))flatten(x,prefix?prefix+'.'+k:k,out);
  return out;
 }
-function sheets(d){
- const result=[{name:'Сведения',rows:[[warning],['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.attachments||[],'Приложения')]}];
+export function exportRevisionMetadata(revision){
+ if(!revision||!Number.isSafeInteger(revision.version)||revision.version<1||!/^[a-f0-9]{64}$/.test(revision.digest)||!(revision.previousDigest===null||/^[a-f0-9]{64}$/.test(revision.previousDigest)))throw Error('INVALID_REVISION_METADATA');
+ return [['Редакция',String(revision.version)],['Контрольная сумма SHA-256',revision.digest],['Предыдущая редакция SHA-256',revision.previousDigest??'Первая редакция'],['Статус','Черновик — не для подачи']];
+}
+function sheets(d,revision){
+ const result=[{name:'Сведения',rows:[[warning],...exportRevisionMetadata(revision),['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.attachments||[],'Приложения')]}];
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
@@ -59,7 +63,7 @@ export function exportPreparedReport({prepared,revision,format}={}){
   const previous=revision.version===1?null:{...revision,version:revision.version-1,digest:revision.previousDigest};
   const verified=buildDraftRevision({organizationId:prepared.organizationId,year:prepared.year,reportId:revision.reportId,previous,body:prepared,sourceIds:prepared.sourceIds});
   if(verified.digest!==revision.digest)return bad('REVISION_CONTENT_MISMATCH');
-  const tables=sheets({...prepared.draft,formId:prepared.formId,year:prepared.year});
+  const tables=sheets({...prepared.draft,formId:prepared.formId,year:prepared.year},revision);
   let content,mime,extension=format;
   if(format==='json'){const payload={schema:'mirlex.report-draft.v2',prepared,revision};content=JSON.stringify({payload,digest:snapshotDigest(payload)},null,2);mime='application/json';}
   else if(format==='html'){content='<!doctype html><html lang="ru"><meta charset="utf-8"><title>'+esc(prepared.formId)+'</title><style>body{font:13px Arial;color:#111}table{border-collapse:collapse;width:100%;margin-bottom:20px}td{border:1px solid #aaa;padding:5px;vertical-align:top;overflow-wrap:anywhere}h2{font-size:16px}@page{size:A4 landscape;margin:12mm}@media print{body{font-size:10px}tr{break-inside:avoid}.continuation{break-before:page}}thead{display:table-header-group}th{border:1px solid #aaa;padding:4px}</style><h1>'+esc(warning)+'</h1>'+tables.map(t=>printTable(t)).join('')+'</html>';mime='text/html;charset=utf-8';}
