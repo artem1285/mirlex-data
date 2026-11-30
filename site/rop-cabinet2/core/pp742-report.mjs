@@ -1,3 +1,4 @@
+import {recyclerReportLines} from './recycler-report-lines.mjs';
 // PP742 edition 30.05.2026, section II. Indexed internal draft columns,
 // not a certified reproduction of the signed form.
 import {reportOrganization} from './report-organization.mjs';
@@ -38,7 +39,7 @@ export function build742Draft({organizationId,year,appendix,organization,massRep
  if(appendix===2&&year<2028)return fail('APPENDIX2_SUSPENDED_UNTIL_2028');
  if(appendix===1&&(massReport?.status!=='STAGING_REPORT_DRAFT'||massReport.formId!=='PP741_APP1'||massReport.organizationId!==organizationId||massReport.year!==year||calculation?.status!=='STAGING_BLOCK2_BUNDLE'||calculation.organizationId!==organizationId||calculation.year!==year))return fail('SOURCE_REPORT_OR_CALCULATION_REQUIRED');
  const tables=PP742_TABLES.filter(x=>x.appendix===appendix).map(x=>({...x,rows:[]}));
- const used=new Set(),sourceUsed=new Set();
+ const used=new Set(),sourceUsed=new Set(),usedAllocations=new Set();
  for(const r of rows){
   if(!r||!text(r.id)||used.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||r.recyclingEvidenceVerified!==true||!text(r.massRowId)||sourceUsed.has(r.massRowId))return fail('ROW_SCOPE_OR_DUPLICATE',r?.id);
   used.add(r.id);sourceUsed.add(r.massRowId);
@@ -76,14 +77,20 @@ export function build742Draft({organizationId,year,appendix,organization,massRep
    }
    const current=mass(r.currentKg),prior=mass(r.priorKg),self=mass(r.selfRecycledKg),contract=mass(r.contractRecycledKg);
    if(!eq(add(self,contract),current)||prior[0]>0n&&r.priorReportVerified!==true)return fail('RECYCLING_MASS_CONTROL',r.id);
-   if(current[0]>0n&&(!text(r.registryNumber)||!text(r.actRefs)||!text(r.outputName)||!text(r.outputOkpd)||mass(r.outputKg)[0]===0n||contract[0]>0n&&!text(r.contractRefs)))return fail('RECYCLING_DOCUMENTS_REQUIRED',r.id);
+   if(r.recyclerLines===undefined&&current[0]>0n&&(!text(r.registryNumber)||!text(r.actRefs)||!text(r.outputName)||!text(r.outputOkpd)||mass(r.outputKg)[0]===0n||contract[0]>0n&&!text(r.contractRefs)))return fail('RECYCLING_DOCUMENTS_REQUIRED',r.id);
    const credit=min(add(current,prior),requiredMass),future=max(sub(current,appendix===1&&table===2?mass(row.originalRequiredKg):requiredMass),zero),fee=sub(requiredMass,credit);
    if(detail&&(!eq(credit,read(detail.creditedKgExact))||!eq(future,read(detail.nextYearCandidateKgExact))||!eq(fee,read(detail.feeMassKgExact))))return fail('CALCULATION_MASS_CONFLICT',r.id);
    const target=tables.find(t=>t.table===table);
    Object.assign(row,{number:String(target.rows.length+1),requiredKg:format(requiredMass),currentKg:r.currentKg,priorKg:r.priorKg,selfRecycledKg:r.selfRecycledKg,contractRecycledKg:r.contractRecycledKg,creditedKg:format(credit),futureKg:format(future),feeMassKg:format(fee),registryNumber:r.registryNumber,outputName:r.outputName,outputOkpd:r.outputOkpd,outputKg:r.outputKg,actRefs:r.actRefs,contractRefs:r.contractRefs,note:r.note});
+   let continuationRows=[],allocationIds=[];
+   if(r.recyclerLines!==undefined){
+    const mapped=recyclerReportLines({organizationId,year,obligationId:r.calculationRowId||r.massRowId,group:r.group,currentKg:r.currentKg,selfRecycledKg:r.selfRecycledKg,contractRecycledKg:r.contractRecycledKg,lines:r.recyclerLines,usedAllocations});
+    if(mapped.status!=='STAGING')return fail(mapped.reason,r.id);
+    Object.assign(row,mapped.first);continuationRows=mapped.continuationRows;allocationIds=mapped.allocationIds;
+   }
    const cells=target.columns.map(c=>({number:c.number,key:c.key,value:row[c.key]??null}));
    if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return fail('INVALID_CELL',r.id);
-   target.rows.push({id:r.id,group:r.group,sourceRefs:[r.massRowId],cells});
+   target.rows.push({id:r.id,group:r.group,sourceRefs:[r.massRowId],cells,continuationRows,allocationIds});
   }catch(e){return fail(e.message==='FRACTIONAL_REPORT_PRECISION_REVIEW'?e.message:'INVALID_REPORT_MASS',r.id);}
  }
  if(attachments.some(a=>!a||!text(a.name)||!text(a.documentId)||a.verified!==true))return fail('ATTACHMENT_UNVERIFIED');
