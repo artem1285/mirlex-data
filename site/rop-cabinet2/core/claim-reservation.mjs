@@ -1,15 +1,17 @@
 // Server-only transactional claim reservation. Amounts are integer grams or kopecks.
 const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9._:-]{1,160}$/.test(x);
 const amount=x=>typeof x==='string'&&/^[0-9]{1,24}$/.test(x)&&BigInt(x)>0n;
-export async function reserveClaims(db,{organizationId,requestId,claims}={}){
+export async function reserveClaims(db,{organizationId,requestId,claims,scopeFingerprint}={}){
  if(!db||typeof db.connect!=='function'||!validId(organizationId)||!validId(requestId)||!Array.isArray(claims)||!claims.length||claims.length>1000)throw Error('INVALID_RESERVATION');
+ if(scopeFingerprint!==undefined&&(typeof scopeFingerprint!=='string'||!/^[a-f0-9]{64}$/.test(scopeFingerprint)))throw Error('INVALID_SCOPE_FINGERPRINT');
  const seen=new Set(), totals=new Map();
  for(const c of claims){
   if(!c||!validId(c.sourceId)||!['mass_grams','fee_kopecks'].includes(c.unit)||!amount(c.amount)||seen.has(c.sourceId))throw Error('INVALID_OR_DUPLICATE_CLAIM');
   seen.add(c.sourceId);totals.set(c.sourceId,c);
  }
  const sorted=[...totals.values()].sort((a,b)=>a.sourceId<b.sourceId?-1:1);
- const fingerprint=JSON.stringify(sorted.map(c=>[c.sourceId,c.unit,BigInt(c.amount).toString()]));
+ const entries=sorted.map(c=>[c.sourceId,c.unit,BigInt(c.amount).toString()]);
+ const fingerprint=JSON.stringify(scopeFingerprint===undefined?entries:{scopeFingerprint,entries});
  const client=await db.connect();
  try{
   await client.query('BEGIN');
