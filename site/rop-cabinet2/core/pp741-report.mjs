@@ -44,6 +44,7 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
    if(r.origin!=='import_non_eaeu'||r.preRelease741RouteVerified!==true||r.releaseDate!==releaseDate)return fail('PRE_RELEASE_ROUTE_UNVERIFIED',r.id);
    if(year<2028){const scope=experiment750({...r.shipment,origin:r.origin,releaseDate});if(scope.status!=='APPLICABLE'||!scope.beforeRelease)return fail('PRE_RELEASE_EXPERIMENT_SCOPE',r.id);}
   }
+  if(!profile.roles.includes(r.origin==='production_rf'?'producer':'importer'))return fail('ORGANIZATION_ROLE_CONFLICT',r.id);
   const target=tables.find(x=>x.table===r.table);
   const row={...r,number:String(target.rows.length+1)};
   const gross=BigInt(r.grossKg);let obligation=gross;
@@ -52,11 +53,12 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
    if((BigInt(r.exportKg)>0n||BigInt(r.priorExportKg)>0n)&&(!text(r.exportDocs)||!text(r.exporters)||r.exportEvidenceVerified!==true))return fail('EXPORT_EVIDENCE_REQUIRED',r.id);
    const comp=r.table===1?BigInt(r.componentsKg):0n;
    if(gross<BigInt(r.exportKg)+comp)return fail('NEGATIVE_OBLIGATION',r.id);
+   if(BigInt(r.exportKg)>0n&&comp>0n&&r.disjointMassVerified!==true)return fail('DEDUCTION_OVERLAP_UNVERIFIED',r.id);
    obligation=gross-BigInt(r.exportKg)-comp;
    if(r.table===1){
     for(const k of ['defectiveKg','secondaryProductKg','selfComponentsKg','transferredComponentsKg','inputKg','ownInputKg','receivedInputKg'])if(!int(r[k]))return fail('MASS_FIELDS_REQUIRED',r.id);
     if(BigInt(r.defectiveKg)>gross||BigInt(r.secondaryProductKg)>gross||BigInt(r.selfComponentsKg)+BigInt(r.transferredComponentsKg)!==comp||BigInt(r.ownInputKg)+BigInt(r.receivedInputKg)!==BigInt(r.inputKg))return fail('MASS_CONTROL_MISMATCH',r.id);
-    if(BigInt(r.secondaryProductKg)>0n&&(!text(r.secondaryDocs)||r.secondaryEvidenceVerified!==true||typeof r.secondaryShare!=='string'||! /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(r.secondaryShare)))return fail('SECONDARY_EVIDENCE_REQUIRED',r.id);
+    if(BigInt(r.secondaryProductKg)>0n&&(r.origin!=='production_rf'||!text(r.secondaryDocs)||r.secondaryEvidenceVerified!==true||typeof r.secondaryShare!=='string'||! /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(r.secondaryShare)))return fail('SECONDARY_EVIDENCE_REQUIRED',r.id);
     if(comp>0n&&(!text(r.endProductNames)||!text(r.endProductCodes)||r.componentEvidenceVerified!==true))return fail('COMPONENT_EVIDENCE_REQUIRED',r.id);
     if(BigInt(r.transferredComponentsKg)>0n&&(!text(r.componentRecipients)||!text(r.componentDocs)))return fail('COMPONENT_TRANSFER_REQUIRED',r.id);
     if(BigInt(r.receivedInputKg)>0n&&(!text(r.inputSuppliers)||!text(r.inputDocs)))return fail('INPUT_DOCUMENT_REQUIRED',r.id);
@@ -68,7 +70,8 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
   if(r.requiredKg!=null&&r.requiredKg!==row.requiredKg)return fail('REQUIRED_MASS_CONFLICT',r.id);
   const cells=target.columns.map(c=>({number:c.number,key:c.key,value:row[c.key]??null}));
   if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return fail('INVALID_CELL',r.id);
-  target.rows.push({id:r.id,group:r.group,sourceRefs:r.sourceRefs||[],cells});
+  if(!Array.isArray(r.sourceRefs)||!r.sourceRefs.length||r.sourceRefs.some(x=>!text(x)))return fail('SOURCE_REFERENCES_REQUIRED',r.id);
+  target.rows.push({id:r.id,group:r.group,sourceRefs:[...r.sourceRefs],cells});
  }
  if(attachments.some(a=>!a||!text(a.name)||!text(a.documentId)||a.verified!==true))return fail('ATTACHMENT_UNVERIFIED');
  return {status:'STAGING_REPORT_DRAFT',formId:'PP741_APP'+appendix,organizationId,year,releaseDate:appendix===2?releaseDate:null,organization:profile,source:PP741_SOURCE,tables,attachments,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
