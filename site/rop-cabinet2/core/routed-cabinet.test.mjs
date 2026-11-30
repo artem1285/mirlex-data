@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculateRoutedCabinet} from './routed-cabinet.mjs';
+const d={years:[2026],groups:{"1":{base:{"2026":10000},table_coefficient:{"2026":1}}}};
+const m={organizationId:"o",productKey:"p",table:"T1",year:2026,scopeVerified:true,massEvidenceVerified:true,normVerified:true,grossKg:"100000",exportKg:"0",componentsKg:"0",normPercent:50,secondaryMode:"none"};
+const row={id:"a",organizationId:"o",productKey:"p",year:2026,priorYear:2025,group:1,groupScopeVerified:true,route:"PP742_APP1",formId:"APP1_T1",formRouteVerified:true,currentKg:"0",priorKg:"0",identityVerified:true,currentMassVerified:true,evidenceVerified:true,allocationVerified:true,massInput:m};
+const e={verified:true,organizationId:"o",productKey:"p",year:2026,eventDate:"2026-10-01",origin:"production_rf"};
+const run=(ev,r=row)=>calculateRoutedCabinet({organizationId:"o",year:2026,serverEvidenceVerified:true,rows:[{...r,originEvidence:ev}],decisions:[]},d);
+test("domestic production and EAEU use annual path",()=>{for(const origin of ["production_rf","import_eaeu"])assert.equal(run({...e,origin}).totalPayableKopecks,"50000000")});
+const foreign={...e,origin:"import_non_eaeu",transitionVerified:true,shipment:{origin:"import_non_eaeu",releaseDate:e.eventDate,kind:"goods",productListed:false,classificationVerified:true}};
+test("nonexperiment import uses verified transition only",()=>{assert.equal(run(foreign).status,"STAGING_SETTLEMENT");assert.equal(run({...foreign,transitionVerified:false}).status,"BLOCKED")});
+test("experiment cannot enter ordinary annual route",()=>assert.equal(run({...foreign,shipment:{...foreign.shipment,productListed:true}}).reason,"EXPERIMENT_ROUTE_CONFLICT"));
+test("foreign evidence or wrong year rejected",()=>{assert.equal(run({...e,organizationId:"other"}).status,"BLOCKED");assert.equal(run({...e,eventDate:"2025-10-01"}).status,"BLOCKED")});
+test("secondary reduction cannot be asserted on imports",()=>assert.equal(run({...e,origin:"import_eaeu"},{...row,massInput:{...m,secondaryMode:"confirmed"}}).reason,"SECONDARY_ORIGIN_CONFLICT"));
