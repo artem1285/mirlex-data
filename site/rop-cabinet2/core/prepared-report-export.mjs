@@ -12,7 +12,7 @@ function flatten(v,prefix='',out=[]){
  return out;
 }
 function sheets(d){
- const result=[{name:'Сведения',rows:[[warning],['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.attachments||[],'Приложения')]}];
+ const result=[{name:'Сведения',rows:[[warning],['Форма',d.formId],['Год',d.year],...flatten(d.organization||{},'Организация'),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.attachments||[],'Приложения')]}];
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
