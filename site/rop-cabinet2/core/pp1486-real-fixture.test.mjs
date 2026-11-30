@@ -114,3 +114,16 @@ test('Gregorian century boundary is not treated as leap year',()=>{
   data.effectiveFrom='2000-02-29';
   assert.equal(audit1486TrackedForms(data).errors.includes('INVALID_EFFECTIVE_WINDOW'),false);
 });
+
+
+test('actual PP1486 staging source pointer rejects malformed and credential-bearing URLs',()=>{
+  for(const source of ['https://','https://user:secret@example.org/form','https://example.org/form\\n','http://example.org/form','https://example.org/form ']){
+    const data=load();
+    data.forms[0].source=source;
+    const result=audit1486TrackedForms(data);
+    assert.ok(result.errors.includes('MISSING_SOURCE:1'),source);
+    assert.equal(result.releaseAllowed,false);
+  }
+  const data=load();
+  assert.equal(audit1486TrackedForms(data).errors.includes('MISSING_SOURCE:1'),false);
+});
