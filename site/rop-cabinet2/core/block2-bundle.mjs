@@ -145,6 +145,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
   }
  }
  const usedExportSources=new Set(),usedExportAllocations=new Set(),usedPriorIds=new Set(),priorLotTotals=new Map();
+ const exportDecisionIds=new Set();
  const expanded=expandPriorExports(input.priorExports||[],input.organizationId,input.year);
  if(expanded.status!=='STAGING')return deny(expanded.reason,'priorExports');
  for(const p of expanded.claims) {
@@ -182,16 +183,34 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    settlement:p.lot.settlement,originalPaidKopecks:p.lot.originalPaidKopecks,paymentReference:p.lot.paymentReference,actReference:p.lot.actReference,originalYear:p.lot.year});
   const r=priorExportCandidate(p);
   if(r.status!=='STAGING_CANDIDATE')return deny(r.reason,'priorExports');
-  let applied=false;
+  let applied=false,offsetDecisionId=null;
   if(p.application!==undefined){
    const a=p.application;
    if(!a||a.legalMappingVerified!==true||a.persistentReservationVerified!==true||
      !input.rows.some(x=>x.formId===a.formId&&x.productKey===p.lot.productKey))
     return deny('PRIOR_EXPORT_APPLICATION_SCOPE','priorExports');
    if(r.kind==='fee_reduction'){
-    adjustments.push({id:'export:'+p.id,organizationId:input.organizationId,year:input.year,
-     formId:a.formId,kind:'prior_export_fee',amount:r.candidateKopecks,
-     legalMappingVerified:true,persistentReservationVerified:true});
+    // Where a prior export is recognized via PP1990 reconciliation and an
+    // approved offset decision, report it in the statutory offset field only.
+    // The preview-only direct reduction must not also be applied.
+    if(a.offsetDecisionId!==undefined){
+     const ds=input.decisions.filter(d=>d?.id===a.offsetDecisionId);
+     const d=ds[0],amount=readMoney(r.candidateKopecks);
+     if(ds.length!==1||!safeId(a.offsetDecisionId)||exportDecisionIds.has(a.offsetDecisionId)||
+        d.status!=='approved'||d.verified!==true||d.organizationId!==input.organizationId||
+        d.applicableYear!==input.year||d.targetForm!==a.formId||
+        d.exportClaimId!==p.id||d.exportReconciliationVerified!==true||
+        !Number.isSafeInteger(d.availableKopecks)||d.availableKopecks<0||
+        BigInt(d.availableKopecks)*amount[1]!==amount[0])
+      return deny('PRIOR_EXPORT_OFFSET_MAPPING_REQUIRED','priorExports');
+     exportDecisionIds.add(d.id);offsetDecisionId=d.id;
+    }else{
+     if(input.decisions.some(d=>d?.status==='approved'&&d.exportClaimId===p.id))
+      return deny('PRIOR_EXPORT_OFFSET_MAPPING_REQUIRED','priorExports');
+     adjustments.push({id:'export:'+p.id,organizationId:input.organizationId,year:input.year,
+      formId:a.formId,kind:'prior_export_fee',amount:r.candidateKopecks,
+      legalMappingVerified:true,persistentReservationVerified:true});
+    }
    }else if(r.kind==='recycling_mass_reduction'){
     const target=input.rows.find(x=>x.id===a.rowId&&x.formId===a.formId&&x.productKey===p.lot.productKey);
     if(!target||target.route!=='PP742_APP1'||a.reportingPeriodVerified!==true||
@@ -203,7 +222,7 @@ export function calculateBlock2Bundle(input,rateData,shareCatalog=null) {
    }else return deny('PRIOR_EXPORT_APPLICATION_SCOPE','priorExports');
    applied=true;
   }
-  results.priorExports.push({id:p.id,...r,appliedToPayable:applied,parentLotId:p.parentLot?.id||null});
+  results.priorExports.push({id:p.id,...r,appliedToPayable:applied,offsetDecisionId,parentLotId:p.parentLot?.id||null});
  }
 
  const effectiveRows=massBoundRows.map(r=>{
