@@ -1,3 +1,4 @@
+import {feeReportEdition,annualImportReportEdition} from './pp1990-edition.mjs';
 // Block 3.8–3.9. One protected entrypoint for all report draft builders.
 // No values, verification flags or calculated amounts are accepted from the browser.
 import {build741Draft} from './pp741-report.mjs';
@@ -40,10 +41,16 @@ export async function prepareProtectedReport({session,request,authorize,loadRepo
   const trusted=await loadReportContext(scope);
   if(!trusted||trusted.authenticated!==true||trusted.subjectId!==scope.subjectId||trusted.organizationId!==scope.organizationId||trusted.year!==scope.year||trusted.formId!==scope.formId||trusted.serverEvidenceVerified!==true||!Array.isArray(trusted.sourceIds)||JSON.stringify([...trusted.sourceIds].sort())!==JSON.stringify(scope.sourceIds)||!trusted.input||typeof trusted.input!=='object')return deny('SOURCE_CONTEXT_UNVERIFIED');
   if(await authorize(scope)!==true)return deny('FORBIDDEN');
+  let applicableEdition=null;
+  if(scope.formId.startsWith('PP1990_')){
+   const submissionDate=trusted.input.submissionDate??trusted.input.applicationDate;
+   applicableEdition=scope.formId==='PP1990_APP3'?annualImportReportEdition({year:scope.year,submissionDate}):feeReportEdition(submissionDate);
+   if(!applicableEdition)return deny('PP1990_APPLICABLE_EDITION_REQUIRED');
+  }
   const [builder,params]=definitions[scope.formId];
   const draft=builder({...trusted.input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true});
   if(draft?.status==='BLOCKED')return deny(draft.reason);
   if(!['STAGING_REPORT_DRAFT','STAGING_APPLICATION_DRAFT','STAGING_EXPORT_DRAFTS','STAGING_ACT_REVIEW_PASS'].includes(draft?.status)||draft.organizationId!==scope.organizationId||draft.year!==undefined&&draft.year!==scope.year||draft.formId!==undefined&&draft.formId!==scope.formId)return deny('REPORT_RESULT_SCOPE');
-  return {status:'STAGING_PREPARED_REPORT',organizationId:scope.organizationId,year:scope.year,formId:scope.formId,sourceIds:[...scope.sourceIds],draft:normalize(draft),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+  return {status:'STAGING_PREPARED_REPORT',organizationId:scope.organizationId,year:scope.year,formId:scope.formId,sourceIds:[...scope.sourceIds],draft:normalize({...draft,...(applicableEdition?{applicableEdition}: {})}),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
  }catch{return deny('REPORT_PREPARATION_FAILED');}
 }
