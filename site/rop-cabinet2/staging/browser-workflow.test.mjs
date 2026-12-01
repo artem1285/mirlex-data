@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3000';
+async function session(){
+ const document=await fetch(base);
+ assert.equal(document.status,200);
+ const page=await document.text();
+ for(const title of ['Организация','Обзор','Учёт','Расчёт','Отчётность'])assert.ok(page.includes(title));
+ const cookie=document.headers.get('set-cookie').split(';')[0];
+ return (route,options={})=>fetch(base+route,{...options,headers:{cookie,...options.headers}});
+}
+const state=(request,scenario)=>request('/api/state?scenario='+scenario).then(response=>response.json());
+
+test('producer and EAEU importer use PostgreSQL ledger values in calculations and saved exports',async()=>{
+ const client=await session(),otherClient=await session();
+ for(const [role,mass,expected] of [['producer','1500','450'],['importer','2000','600']]){
+  const original=await state(client,role);
+  const edit={name:'Учебный пример '+role,grossKg:mass,version:original.state.version};
+  const save=()=>client('/api/state?scenario='+role,{method:'PUT',body:JSON.stringify(edit)});
+  const updated=await save();
+  assert.equal(updated.status,200);
+  assert.equal((await updated.json()).calculation.requiredKg,expected);
+  assert.equal((await save()).status,409);
+  for(const form of ['PP741_APP1','PP742_APP1','PP1990_APP1']){
+   const route='/api/report?scenario='+role+'&form='+form;
+   const reply=await client(route,{method:'POST'});
+   const doc=await reply.json();
+   assert.equal(reply.status,201,doc.reason);
+   assert.equal(doc.canFileWithAuthority,false);
+   const html=await client(route+'&format=html&version=1');
+   assert.equal(html.status,200);
+   const text=await html.text();
+   assert.match(text,/НЕ ДЛЯ ПОДАЧИ/);
+   assert.ok(text.includes(edit.name));
+   const xlsx=await client(route+'&format=xlsx&version=1');
+   assert.equal(xlsx.status,200);
+   assert.equal(Buffer.from(await xlsx.arrayBuffer()).readUInt32LE(0),0x04034b50);
+   assert.equal((await otherClient(route+'&format=xlsx&version=1')).status,422);
+  }
+  assert.equal((await state(client,role)).history.length,3);
+  assert.equal((await state(otherClient,role)).history.length,0);
+ }
+ assert.equal((await state(client,'producer')).record.grossKg,'1500');
+ assert.equal((await state(client,'importer')).record.grossKg,'2000');
+});

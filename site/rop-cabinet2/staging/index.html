@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MIRLEX | Кабинет производителя и импортёра</title><link rel="stylesheet" href="./style.css"></head>
+<body>
+<main id="mirlex-cabinet2">
+  <header class="mx-top">
+    <div><h1>MIRLEX | РОП</h1><p>Кабинет производителя и импортёра</p></div>
+    <button id="help-toggle" type="button" aria-expanded="false" aria-controls="help">Помощь</button>
+  </header>
+  <div class="mx-context">
+    <label>Учебный пример <select id="scenario"><option value="producer">Производитель</option><option value="importer">Импортёр из ЕАЭС</option></select></label>
+    <span>2026 год</span>
+  </div>
+  <nav aria-label="Разделы кабинета">
+    <button data-section="organization" type="button">Организация</button>
+    <button data-section="overview" type="button">Обзор</button>
+    <button data-section="accounting" type="button">Учёт</button>
+    <button data-section="calculation" type="button">Расчёт</button>
+    <button data-section="reports" type="button">Отчётность</button>
+  </nav>
+  <p id="status" role="status">Загрузка учебного примера…</p>
+  <section id="workspace" class="mx-panel" aria-live="polite"></section>
+  <aside id="help" class="mx-panel" hidden></aside>
+</main>
+<script type="module" src="./app.mjs"></script>
+</body></html>

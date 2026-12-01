@@ -1,0 +1,21 @@
+#mirlex-cabinet2{font-family:Inter,Arial,sans-serif;color:#182833;max-width:1160px;margin:auto;padding:24px 16px}
+#mirlex-cabinet2 *{box-sizing:border-box}
+#mirlex-cabinet2 h1{font-size:27px;font-weight:750;letter-spacing:-.5px;margin:0}
+#mirlex-cabinet2 h2{margin-top:0}
+#mirlex-cabinet2 .mx-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:22px;border-bottom:1px solid #e2e7ea}
+#mirlex-cabinet2 .mx-top p{margin:8px 0 0}
+#mirlex-cabinet2 .mx-context,#mirlex-cabinet2 nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:18px}
+#mirlex-cabinet2 .mx-panel{border:1px solid #e1e8e9;background:#fff;border-radius:15px;padding:19px;margin:16px 0}
+#mirlex-cabinet2 button,#mirlex-cabinet2 .mx-button{cursor:pointer;border:1px solid #dce4e6;background:#fff;border-radius:9px;padding:10px 14px;color:#233744;font:inherit;font-weight:650}
+#mirlex-cabinet2 button[aria-current="page"],#mirlex-cabinet2 button.mx-primary{background:#174c42;color:white;border-color:#174c42}
+#mirlex-cabinet2 label{display:block;font-weight:650;margin-bottom:12px}
+#mirlex-cabinet2 input,#mirlex-cabinet2 select{border:1px solid #ccd7da;border-radius:9px;padding:11px;max-width:100%;font:inherit;background:white;color:#182833}
+#mirlex-cabinet2 label input{display:block;margin-top:6px;width:min(100%,36rem)}
+#mirlex-cabinet2 table{width:100%;border-collapse:collapse;text-align:left}
+#mirlex-cabinet2 th,#mirlex-cabinet2 td{padding:11px;border-bottom:1px solid #e5ebed;vertical-align:top}
+#mirlex-cabinet2 .mx-scroll{overflow:auto}
+#mirlex-cabinet2 #status{min-height:26px;margin:10px 0;color:#65747e}
+#mirlex-cabinet2 [hidden]{display:none!important}
+#mirlex-cabinet2 a{color:#116f59}
+#mirlex-cabinet2 summary{cursor:pointer;font-weight:650;margin:10px 0}
+@media(max-width:480px){#mirlex-cabinet2{padding:18px 12px}#mirlex-cabinet2 .mx-panel{padding:14px}#mirlex-cabinet2 h1{font-size:23px}}
