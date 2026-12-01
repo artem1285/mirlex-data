@@ -6,7 +6,7 @@ function index(prepared){
  if(!draft||draft.formId!==prepared.formId)throw Error('INVALID_DRAFT');
  const tables=draft.tables||draft.forms?.map(f=>f.table)||draft.sites;
  if(!Array.isArray(tables)||!tables.length)throw Error('UNSUPPORTED_LAYOUT');
- const out=new Map(),tableIds=new Set(),schemas=new Map(),tableMetadata=new Map();
+ const out=new Map(),tableIds=new Set(),schemas=new Map(),tableMetadata=new Map(),rowMetadata=new Map();
  tables.forEach((t,i)=>{
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('INVALID_TABLE');
   const tableId=String(t.id??draft.forms?.[i]?.formId??('table-'+i));
@@ -31,10 +31,12 @@ function index(prepared){
     if(v.value!==null&&typeof v.value!=='string'&&typeof v.value!=='number')throw Error('INVALID_VALUE');
     cells[c.key]=v.value;
    });
+   const {cells:ignoredCells,...metadata}=r;
+   rowMetadata.set(key,metadata);
    out.set(key,{tableId,rowId:r.id,cells});
   });
  });
- return {rows:out,schemas,tableMetadata};
+ return {rows:out,schemas,tableMetadata,rowMetadata};
 }
 export function compareReportRevisions({before,after}={}){
  if(before?.prepared?.status!=='STAGING_PREPARED_REPORT'||after?.prepared?.status!=='STAGING_PREPARED_REPORT'||before.revision?.persisted!==true||after.revision?.persisted!==true)return blocked('SAVED_REVISIONS_REQUIRED');
@@ -72,6 +74,7 @@ export function compareReportRevisions({before,after}={}){
   for(const key of [...new Set([...old.rows.keys(),...now.rows.keys()])].sort()){
    const x=old.rows.get(key),y=now.rows.get(key);
    if(!x||!y){const r=x||y;changes.push({tableId:r.tableId,rowId:r.rowId,kind:x?'removed':'added'});continue;}
+   if(JSON.stringify(old.rowMetadata.get(key))!==JSON.stringify(now.rowMetadata.get(key)))changes.push({tableId:x.tableId,rowId:x.rowId,kind:'rowMetadata'});
    for(const field of [...new Set([...Object.keys(x.cells),...Object.keys(y.cells)])].sort()){
     if(!Object.hasOwn(x.cells,field)||!Object.hasOwn(y.cells,field)||x.cells[field]!==y.cells[field])changes.push({tableId:x.tableId,rowId:x.rowId,kind:'cell',field,before:Object.hasOwn(x.cells,field)?x.cells[field]:null,after:Object.hasOwn(y.cells,field)?y.cells[field]:null});
    }
