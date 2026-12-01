@@ -35,3 +35,12 @@ test('equivalent decimal formatting reconciles without changing the source mass'
   assert.equal(build742DraftFromImportSources({...args,rows:[{...row,importMassFields:{...row.importMassFields,grossKg}}]},lines).reason,'IMPORT_SOURCE_RECONCILIATION_CONFLICT');
  }
 });
+
+
+test('duplicate report row IDs cannot hide a missing aggregate row',()=>{
+ const second={...row,id:'r2',massRowId:'r2',importSourceDocumentIds:['doc2']};
+ const lines=[line('doc1','1','4'),line('doc2','1','4','r2')];
+ const duplicate={...row,importSourceDocumentIds:['doc1']};
+ assert.equal(build742DraftFromImportSources({...args,rows:[row,duplicate]},lines).reason,'IMPORT_REPORT_ROW_DUPLICATE');
+ assert.equal(build742DraftFromImportSources({...args,rows:[row,second]},lines).status,'STAGING_REPORT_DRAFT');
+});
