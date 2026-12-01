@@ -1,0 +1,123 @@
+import {readFileSync} from 'node:fs';
+import {expandReportRows} from './report-detail-rows.mjs';
+
+const headings=JSON.parse(readFileSync(new URL('../data/pp1990-750-table-headings.json',import.meta.url),'utf8'));
+const footnotes=JSON.parse(readFileSync(new URL('../data/pp1990-750-footnotes.json',import.meta.url),'utf8'));
+const titles={
+ PP1990_APP1:'Расчет суммы экологического сбора по товарам, упаковке, произведенным на территории Российской Федерации или ввезенным из государств — членов Евразийского экономического союза',
+ PP1990_APP2:'Расчет суммы экологического сбора по товарам, упаковке, ввезенным из государств, не являющихся членами Евразийского экономического союза',
+ PP1990_APP3:'Расчет суммы экологического сбора по товарам, упаковке, ввезенным из государств, не являющихся членами Евразийского экономического союза, за отчетный период',
+ PP750_APP2:'Отчетность о массе товаров, упаковки, ввезенных из государств, не являющихся членами Евразийского экономического союза',
+ PP750_APP3:'Отчетность о выполнении самостоятельной утилизации отходов от использования товаров'
+};
+const isApplication=id=>['PP1990_APP4','PP1990_APP6','PP1990_APP8'].includes(id);
+export const supports1990Or750Form=id=>Object.hasOwn(titles,id)||isApplication(id);
+const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+})[char]);
+const paragraph=(label,value)=>'<p>'+esc(label)+' '+esc(value)+'</p>';
+const profileText=profile=>[profile.legalForm,profile.name,'ИНН '+profile.inn,
+ profile.kpp?'КПП '+profile.kpp:null,profile.address].filter(Boolean).join(', ');
+const attachments=documents=>'<h3>Перечень прилагаемых документов</h3><ol>'+
+ documents.map(d=>'<li>'+esc(d.name)+'</li>').join('')+'</ol>';
+
+function applicationBody(draft){
+ const f=draft.fields;
+ let content='<p>В Федеральную службу по надзору в сфере природопользования</p>';
+ if(draft.formId==='PP1990_APP4')content+=paragraph('От',profileText(f.applicant));
+ content+='<h1>'+esc(draft.title)+'</h1>';
+ if(draft.formId==='PP1990_APP4'){
+  content+='<p>В соответствии с пунктом 14 Правил взимания экологического сбора, утвержденных постановлением Правительства Российской Федерации от 30 декабря 2024 г. № 1990 «О порядке взимания экологического сбора», прошу провести сверку расчетов уплаченных сумм взимания экологического сбора.</p>';
+ }else{
+  const sum=f.amount.rubles+' рублей '+f.amount.kopecks+' копеек';
+  const act=f.reconciliation.date+' № '+f.reconciliation.number;
+  const payer=[f.payer.legalForm,f.payer.name].filter(Boolean).join(' ');
+  const applicant=profileText(f.applicant);
+  if(draft.formId==='PP1990_APP6'){
+   content+='<p>'+esc(applicant)+' по результатам совместной сверки расчетов в соответствии с актом совместной сверки расчетов суммы экологического сбора от '+esc(act)+
+    ' просит зачесть в счет предстоящих платежей излишне уплаченную (взысканную) сумму экологического сбора, уплаченную '+esc(payer)+' в размере '+esc(sum)+'.</p>';
+  }else{
+   const bank=[f.bank.account,f.bank.settlementAccount,f.bank.name,f.bank.correspondentAccount].filter(Boolean).join(', ');
+   const payments=f.payments.map(p=>'№ '+p.number+' от '+p.date).join(', ');
+   const calculation=f.calculationReference?' и исчисленного '+esc(f.calculationReference):'';
+   content+='<p>'+esc(applicant)+' просит вернуть по следующим реквизитам: '+esc(bank)+
+    ' сумму, излишне уплаченного (взысканного) экологического сбора, подтвержденного актом совместной сверки расчетов суммы экологического сбора от '+
+    esc(act)+', уплаченного '+esc(payer)+' по платежным документам '+esc(payments)+calculation+
+    ' в связи с '+esc(f.reason)+' в размере '+esc(sum)+'.</p>';
+  }
+ }
+ return content+attachments(draft.attachments)+paragraph('Подпись ____________________',f.signerName)+
+  paragraph('Дата',f.applicationDate)+reportFootnotes(draft);
+}
+
+function reportTable(table,bands){
+ if(!bands||bands.flatMap(b=>b.columns).length!==table.columns.length)throw Error('FORM_COLUMNS');
+ for(const [i,column] of table.columns.entries())if(column.number!==i+1)throw Error('FORM_COLUMNS');
+ const rows=expandReportRows(table);
+ const tables=bands.map((band,index)=>{
+  const header=band.header.map(r=>'<tr>'+r.map(cell=>'<th'+
+   (cell.rowspan?' rowspan="'+cell.rowspan+'"':'')+(cell.colspan?' colspan="'+cell.colspan+'"':'')+
+   '>'+esc(cell.text)+'</th>').join('')+'</tr>').join('');
+  let group;
+  const body=rows.map(row=>{
+   if(row.cells.length!==table.columns.length||row.cells.some((c,i)=>c.key!==table.columns[i].key))throw Error('FORM_COLUMNS');
+   const groupHeader=row.group!==group&&row.group!=null?
+    '<tr><th colspan="'+band.columns.length+'">Группа № '+esc(row.group)+'</th></tr>':'';
+   group=row.group;
+   return groupHeader+'<tr>'+band.columns.map(n=>'<td>'+esc(row.cells[n-1].value)+'</td>').join('')+'</tr>';
+  }).join('');
+  return '<section><h3>Таблица '+table.table+(index?' (продолжение)':'')+'</h3><table><thead>'+
+   header+'<tr>'+band.columns.map(n=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></section>';
+ }).join('');
+ const summary=table.summary;
+ if(!summary)return tables;
+ return tables+(summary.offsetRub==null?'':paragraph('Сумма излишне уплаченного (взысканного) экологического сбора, в отношении которой принято решение о зачете, рублей',summary.offsetRub)+
+  paragraph('Реквизиты решения о зачете',summary.offsetDecisionRefs?.join(', ')))+
+  paragraph('Итоговая сумма экологического сбора, подлежащая уплате, рублей',summary.payableRub);
+}
+
+function reportFootnotes(draft){
+ const {notes,prospective}=footnotes[draft.formId];
+ const applies=draft.applicableEdition?.effectiveFrom==='2027-01-01';
+ return '<section><h2>Сноски к форме</h2>'+notes.map(note=>{
+  const number=note.match(/^<(\d+)>/)?.[1];
+  return '<p>'+esc(applies&&prospective?.[number]||note)+'</p>';
+ }).join('')+'</section>';
+}
+
+function reportBody(draft){
+ const o=draft.organization;
+ const bands=headings[draft.formId];
+ if(draft.tables.length!==bands.length)throw Error('FORM_TABLES');
+ const year=draft.formId==='PP1990_APP2'?'':paragraph('Отчетный год',draft.year);
+ return '<h1>'+esc(titles[draft.formId])+'</h1>'+year+
+  '<h2>Раздел I. Общие сведения</h2>'+paragraph('Наименование и адрес',profileText(o))+
+  paragraph('ОГРН / ОГРНИП и документ о регистрации',[o.ogrn,o.registrationDocument].filter(Boolean).join(', '))+
+  paragraph('ОКВЭД',o.okved)+paragraph('ОКАТО',o.okato)+paragraph('ОКТМО',o.oktmo)+
+  paragraph('Телефон',o.phone)+paragraph('Адрес электронной почты',o.email)+
+  '<h2>Раздел II</h2>'+draft.tables.map((table,i)=>reportTable(table,bands[i])).join('')+
+  attachments(draft.attachments)+
+  '<p>Полноту и достоверность сведений, представленных в документе и прилагаемых к нему документах, подтверждаю.</p>'+
+  paragraph('Должностное лицо',o.preparerPosition)+paragraph('Подпись ____________________',o.preparerName)+reportFootnotes(draft);
+}
+
+export function print1990Or750Form(prepared){
+ const draft=prepared?.draft;
+ if(prepared?.status!=='STAGING_PREPARED_REPORT'||draft?.formId!==prepared.formId||
+    draft.organizationId!==prepared.organizationId||!supports1990Or750Form(draft.formId)||
+    (draft.year!==undefined&&draft.year!==prepared.year))
+  return {status:'BLOCKED',reason:'PREPARED_FORM_REQUIRED'};
+ try{
+  const [,act,appendix]=draft.formId.match(/^PP(\d+)_APP(\d+)$/);
+  const title=titles[draft.formId]??draft.title;
+  const body=isApplication(draft.formId)?applicationBody(draft):reportBody(draft);
+  const edition=draft.applicableEdition?.edition??draft.source?.edition;
+  const appendixCaption=act==='1990'?'к Правилам взимания экологического сбора':
+   'к Положению о проведении эксперимента в отношении отдельных групп товаров, в том числе товаров в упаковке';
+  const content='<!doctype html><html lang="ru"><meta charset="utf-8"><title>'+esc(title)+'</title>'+
+   '<style>body{font:13px serif}h1{text-align:center}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid;padding:4px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}@media print{@page{size:'+ (isApplication(draft.formId)?'A4':'A3 landscape') +';margin:12mm}section+section{break-before:page}}</style>'+
+   paragraph('Приложение № '+appendix+' '+appendixCaption,edition?'(редакция '+edition+')':'')+body+'</html>';
+  return {status:'DOCUMENT_READY',fileName:draft.formId+'-'+prepared.year+'.html',content,
+   mime:'text/html;charset=utf-8',requiresSignature:true,canFileWithAuthority:false};
+ }catch{return {status:'BLOCKED',reason:'FORM_LAYOUT_MISMATCH'};}
+}

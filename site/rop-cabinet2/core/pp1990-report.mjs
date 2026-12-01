@@ -1,3 +1,4 @@
+import {historic2024Rate} from './pp2406-legacy-rates.mjs';
 import {mapGuaranteeReport} from './guarantee-report-map.mjs';
 import {experimentFee1990} from './experiment-core.mjs';
 import {lookupRate} from './rate-core.mjs';
@@ -96,7 +97,8 @@ export function build1990App2Draft({organizationId,year,organization,massReport,
    if(!target||r.table!==t.table||r.group!==x.group)return bad('SOURCE_GROUP_CONFLICT',r.massRowId);
    const gross=parse(m.grossKg),norm=parse(m.normPercent),required=parse(m.requiredKg);
    if(!eq(required,[gross[0]*norm[0],gross[1]*norm[1]*100n]))return bad('SOURCE_MASS_CONFLICT',r.massRowId);
-   const lookup=lookupRate(rateData,year,x.group,r.tyreEvidence);
+   const lookup=year===2024?historic2024Rate({...r.historicalClassification,group:x.group,table:r.table}):
+    lookupRate(rateData,year,x.group,r.tyreEvidence);
    if(lookup.status!=='STAGING_RATE')return bad(lookup.reason,r.massRowId);
    const base=parse(lookup.baseRubPerTonne),k=parse(lookup.coefficient),s=[base[0]*k[0],base[1]*k[1]];
    const fee=[required[0]*s[0]*100n,required[1]*s[1]*1000n];
@@ -196,7 +198,8 @@ export function build1990App3Draft({organizationId,year,organization,calculation
     r={...r,securityScope:'single_position',guaranteeFeeKopecks:security.feeKopecks,
      keyRateBasisPoints:security.rateBasisPoints,guaranteeDocs:security.reference,guaranteeEvidenceVerified:true};
    }
-   const lookup=lookupRate(rateData,year,r.group,r.tyreEvidence);
+   const lookup=year===2024?historic2024Rate({...r.historicalClassification,group:r.group,table:r.table}):
+    lookupRate(rateData,year,r.group,r.tyreEvidence);
    if(lookup.status!=='STAGING_RATE')return bad(lookup.reason,r.calculationRowId);
    const base=parse(lookup.baseRubPerTonne),k=parse(lookup.coefficient),s=[base[0]*k[0],base[1]*k[1]];
    if(s[0]*100n%s[1]!==0n||s[0]*100n/s[1]>BigInt(Number.MAX_SAFE_INTEGER))return bad('RATE_PRECISION_REVIEW',r.calculationRowId);
