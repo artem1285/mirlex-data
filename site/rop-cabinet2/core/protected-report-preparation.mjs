@@ -4,6 +4,7 @@ import {feeReportEdition,annualImportReportEdition} from './pp1990-edition.mjs';
 import {pp741AccountingInput} from './pp741-accounting.mjs';
 import {build741Draft} from './pp741-report.mjs';
 import {build742Draft} from './pp742-report.mjs';
+import {build742DraftFromImportSources} from './pp742-import-sources.mjs';
 import {build1990App1Draft,build1990App2Draft,build1990App3Draft} from './pp1990-report.mjs';
 import {build1990Application} from './pp1990-applications.mjs';
 import {build750Draft} from './pp750-report.mjs';
@@ -12,7 +13,7 @@ import {build1991ProductionDraft,build1991TechnicalDraft} from './pp1991-report.
 import {buildAct762Review} from './act762-report.mjs';
 const definitions={
  PP741_APP1:[build741Draft,{appendix:1}],PP741_APP2:[build741Draft,{appendix:2}],
- PP742_APP1:[build742Draft,{appendix:1}],PP742_APP2:[build742Draft,{appendix:2}],
+ PP742_APP1:[build742Draft,{appendix:1}],PP742_APP2:[build742DraftFromImportSources,{appendix:2}],
  PP1990_APP1:[build1990App1Draft,{}],PP1990_APP2:[build1990App2Draft,{}],PP1990_APP3:[build1990App3Draft,{}],
  PP1990_APP4:[build1990Application,{appendix:4}],PP1990_APP6:[build1990Application,{appendix:6}],PP1990_APP8:[build1990Application,{appendix:8}],
  PP750_APP2:[build750Draft,{appendix:2}],PP750_APP3:[build750Draft,{appendix:3}],
@@ -54,7 +55,14 @@ export async function prepareProtectedReport({session,request,authorize,loadRepo
    try{input=pp741AccountingInput(scope,input);}
    catch(error){return deny(error.message.startsWith('PP741_')?error.message:'PP741_ACCOUNTING_INVALID');}
   }
-  const draft=builder({...input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true});
+  if(scope.formId==='PP742_APP2'){
+   if(scope.year<2028)return deny('APPENDIX2_SUSPENDED_UNTIL_2028');
+   if(!Array.isArray(input.importSourceLines)||!input.importSourceLines.length)return deny('IMPORT_SOURCE_LINES_REQUIRED');
+   const allowedDocuments=new Set(scope.sourceIds);
+   if(input.importSourceLines.some(line=>!allowedDocuments.has(line?.documentId)))return deny('IMPORT_SOURCE_SCOPE');
+  }
+  const draft=builder({...input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true},
+   input.importSourceLines);
   if(draft?.status==='BLOCKED')return deny(draft.reason);
   if(!['STAGING_REPORT_DRAFT','STAGING_APPLICATION_DRAFT','STAGING_EXPORT_DRAFTS','STAGING_ACT_REVIEW_PASS'].includes(draft?.status)||draft.organizationId!==scope.organizationId||draft.year!==undefined&&draft.year!==scope.year||draft.formId!==undefined&&draft.formId!==scope.formId)return deny('REPORT_RESULT_SCOPE');
   return {status:'STAGING_PREPARED_REPORT',organizationId:scope.organizationId,year:scope.year,formId:scope.formId,sourceIds:[...scope.sourceIds],draft:normalize({...draft,...(applicableEdition?{applicableEdition}: {})}),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};

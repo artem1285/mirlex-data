@@ -44,3 +44,20 @@ test('duplicate report row IDs cannot hide a missing aggregate row',()=>{
  assert.equal(build742DraftFromImportSources({...args,rows:[row,duplicate]},lines).reason,'IMPORT_REPORT_ROW_DUPLICATE');
  assert.equal(build742DraftFromImportSources({...args,rows:[row,second]},lines).status,'STAGING_REPORT_DRAFT');
 });
+
+test('protected PP742 appendix 2 reconciles source lines from the authorized accounting scope',async()=>{
+ const {prepareProtectedReport}=await import('./protected-report-preparation.mjs');
+ const session={authenticated:true,subjectId:'subject'};
+ const request={organizationId:'org',year:2028,formId:'PP742_APP2',sourceIds:['doc1']};
+ const lines=[line('doc1','1','1.125'),line('doc1','2','2.875')];
+ const run=(importSourceLines,year=2028)=>prepareProtectedReport({session,request:{...request,year},
+  authorize:async()=>true,loadReportContext:async scope=>({...scope,authenticated:true,
+   serverEvidenceVerified:true,input:{...args,importSourceLines}})});
+ const result=await run(lines);
+ assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);
+ assert.equal(result.canFileWithAuthority,false);
+ assert.equal(await run(undefined).then(x=>x.reason),'IMPORT_SOURCE_LINES_REQUIRED');
+ assert.equal(await run([{...lines[0],documentId:'foreign'}]).then(x=>x.reason),'IMPORT_SOURCE_SCOPE');
+ assert.equal(await run([lines[0]]).then(x=>x.reason),'IMPORT_SOURCE_RECONCILIATION_CONFLICT');
+ assert.equal(await run(lines,2027).then(x=>x.reason),'APPENDIX2_SUSPENDED_UNTIL_2028');
+});
