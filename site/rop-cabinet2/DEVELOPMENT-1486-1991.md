@@ -11,3 +11,9 @@ Scope limited to specialized 1486/1991 code and tests. No shared DEVELOPMENT.md 
 ## Checks
 - Code and tests authored; CI outcome pending. No claim of passing GitHub Actions until verified.
 - PR target cabinet2-development; no merge or publication.
+
+## 2026-12-01 — PP1991 secondary-material evidence gate
+- Added core/pp1991-secondary-evidence.mjs and dedicated core/pp1991-secondary-evidence.test.mjs. Exact BigInt grams; verified organization/year/source lines; duplicate detection per movement category; opening + receipts - consumption - other outflow; negative stock and claimed confirmation exceeding documented consumption blocked.
+- Isolated local Node test execution: 8/8 tests passed (Node built-in test runner); tests include duplicates, ownership, verification, overdraw, excess claimed mass and 24-digit exact arithmetic. GitHub Actions for the new commit not yet confirmed.
+- This is a technical staging reconciliation, NOT either Minpromtorg confirmation, statutory approval, official form, or proof of actual material origin. Independent legal form/footnote audit, stock persistence, document authenticity, transactional evidence reuse, date-effective PP1991 rules and protected API integration remain open.
+- Baseline cabinet2-development @ 1fa5f545; comparison before writes showed zero commits behind and only three previously approved specialized files. No shared or production files edited.
