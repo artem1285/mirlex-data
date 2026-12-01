@@ -71,7 +71,9 @@ export function build742Draft({organizationId,year,appendix,organization,massRep
     if(!text(row.name)||table===1&&(!text(row.tnved)||!text(row.tnName))||table===2&&![row.materialLetter,row.materialCode,row.okpd,row.tnved].some(text))return fail('IMPORT_IDENTITY_REQUIRED',r.id);
     const gross=mass(row.grossKg),exp=mass(row.exportKg),priorExp=mass(row.priorExportKg),comp=table===1?mass(row.componentsKg):zero,ob=sub(sub(gross,exp),comp);
     if(ob[0]<0n||!Number.isInteger(row.normPercent)||row.normPercent<0||row.normPercent>100)return fail('IMPORT_MASS_CONTROL',r.id);
-    if((exp[0]>0n||priorExp[0]>0n)&&(!text(row.exportDocs)||!text(row.exporters)))return fail('EXPORT_EVIDENCE_REQUIRED',r.id);
+    if(priorExp[0]>0n&&r.priorExportFeePaidVerified!==true)return fail('PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED',r.id);
+    if((exp[0]>0n||priorExp[0]>0n)&&(!text(row.exportDocs)||!text(row.exporters)||r.exportEvidenceVerified!==true))return fail('EXPORT_EVIDENCE_REQUIRED',r.id);
+    if(exp[0]>0n&&comp[0]>0n&&r.disjointMassVerified!==true)return fail('DEDUCTION_OVERLAP_UNVERIFIED',r.id);
     if(table===1&&(!eq(add(mass(row.selfComponentsKg),mass(row.transferredComponentsKg)),comp)||comp[0]>0n&&(!text(row.endProductNames)||!text(row.endProductCodes))))return fail('COMPONENT_CONTROL',r.id);
     row.obligationKg=format(ob);requiredMass=[ob[0]*BigInt(row.normPercent),ob[1]*100n];
    }
