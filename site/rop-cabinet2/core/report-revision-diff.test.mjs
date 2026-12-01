@@ -8,3 +8,21 @@ test('duplicate row identities are rejected',()=>{const b=make(2,'110');b.prepar
 test('unsaved draft cannot be compared',()=>{const b=make(2,'110');b.revision.persisted=false;assert.equal(compareReportRevisions({before:make(1,'100'),after:b}).reason,'SAVED_REVISIONS_REQUIRED');});
 test('schema-only changes are visible even when tables have no rows',()=>{const a=make(1,'100'),b=make(2,'100');a.prepared.draft.tables[0].rows=[];b.prepared.draft.tables[0].rows=[];b.prepared.draft.tables[0].columns.push({key:'newField',number:3});const r=compareReportRevisions({before:a,after:b});assert.equal(r.status,'STAGING_REVISION_DIFF');assert.deepEqual(r.changes,[{tableId:'741:1:1',kind:'tableSchema',before:[{key:'name',number:1},{key:'mass',number:2}],after:[{key:'name',number:1},{key:'mass',number:2},{key:'newField',number:3}]}]);});
 test('duplicate table ids and duplicate column numbers fail closed',()=>{const a=make(1,'100'),b=make(2,'100');b.prepared.draft.tables.push({...b.prepared.draft.tables[0],rows:[]});assert.equal(compareReportRevisions({before:a,after:b}).reason,'UNSUPPORTED_OR_INVALID_DRAFT_LAYOUT');const c=make(2,'100');c.prepared.draft.tables[0].columns[1].number=1;assert.equal(compareReportRevisions({before:a,after:c}).reason,'UNSUPPORTED_OR_INVALID_DRAFT_LAYOUT');});
+
+test('organization and attachment-only corrections are visible without exposing personal data',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ a.prepared.draft.organization={name:'Прежнее наименование',inn:'1234567890'};
+ b.prepared.draft.organization={name:'Новое наименование',inn:'1234567890'};
+ a.prepared.draft.attachments=[{documentId:'a'}];
+ b.prepared.draft.attachments=[{documentId:'b'}];
+ const r=compareReportRevisions({before:a,after:b});
+ assert.equal(r.status,'STAGING_REVISION_DIFF');
+ assert.deepEqual(r.changes,[{kind:'documentMetadata',field:'organization'},{kind:'documentMetadata',field:'attachments'}]);
+ assert.equal(JSON.stringify(r).includes('1234567890'),false);
+});
+test('unchanged document metadata produces no false differences',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ a.prepared.draft.attachments=[{documentId:'same'}];
+ b.prepared.draft.attachments=[{documentId:'same'}];
+ assert.deepEqual(compareReportRevisions({before:a,after:b}).changes,[]);
+});
