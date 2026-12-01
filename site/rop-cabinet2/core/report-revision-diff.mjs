@@ -39,6 +39,12 @@ export function compareReportRevisions({before,after}={}){
  if(!/^[a-f0-9]{64}$/.test(a.digest)||!/^[a-f0-9]{64}$/.test(b.digest))return blocked('REVISION_DIGEST_REQUIRED');
  try{
   const old=index(p),now=index(q),changes=[];
+  // A correction can change section I or the evidence list without changing a table cell.
+  // Report only the changed area: do not copy personal details into diff/audit logs.
+  for(const field of ['organization','attachments','releaseDate','source']){
+   if(JSON.stringify(p.draft[field]??null)!==JSON.stringify(q.draft[field]??null))
+    changes.push({kind:'documentMetadata',field});
+  }
   for(const tableId of [...new Set([...old.schemas.keys(),...now.schemas.keys()])].sort()){
    const x=old.schemas.get(tableId),y=now.schemas.get(tableId);
    if(JSON.stringify(x)!==JSON.stringify(y))changes.push({tableId,kind:'tableSchema',before:x??null,after:y??null});
