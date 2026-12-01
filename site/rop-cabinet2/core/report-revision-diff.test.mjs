@@ -26,3 +26,22 @@ test('unchanged document metadata produces no false differences',()=>{
  b.prepared.draft.attachments=[{documentId:'same'}];
  assert.deepEqual(compareReportRevisions({before:a,after:b}).changes,[]);
 });
+
+test('form-specific header correction is visible without leaking signer details',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ a.prepared.draft.forms=[{formId:'form1',signer:'Старый подписант',table:a.prepared.draft.tables[0]}];
+ b.prepared.draft.forms=[{formId:'form1',signer:'Новый подписант',table:b.prepared.draft.tables[0]}];
+ const r=compareReportRevisions({before:a,after:b});
+ assert.equal(r.status,'STAGING_REVISION_DIFF');
+ assert.deepEqual(r.changes,[{kind:'documentMetadata',field:'forms'}]);
+ assert.equal(JSON.stringify(r).includes('подписант'),false);
+});
+test('site-specific metadata correction is visible without leaking addresses',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ a.prepared.draft.sites=[{id:'site1',address:'Адрес А',columns:a.prepared.draft.tables[0].columns,rows:a.prepared.draft.tables[0].rows}];
+ b.prepared.draft.sites=[{id:'site1',address:'Адрес Б',columns:b.prepared.draft.tables[0].columns,rows:b.prepared.draft.tables[0].rows}];
+ const r=compareReportRevisions({before:a,after:b});
+ assert.equal(r.status,'STAGING_REVISION_DIFF');
+ assert.deepEqual(r.changes,[{kind:'documentMetadata',field:'sites'}]);
+ assert.equal(JSON.stringify(r).includes('Адрес'),false);
+});
