@@ -39,7 +39,7 @@ export function build742Draft({organizationId,year,appendix,organization,massRep
  if(appendix===2&&year<2028)return fail('APPENDIX2_SUSPENDED_UNTIL_2028');
  if(appendix===1&&(massReport?.status!=='STAGING_REPORT_DRAFT'||massReport.formId!=='PP741_APP1'||massReport.organizationId!==organizationId||massReport.year!==year||calculation?.status!=='STAGING_BLOCK2_BUNDLE'||calculation.organizationId!==organizationId||calculation.year!==year))return fail('SOURCE_REPORT_OR_CALCULATION_REQUIRED');
  const tables=PP742_TABLES.filter(x=>x.appendix===appendix).map(x=>({...x,rows:[]}));
- const used=new Set(),sourceUsed=new Set(),usedAllocations=new Set();
+ const used=new Set(),sourceUsed=new Set(),usedAllocations=new Set(),usedImportDocuments=new Set();
  for(const r of rows){
   if(!r||!text(r.id)||used.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||r.recyclingEvidenceVerified!==true||!text(r.massRowId)||sourceUsed.has(r.massRowId))return fail('ROW_SCOPE_OR_DUPLICATE',r?.id);
   used.add(r.id);sourceUsed.add(r.massRowId);
@@ -67,6 +67,11 @@ export function build742Draft({organizationId,year,appendix,organization,massRep
    }else{
     // Prospective route, only from verified annual aggregation of PP741 app.2.
     if(r.annualImportAggregationVerified!==true||r.origin!=='import_non_eaeu'||![1,2].includes(r.table)||!r.importMassFields||!Number.isInteger(r.group))return fail('IMPORT_AGGREGATION_REQUIRED',r.id);
+    // Source-document identifiers are required for an auditable prospective annual aggregate.
+    // Never trust a boolean aggregation flag without unique, organization-owned source evidence.
+    if(r.sourceDocumentOwnershipVerified!==true||!Array.isArray(r.importSourceDocumentIds)||!r.importSourceDocumentIds.length||r.importSourceDocumentIds.some(x=>typeof x!=='string'||!/^[A-Za-z0-9._:-]{1,160}$/.test(x))||new Set(r.importSourceDocumentIds).size!==r.importSourceDocumentIds.length)return fail('IMPORT_SOURCE_DOCUMENTS_REQUIRED',r.id);
+    if(r.importSourceDocumentIds.some(x=>usedImportDocuments.has(x)))return fail('IMPORT_SOURCE_DOCUMENT_REUSED',r.id);
+    for(const x of r.importSourceDocumentIds)usedImportDocuments.add(x);
     table=r.table;row={...r.importMassFields};
     if(!text(row.name)||table===1&&(!text(row.tnved)||!text(row.tnName))||table===2&&![row.materialLetter,row.materialCode,row.okpd,row.tnved].some(text))return fail('IMPORT_IDENTITY_REQUIRED',r.id);
     const gross=mass(row.grossKg),exp=mass(row.exportKg),priorExp=mass(row.priorExportKg),comp=table===1?mass(row.componentsKg):zero,ob=sub(sub(gross,exp),comp);
