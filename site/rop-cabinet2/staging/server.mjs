@@ -21,9 +21,14 @@ await pool.query(`create table if not exists mirlex2_demo_scenario (
  organization_id text primary key, name text not null, gross_kg text not null,
  version int not null default 1, visited boolean not null default false
 )`);
+await pool.query("alter table mirlex2_demo_scenario add column if not exists profile_details jsonb not null default '{}'::jsonb");
 const assets=new Map(await Promise.all([
  ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
+const profileFields={
+ inn:/^(?:[0-9]{10}|[0-9]{12})$/,kpp:/^(?:[0-9]{9})?$/,ogrn:/^(?:[0-9]{13}|[0-9]{15})$/,
+ address:/^.{1,250}$/u,preparerName:/^.{1,150}$/u
+};
 const sessionId=/^[a-f0-9-]{36}$/;
 const reply=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const blocked=(reason,status=400)=>Object.assign(Error(reason),{status});
@@ -88,11 +93,16 @@ const server=http.createServer(async(req,res)=>{
       typeof edit.grossKg!=='string'||!/^\d{1,8}$/.test(edit.grossKg)||BigInt(edit.grossKg)===0n||
       !Number.isSafeInteger(edit.version))throw blocked('INVALID_INPUT');
    if(kind==='experiment'&&BigInt(edit.grossKg)%10n!==0n)throw blocked('EXPERIMENT_MASS_PRECISION');
-   const result=await pool.query('update mirlex2_demo_scenario set name=$2,gross_kg=$3,version=version+1,visited=true where organization_id=$1 and version=$4',
-    [organizationId,edit.name.trim(),edit.grossKg,edit.version]);
+   const details=edit.profileDetails;
+   if(details!==undefined&&(!details||typeof details!=='object'||Array.isArray(details)||
+      Object.keys(details).some(key=>!Object.hasOwn(profileFields,key)||
+       typeof details[key]!=='string'||!profileFields[key].test(details[key].trim()))))throw blocked('INVALID_PROFILE');
+   const result=await pool.query('update mirlex2_demo_scenario set name=$2,gross_kg=$3,version=version+1,visited=true,profile_details=profile_details || $5::jsonb where organization_id=$1 and version=$4',
+    [organizationId,edit.name.trim(),edit.grossKg,edit.version,
+     JSON.stringify(Object.fromEntries(Object.entries(details??{}).map(([key,value])=>[key,value.trim()]))) ]);
    if(result.rowCount!==1)throw blocked('STATE_CONFLICT',409);
   }
-  const {rows:[state]}=await pool.query('select name,gross_kg as "grossKg",version,visited from mirlex2_demo_scenario where organization_id=$1',[organizationId]);
+  const {rows:[state]}=await pool.query('select profile_details as "profileDetails",name,gross_kg as "grossKg",version,visited from mirlex2_demo_scenario where organization_id=$1',[organizationId]);
   if(url.pathname==='/api/state'&&['GET','PUT'].includes(req.method)){
    const {profile,record,calculation,reports}=scenarioContext(organizationId,kind,state);
    const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);

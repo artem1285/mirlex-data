@@ -5,6 +5,11 @@ on:
     paths:
       - 'site/rop-cabinet2/**'
       - '.github/workflows/cabinet2-staging-tests.yml'
+  pull_request:
+    branches: [cabinet2-development]
+    paths:
+      - 'site/rop-cabinet2/**'
+      - '.github/workflows/cabinet2-staging-tests.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,3 +65,53 @@ jobs:
           node site/rop-cabinet2/server/block2-calculation.integration.mjs
           node site/rop-cabinet2/server/report-workflow.integration.mjs
           node site/rop-cabinet2/server/act-original-storage.integration.mjs
+
+  browser-acceptance:
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.event.pull_request.head.ref == 'codex/cabinet2-browser-integration'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install browser and test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cabinet2-browser" --no-audit --no-fund playwright@1.62.1
+          "$RUNNER_TEMP/cabinet2-browser/node_modules/.bin/playwright" install --with-deps ${{ matrix.browser }}
+      - name: Exercise standalone and T123 layouts with PostgreSQL
+        working-directory: site/rop-cabinet2/staging
+        env:
+          MIRLEX_BROWSER_ENGINES: ${{ matrix.browser }}
+          MIRLEX_STAGING_TEST_URL: http://127.0.0.1:3039
+          MIRLEX_STAGING_PORT: '3039'
+          MIRLEX_STAGING_PUBLIC_URL: https://127.0.0.1:3040/cabinet2/
+          MIRLEX_TILDA_ORIGIN: https://127.0.0.2:3040
+          MIRLEX_TILDA_TEST_URL: https://127.0.0.2:3040
+        run: |
+          export MIRLEX_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/cabinet2-browser/node_modules/playwright/index.mjs"
+          bash run-local.sh > "$RUNNER_TEMP/cabinet2-server.log" 2>&1 &
+          cabinet_backend=$!
+          node tilda-test-host.mjs > "$RUNNER_TEMP/cabinet2-iframe.log" 2>&1 &
+          cabinet_iframe=$!
+          trap 'kill "$cabinet_backend" "$cabinet_iframe" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS "$MIRLEX_STAGING_TEST_URL" -o /dev/null && curl -kfSs --noproxy '*' "$MIRLEX_TILDA_TEST_URL" -o /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$MIRLEX_BROWSER_ENGINES" == chromium ]]; then
+            export MIRLEX_SCREENSHOTS="$RUNNER_TEMP/cabinet2-screenshots"
+            node --test browser-workflow.test.mjs
+          fi
+          node --test browser-layout.test.mjs
+      - name: Upload screenshots
+        if: always() && matrix.browser == 'chromium'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cabinet2-visual-acceptance
+          path: ${{ runner.temp }}/cabinet2-screenshots

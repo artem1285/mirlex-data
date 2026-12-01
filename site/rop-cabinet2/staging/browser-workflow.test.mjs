@@ -45,6 +45,26 @@ test('producer and EAEU importer use PostgreSQL ledger values in calculations an
  assert.equal((await state(client,'importer')).record.grossKg,'2000');
 });
 
+test('organization details persist across sections and are isolated by scenario and browser session',async()=>{
+ const client=await session(),other=await session();
+ const original=await state(client,'producer');
+ const route='/api/state?scenario=producer';
+ const edit={name:'Учебная организация',grossKg:original.state.grossKg,version:original.state.version};
+ const save=profileDetails=>client(route,{method:'PUT',body:JSON.stringify({...edit,profileDetails})});
+ assert.equal((await save({inn:'123',name:'Недопустимый ключ'})).status,400);
+ assert.equal((await state(client,'producer')).state.version,original.state.version);
+ const profileDetails={inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Тестовый офис',preparerName:'Тестовый эколог'};
+ const saved=await save(profileDetails);
+ assert.equal(saved.status,200);
+ for(const [key,value] of Object.entries(profileDetails))assert.equal((await state(client,'producer')).profile[key],value);
+ assert.notEqual((await state(client,'importer')).profile.address,profileDetails.address);
+ assert.notEqual((await state(other,'producer')).profile.address,profileDetails.address);
+ const reportRoute='/api/report?scenario=producer&form=PP741_APP1';
+ assert.equal((await client(reportRoute,{method:'POST'})).status,201);
+ const html=await client(reportRoute+'&format=html&version=1');
+ assert.match(await html.text(),/Тестовый офис/);
+});
+
 test('experimental forms and confirmed Acts 762 stay scoped to the test account and route',async()=>{
  const client=await session(),other=await session();
  const experiment=await state(client,'experiment');

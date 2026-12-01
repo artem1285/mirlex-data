@@ -25,7 +25,7 @@ export function scenarioContext(organizationId,kind,state){
  const organization={id:organizationId,type:'legal',name,legalForm:'ООО',
   inn:'1234567890',kpp:'123456789',ogrn:'1234567890123',address:'Тестовый адрес',
   registrationDocument:'Учебный пример',okved:'13.92',okato:'12345678',oktmo:'12345678',
-  phone:'0000000000',preparerName:'Тестовый составитель',preparerPosition:'Эколог',roles:[example.role]};
+  phone:'0000000000',preparerName:'Тестовый составитель',preparerPosition:'Эколог',roles:[example.role],...state.profileDetails};
  const norm={group:product.group,normPercent};
  const row={id:'r1',organizationId,year,table:1,origin:example.origin,name:productName,
   ...(kind==='producer'?{okpd:product.okpd}:{tnName:productName,tnved:'6301'}),

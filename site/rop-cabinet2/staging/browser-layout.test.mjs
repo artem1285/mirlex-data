@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import {mkdtemp, mkdir, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import test from 'node:test';
+
+const {chromium, firefox, webkit, devices}=await import(process.env.MIRLEX_PLAYWRIGHT_PACKAGE||'playwright');
+const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3000';
+const host=process.env.MIRLEX_TILDA_TEST_URL;
+const captures=process.env.MIRLEX_SCREENSHOTS;
+const sections=[
+ ['organization','Организация'],['overview','Обзор'],['accounting','РОП-Учёт'],
+ ['calculation','РОП-Расчёт'],['reports','РОП-Отчётность']
+];
+const widths=[320,360,375,390,414,480,600,768,820,1024,1280,1366,1440,1536,1920,2560,3840];
+const formats=new Map([[390,'phone'],[820,'tablet'],[1440,'laptop'],[2560,'wide']]);
+const engines={chromium,firefox,webkit};
+const selected=(process.env.MIRLEX_BROWSER_ENGINES||'chromium,firefox,webkit').split(',');
+const frameTitle='MIRLEX | Кабинет производителя и импортёра';
+const launchOptions=engine=>engine==='chromium'&&process.env.MIRLEX_CHROMIUM_BINARY?
+ {executablePath:process.env.MIRLEX_CHROMIUM_BINARY}:undefined;
+
+async function visit(scope,key,title){
+ const nav=scope.getByRole('navigation',{name:'Разделы кабинета',exact:true});
+ await nav.locator('[data-section="'+key+'"]').click();
+ await scope.getByRole('heading',{name:title,exact:true}).waitFor();
+ assert.equal(await nav.getByRole('button').count(),5);
+ assert.equal(await nav.locator('[aria-current=page]').getAttribute('data-section'),key);
+}
+
+async function checkFit(scope,width){
+ const layout=await scope.locator('#mirlex-cabinet2').evaluate(root=>{
+  const bounds=root.getBoundingClientRect();
+  const viewport=document.documentElement.clientWidth;
+  const visible=[...root.querySelectorAll('button,input,select,summary')].filter(el=>el.getClientRects().length);
+  return {viewport,right:bounds.right,width:bounds.width,document:document.documentElement.scrollWidth,
+   overflow:visible.filter(el=>{
+    const rect=el.getBoundingClientRect();
+    return rect.left<bounds.left-1||rect.right>bounds.right+1||el.scrollWidth>el.clientWidth+1;
+   }).map(el=>el.textContent||el.name||el.id)};
+ });
+ assert.ok(layout.document<=width+1,JSON.stringify(layout));
+ assert.ok(layout.right<=width+1,JSON.stringify(layout));
+ assert.ok(layout.width<=861,JSON.stringify(layout));
+ assert.deepEqual(layout.overflow,[]);
+}
+
+async function checkHelp(page,scope){
+ const help=scope.getByRole('button',{name:'Помощь'});
+ await help.focus();
+ await page.keyboard.press('Enter');
+ await scope.getByRole('dialog',{name:'Путеводитель по РОП'}).waitFor();
+ assert.equal(await scope.getByRole('searchbox').evaluate(el=>el===el.ownerDocument.activeElement),true);
+ await page.keyboard.press('Tab');
+ assert.equal(await scope.getByRole('dialog').evaluate(el=>el.contains(el.ownerDocument.activeElement)),true);
+ await page.keyboard.press('Escape');
+ await scope.getByRole('dialog').waitFor({state:'hidden'});
+ await help.locator('xpath=self::*[@aria-expanded="false"]').waitFor();
+ assert.equal(await help.evaluate(el=>el===el.ownerDocument.activeElement),true);
+}
+
+for(const engine of selected){
+ assert.ok(Object.hasOwn(engines,engine),'Неизвестный браузер: '+engine);
+ test(engine+' — 17 ширин, 5 разделов, клавиатура и мобильная ориентация',{timeout:240000},async()=>{
+  const browser=await engines[engine].launch(launchOptions(engine));
+  try{
+   const desktop=await browser.newPage({viewport:{width:1280,height:900}});
+   desktop.setDefaultTimeout(7500);
+   const errors=[];
+   desktop.on('pageerror',error=>errors.push(error.message));
+   await desktop.goto(base);
+   for(const width of widths){
+    const viewport={width,height:width<600?844:1024};
+    await desktop.setViewportSize(viewport);
+    for(const [key,title] of sections){
+     await visit(desktop,key,title);
+     await checkFit(desktop,width);
+     if(engine==='chromium'&&captures&&formats.has(width)&&width!==390){
+      await mkdir(captures,{recursive:true});
+      await desktop.screenshot({path:join(captures,formats.get(width)+'-'+key+'.png'),fullPage:true});
+     }
+    }
+   }
+   await checkHelp(desktop,desktop);
+   assert.deepEqual(errors,[]);
+   const mobileOptions=engine==='firefox'?{hasTouch:true,deviceScaleFactor:2}:
+    {...devices['iPhone 13'],defaultBrowserType:undefined};
+   const mobile=await browser.newPage({...mobileOptions,viewport:{width:390,height:844},screen:{width:390,height:844}});
+   await mobile.goto(base);
+   for(const viewport of [{width:390,height:844},{width:844,height:390}]){
+    await mobile.setViewportSize(viewport);
+    for(const [key,title] of sections){
+     await visit(mobile,key,title);
+     await checkFit(mobile,viewport.width);
+     if(engine==='chromium'&&captures&&viewport.width===390){
+      await mkdir(captures,{recursive:true});
+      await mobile.screenshot({path:join(captures,'phone-'+key+'.png'),fullPage:true,scale:'css'});
+     }
+    }
+    await checkHelp(mobile,mobile);
+   }
+   if(host){
+    const embedded=await browser.newPage({ignoreHTTPSErrors:true,viewport:{width:390,height:844}});
+    embedded.setDefaultTimeout(7500);
+    await embedded.goto(host);
+    const frame=embedded.frameLocator('iframe[title="'+frameTitle+'"]');
+    for(const [key,title] of sections){
+     await visit(frame,key,title);
+     await checkFit(frame,390);
+    }
+    await checkHelp(embedded,frame);
+   }
+  }finally{await browser.close();}
+ });
+}
+
+if(selected.includes('chromium')){
+ test('Chromium — масштаб браузера 200% и 400%',{timeout:60000,skip:process.env.MIRLEX_NATIVE_ZOOM==='0'?'Браузер запрещает тестовые расширения':false},async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'mirlex-cabinet2-zoom-'));
+  let context;
+  try{
+   const extension=join(directory,'extension');
+   await mkdir(extension);
+   await writeFile(join(extension,'manifest.json'),JSON.stringify({
+    manifest_version:3,name:'Cabinet layout zoom test',version:'1.0',permissions:['tabs'],
+    background:{service_worker:'zoom.js'}
+   }));
+   await writeFile(join(extension,'zoom.js'),'chrome.runtime.onInstalled.addListener(() => {});');
+   context=await chromium.launchPersistentContext(join(directory,'profile'),{
+    ...launchOptions('chromium'),channel:'chromium',ignoreDefaultArgs:['--disable-extensions'],viewport:{width:1280,height:900},
+    args:['--disable-extensions-except='+extension,'--load-extension='+extension]
+   });
+   const page=context.pages()[0];
+   await page.goto(base);
+   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker',{timeout:12000});
+   for(const zoom of [2,4]){
+    await worker.evaluate(async({url,zoom})=>{
+     const [tab]=await chrome.tabs.query({url:url+'*'});
+     await chrome.tabs.setZoom(tab.id,zoom);
+    },{url:base.replace(/\/$/,'')+'/',zoom});
+    const width=1280/zoom;
+    await page.waitForFunction(width=>Math.abs(window.innerWidth-width)<=1,width);
+    for(const [key,title] of sections){
+     await visit(page,key,title);
+     await checkFit(page,width);
+    }
+    await checkHelp(page,page);
+   }
+  }finally{
+   await context?.close();
+   await rm(directory,{force:true,recursive:true});
+  }
+ });
+}

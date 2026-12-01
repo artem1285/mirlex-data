@@ -4,23 +4,28 @@
 <body>
 <main id="mirlex-cabinet2">
   <header class="mx-top">
-    <div><h1>MIRLEX | РОП</h1><p>Кабинет производителя и импортёра</p></div>
-    <button id="help-toggle" type="button" aria-expanded="false" aria-controls="help">Помощь</button>
+    <div class="mx-line">
+      <div><h1>MIRLEX <span>| РОП</span></h1><p>Кабинет производителя и импортёра</p></div>
+      <button id="help-toggle" type="button" aria-expanded="false" aria-haspopup="dialog" aria-controls="help"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12zm0-6v3m0-6v1"/></svg> Помощь</button>
+    </div>
+    <div class="mx-context">
+      <label class="mx-scenario"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 13h12M4 13V5h8v8M6 3h4M7 8h2m-2 2h2"/></svg><select id="scenario" aria-label="Учебная организация"><option value="producer">ООО «Демо Производитель»</option><option value="importer">ООО «Демо Импортёр»</option><option value="experiment">ООО «Демо Эксперимент»</option></select></label>
+      <select id="period" aria-label="Отчётный год"><option>2026 год</option></select>
+    </div>
   </header>
-  <div class="mx-context">
-    <label>Учебный пример <select id="scenario"><option value="producer">Производитель</option><option value="importer">Импортёр из ЕАЭС</option><option value="experiment">Импорт вне ЕАЭС · ПП № 750</option></select></label>
-    <span>2026 год</span>
+  <div class="mx-body">
+    <nav class="mx-main-nav" aria-label="Разделы кабинета">
+      <button data-section="organization" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 13h12M4 13V5h8v8M6 3h4M7 8h2m-2 2h2"/></svg> Организация</button>
+      <button data-section="overview" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M2 2h5v5H2zm7 0h5v5H9zM2 9h5v5H2zm7 0h5v5H9z"/></svg> Обзор</button>
+      <button data-section="accounting" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M3 3h10v10H3zm0 3h10M6 6v7"/></svg> Учёт</button>
+      <button data-section="calculation" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M4 2h8v12H4zm2 3h4M6 8h1m2 0h1m-4 3h1m2 0h1"/></svg> Расчёт</button>
+      <button data-section="reports" type="button"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor"><path d="M6 4H4v10h8V4h-2M6 3h4v3H6zM6 9h4m-4 2h4"/></svg> Отчётность</button>
+    </nav>
+    <p id="status" role="status">Загрузка учебного примера…</p>
+    <section id="workspace" class="mx-panel" aria-live="polite"></section>
+    <dialog id="help" class="mx-card" aria-labelledby="help-title"></dialog>
+    <footer><div class="mx-line"><span>MIRLEX | Кабинет № 2</span><button id="feedback" type="button">Обратная связь ↗</button></div><p>Тестовый кабинет · официальная подача закрыта.</p><p id="feedback-status" role="status" hidden>Канал обратной связи в тестовом контуре не подключён.</p></footer>
   </div>
-  <nav aria-label="Разделы кабинета">
-    <button data-section="organization" type="button">Организация</button>
-    <button data-section="overview" type="button">Обзор</button>
-    <button data-section="accounting" type="button">Учёт</button>
-    <button data-section="calculation" type="button">Расчёт</button>
-    <button data-section="reports" type="button">Отчётность</button>
-  </nav>
-  <p id="status" role="status">Загрузка учебного примера…</p>
-  <section id="workspace" class="mx-panel" aria-live="polite"></section>
-  <aside id="help" class="mx-panel" hidden></aside>
 </main>
 <script type="module" src="./app.mjs"></script>
 </body></html>
