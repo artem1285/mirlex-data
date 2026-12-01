@@ -46,7 +46,6 @@ async function load(reset=false){
  current=result;
  if(reset)section=result.state.visited?'overview':'organization';
  status.textContent='';
- selector.selectedOptions[0].textContent=current.profile.name;
  render();
 }
 function navigate(target){
@@ -238,7 +237,7 @@ function overview({record,calculation,year},amount,remaining){
    progress(recycled,required),line('Осталось утилизировать',kg(remaining)),line('Экологический сбор по примеру',amount),
    node('p','Массы и реквизиты учебного учёта.'),styled('div','mx-card-action',null,
     button('Посмотреть расчёт',()=>{calcSection='Утилизация';navigate('calculation');}))),
-  styled('div','mx-actions',null,button('↥ Загрузить данные',()=>{accountSection='Загрузка документов';navigate('accounting');}),
+  styled('div','mx-actions',null,button('Загрузить данные',()=>{accountSection='Загрузка документов';navigate('accounting');}),
    button('＋ Добавить данные',()=>{accountSection='Журнал';navigate('accounting');workspace.querySelector('[aria-expanded=false]')?.click();})),
   styled('article','mx-card',null,node('h3','Отчётность и сроки'),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Росприроднадзор'),
@@ -246,7 +245,7 @@ function overview({record,calculation,year},amount,remaining){
     button('Открыть',()=>{reportSection='Формы';navigate('reports');})),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Требования и уведомления'),node('p','Ответы ведомствам и контроль сроков')),
     button('Открыть',()=>{reportSection='Требования';navigate('reports');}))),
-  styled('div','mx-line',null,node('div',null,node('strong','♧ Нормативная база MIRLEX'),
+  styled('div','mx-line',null,node('div',null,node('strong','Нормативная база MIRLEX'),
    node('p','Ставки и нормативы предоставляет система')),
    button('Подробнее',()=>{calcSection='Нормативная база';navigate('calculation');}))
  ];

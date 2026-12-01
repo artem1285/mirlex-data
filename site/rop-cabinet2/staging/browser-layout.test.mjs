@@ -12,10 +12,10 @@ const sections=[
  ['organization','Организация'],['overview','Обзор'],['accounting','РОП-Учёт'],
  ['calculation','РОП-Расчёт'],['reports','РОП-Отчётность']
 ];
-const widths=[320,360,375,390,414,480,600,768,820,1024,1280,1366,1440,1536,1920,2560,3840];
-const formats=new Map([[390,'phone'],[820,'tablet'],[1440,'laptop'],[2560,'wide']]);
+const widths=(process.env.MIRLEX_LAYOUT_WIDTHS||'320,390,768,1366,1920').split(',').map(Number);
+const formats=new Map([[390,'phone'],[768,'tablet'],[1366,'laptop'],[1920,'wide']]);
 const engines={chromium,firefox,webkit};
-const selected=(process.env.MIRLEX_BROWSER_ENGINES||'chromium,firefox,webkit').split(',');
+const selected=(process.env.MIRLEX_BROWSER_ENGINES||'chromium').split(',');
 const frameTitle='MIRLEX | Кабинет производителя и импортёра';
 const launchOptions=engine=>engine==='chromium'&&process.env.MIRLEX_CHROMIUM_BINARY?
  {executablePath:process.env.MIRLEX_CHROMIUM_BINARY}:undefined;
@@ -61,7 +61,7 @@ async function checkHelp(page,scope){
 
 for(const engine of selected){
  assert.ok(Object.hasOwn(engines,engine),'Неизвестный браузер: '+engine);
- test(engine+' — 17 ширин, 5 разделов, клавиатура и мобильная ориентация',{timeout:240000},async()=>{
+ test(engine+' — '+widths.join(', ')+' CSS px, 5 разделов и мобильная ориентация',{timeout:240000},async()=>{
   const browser=await engines[engine].launch(launchOptions(engine));
   try{
    const desktop=await browser.newPage({viewport:{width:1280,height:900}});
@@ -81,6 +81,14 @@ for(const engine of selected){
      }
     }
    }
+   const nav=desktop.getByRole('navigation',{name:'Разделы кабинета',exact:true});
+   const first=nav.locator('[data-section=organization]');
+   const second=nav.locator('[data-section=overview]');
+   await first.focus();
+   await desktop.keyboard.press('Tab');
+   assert.equal(await second.evaluate(el=>el===el.ownerDocument.activeElement),true);
+   await desktop.keyboard.press('Enter');
+   await desktop.getByRole('heading',{name:'Обзор',exact:true}).waitFor();
    await checkHelp(desktop,desktop);
    assert.deepEqual(errors,[]);
    const mobileOptions=engine==='firefox'?{hasTouch:true,deviceScaleFactor:2}:

@@ -29,7 +29,7 @@
 #mirlex-cabinet2 .mx-top button,#mirlex-cabinet2 .mx-top select {color:white;border-color:#304c43;background:transparent}
 #mirlex-cabinet2 .mx-top option {color:var(--mx-ink);background:white}
 #mirlex-cabinet2 .mx-context {display:flex;align-items:center;gap:12px;margin-top:8px}
-#mirlex-cabinet2 .mx-scenario {display:flex;align-items:center;gap:4px;max-width:48%;margin:0}
+#mirlex-cabinet2 .mx-scenario {display:flex;align-items:center;gap:4px;max-width:62%;margin:0}
 #mirlex-cabinet2 .mx-scenario select {min-width:0;font-weight:650}
 #mirlex-cabinet2 #period {flex:1;min-width:0}
 #mirlex-cabinet2 .mx-body {padding:0 12px 10px}
