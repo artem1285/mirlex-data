@@ -104,3 +104,37 @@ test('2024 import calculation quotes the independently verified archived rate in
  assert.match(printed.content,/>11791</);
  assert.match(printed.content,/Сноски к форме/);
 });
+
+test('historical adapter aggregates two rates in the same legal group and applies the offset once',async()=>{
+ const {calculateHistoricalImport2024}=await import('./pp1990-historical-calculation.mjs');
+ const year=2024,{trusted}=block2Fixture(organizationId);
+ const datedShipment={...shipment,releaseDate:'2024-09-10'};
+ const rows=['a','b'].map(id=>({...trusted.rows[0],id,year,route:'PP750',formId:'APP3_T1',
+  shipment:datedShipment,shipmentScopeVerified:true,annualAggregationVerified:true,massEvidenceVerified:true,
+  originEvidence:{...trusted.rows[0].originEvidence,year,origin:datedShipment.origin,
+   eventDate:datedShipment.releaseDate,shipment:datedShipment},
+  experimentAmounts:{requiredKg:'1000',prepaidKg:'0',creditedKg:'0'}}));
+ const classifications=['13.92.11.110','14.13.24.120'].map((okpd,i)=>({
+  organizationId,year,calculationRowId:rows[i].id,sourceRowId:'mass-'+i,table:1,group:1,
+  sourceMappingVerified:true,annualImportAggregationVerified:true,sourceVerified:true,
+  sourceMode:'omit_per_note4',note4ApplicabilityVerified:true,recyclingReportVerified:true,
+  name:'Позиция '+i,tnName:'Позиция',tnved:'6103490001',obligationKg:'2000',normPercent:50,
+  requiredKg:'1000',prepaidKg:'0',creditedKg:'0',historicalClassification:{classificationVerified:true,okpd}
+ }));
+ const decision={...trusted.decisions[0],applicableYear:year,targetForm:'APP3_T1'};
+ const input={...trusted,year,rows,priorExports:[],decisions:[decision],allocationControl:undefined,
+  serverEvidenceVerified:true};
+ const calculation=calculateHistoricalImport2024({calculationInput:input,rows:classifications});
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ assert.deepEqual(Object.values(calculation.historicalRates).map(r=>[r.group,r.rateRubPerTonne]),
+  [[1,16304],[1,11791]]);
+ const draft=build1990App3Draft({organizationId,organization,year,submissionDate:'2026-12-01',
+  calculation,rows:classifications,attachments:[],serverEvidenceVerified:true});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.deepEqual(draft.tables[0].rows.map(r=>r.group),[1,1]);
+ assert.equal(draft.tables[0].summary.grossRub,'28095');
+ assert.equal(draft.tables[0].summary.offsetRub,'100');
+ assert.equal(draft.tables[0].summary.payableRub,'27995');
+ assert.equal(calculateHistoricalImport2024({calculationInput:input,
+  rows:[{...classifications[0],group:2},classifications[1]]}).reason,'HISTORICAL_POSITION_MAPPING');
+});
