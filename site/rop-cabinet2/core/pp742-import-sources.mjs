@@ -21,9 +21,12 @@ export function build742DraftFromImportSources(args={},sourceLines=[]){
  if(!Array.isArray(args.rows)||args.rows.length!==aggregates.length)return blocked('IMPORT_ROW_COVERAGE_CONFLICT');
  const byRow=new Map(aggregates.map(a=>[a.rowId,a]));
  const usedDocs=new Set();
+ const usedRows=new Set();
  const rows=[];
  for(const row of args.rows){
-  const a=byRow.get(row?.id);
+  if(typeof row?.id!=='string'||usedRows.has(row.id))return blocked('IMPORT_REPORT_ROW_DUPLICATE',row?.id??null);
+  usedRows.add(row.id);
+  const a=byRow.get(row.id);
   if(!a||row.massRowId!==a.rowId||!sameMass(row.importMassFields?.grossKg,a.grossKg)||!idsEqual(row.importSourceDocumentIds,a.documentIds))return blocked('IMPORT_SOURCE_RECONCILIATION_CONFLICT',row?.id);
   if(a.documentIds.some(d=>usedDocs.has(d)))return blocked('IMPORT_DOCUMENT_SHARED_ACROSS_ROWS',row.id);
   a.documentIds.forEach(d=>usedDocs.add(d));
