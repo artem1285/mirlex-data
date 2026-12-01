@@ -38,3 +38,10 @@ test('decimal mass parser accepts kilograms with up to three decimals and reject
  assert.throws(()=>run('12,3'),/INVALID_SOURCE_MASS/);
  assert.throws(()=>run('12x3'),/INVALID_SOURCE_MASS/);
 });
+
+test('reject excessively long source masses before BigInt aggregation',()=>{
+ const run=massKg=>aggregateImportSourceLines({organizationId:'org',year:2028,lines:[{...a,massKg}]});
+ assert.equal(run('99999999999999999999')[0].grossKg,'99999999999999999999');
+ assert.throws(()=>run('100000000000000000000'),/INVALID_SOURCE_MASS/);
+ assert.throws(()=>run('0.'+'1'.repeat(10000)),/INVALID_SOURCE_MASS/);
+});
