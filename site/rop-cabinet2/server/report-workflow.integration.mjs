@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {createReportDatabase} from './report-database.mjs';
-import {savePreparedReport,exportSavedReport} from './report-workflow.mjs';
+import {savePreparedReport,exportSavedReport,compareSavedReportVersions} from './report-workflow.mjs';
 if(!process.env.MIRLEX_PG_PACKAGE)throw Error('MIRLEX_PG_PACKAGE required');
 const {Pool}=createRequire(import.meta.url)(process.env.MIRLEX_PG_PACKAGE);
 const ci=process.env.CI==='true'&&process.env.MIRLEX_CI_POSTGRES==='1';
@@ -43,6 +43,34 @@ try{
  assert.equal((await download(2,'html',{session:{authenticated:true,subjectId:'other'}})).reason,'FORBIDDEN');
  assert.equal((await save({request:{...request,sourceIds:['foreign']}})).reason,'SOURCE_OWNERSHIP_UNVERIFIED');
  assert.equal((await pool.query('select count(*)::int as n from mirlex2_report_revision where organization_id=$1',[organizationId])).rows[0].n,2);
+ const pp742Request={organizationId,year:2028,reportId:'pp742-import',formId:'PP742_APP2',sourceIds:['source1']};
+ const load742=async scope=>{
+  const result=await accountingClient.query(
+   'select mass_kg from accounting_741_fixture where organization_id=$1 and year=$2 and document_id=$3',
+   [scope.organizationId,scope.year,'source1']);
+  const grossKg=result.rows[0].mass_kg;
+  const importRow={id:'i1',massRowId:'i1',organizationId,year:2028,table:1,group:1,origin:'import_non_eaeu',
+   sourceVerified:true,recyclingEvidenceVerified:true,importSourceDocumentIds:['source1'],
+   importMassFields:{name:'Импорт',tnved:'1234567890',tnName:'Тестовый товар',grossKg,exportKg:'0',priorExportKg:'0',
+    componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:50}};
+  const importSourceLines=[{organizationId,year:2028,documentId:'source1',rowId:'i1',lineId:'1',
+   massKg:grossKg,eventDate:'2028-01-01',experimentStatus:'not_applicable',ownershipVerified:true,sourceVerified:true}];
+  return {...scope,authenticated:true,serverEvidenceVerified:true,input:{
+   organization:{...organization,roles:['importer']},rows:[importRow],attachments:[],importSourceLines,
+   recyclingAccounting:{operations:[],documents:[],priorBalances:[]}}};
+ };
+ await accountingClient.query("insert into accounting_741_fixture values ($1,2028,'source1','4.25')",[organizationId]);
+ const saved742=await save({request:pp742Request,loadReportContext:load742});
+ assert.equal(saved742.status,'STAGING_SAVED_REPORT',saved742.reason);
+ await accountingClient.query("update accounting_741_fixture set mass_kg='4.75' where year=2028");
+ const corrected742=await save({request:pp742Request,loadReportContext:load742});
+ assert.equal(corrected742.status,'STAGING_SAVED_REPORT',corrected742.reason);
+ assert.equal(corrected742.revision.previousDigest,saved742.revision.digest);
+ const compared=await compareSavedReportVersions({session,request:{...pp742Request,fromVersion:1,toVersion:2},
+  authorize,readSavedRevision:database.readSavedRevision});
+ assert.equal(compared.status,'STAGING_REVISION_DIFF',compared.reason);
+ assert.equal((await download(2,'xlsx',{request:{...pp742Request,version:2,format:'xlsx'}})).status,'STAGING_EXPORT_PACKAGE');
+ console.log('block3_pp742_import_correction_postgresql_ok');
  console.log('block3_report_history_postgresql_ok');
 }finally{
  try{await pool.query('delete from mirlex2_report_revision where organization_id=$1',[organizationId]);await pool.query('delete from mirlex2_report_head where organization_id=$1',[organizationId]);}finally{accountingClient.release();await pool.end();}

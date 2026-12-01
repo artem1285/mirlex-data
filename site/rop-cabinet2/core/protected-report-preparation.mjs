@@ -3,6 +3,8 @@ import {feeReportEdition,annualImportReportEdition} from './pp1990-edition.mjs';
 // No values, verification flags or calculated amounts are accepted from the browser.
 import {pp741AccountingInput} from './pp741-accounting.mjs';
 import {build741Draft} from './pp741-report.mjs';
+import {pp742AccountingInput} from './pp742-accounting.mjs';
+import {route742} from './pp742-rules.mjs';
 import {build742Draft} from './pp742-report.mjs';
 import {build742DraftFromImportSources} from './pp742-import-sources.mjs';
 import {build1990App1Draft,build1990App2Draft,build1990App3Draft} from './pp1990-report.mjs';
@@ -55,11 +57,20 @@ export async function prepareProtectedReport({session,request,authorize,loadRepo
    try{input=pp741AccountingInput(scope,input);}
    catch(error){return deny(error.message.startsWith('PP741_')?error.message:'PP741_ACCOUNTING_INVALID');}
   }
+  if(scope.formId.startsWith('PP742_')&&Object.hasOwn(input,'recyclingAccounting')){
+   try{input=pp742AccountingInput(scope,input);}
+   catch(error){return deny(error.message.startsWith('PP742_')?error.message:'PP742_ACCOUNTING_INVALID');}
+  }
   if(scope.formId==='PP742_APP2'){
    if(scope.year<2028)return deny('APPENDIX2_SUSPENDED_UNTIL_2028');
    if(!Array.isArray(input.importSourceLines)||!input.importSourceLines.length)return deny('IMPORT_SOURCE_LINES_REQUIRED');
    const allowedDocuments=new Set(scope.sourceIds);
    if(input.importSourceLines.some(line=>!allowedDocuments.has(line?.documentId)))return deny('IMPORT_SOURCE_SCOPE');
+   for(const line of input.importSourceLines){
+    const route=route742({origin:'import_non_eaeu',eventDate:line.eventDate,reportingYear:scope.year,
+     experimentStatus:line.experimentStatus});
+    if(route.form!=='PP742_APPENDIX_2')return deny(route.status==='BLOCKED'?route.reason:'IMPORT_ROUTE_CONFLICT');
+   }
    if(Array.isArray(input.attachments)&&input.attachments.some(attachment=>!allowedDocuments.has(attachment?.documentId)))
     return deny('IMPORT_ATTACHMENT_SCOPE');
   }

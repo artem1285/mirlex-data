@@ -19,9 +19,9 @@
     },
     {
       "act": "PP742",
-      "trackedMatrix": null,
+      "trackedMatrix": "data/pp742-form.v2026-05-30.json",
       "relatedMetadata": "data/pp742-routing.v2026-05-30.json",
-      "reviewStatus": "NOT_EXTRACTED",
+      "reviewStatus": "STRUCTURE_ONLY",
       "requiredChecks": [
         "official_signed_publication",
         "effective_edition",

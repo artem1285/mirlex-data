@@ -130,6 +130,11 @@ test('PP742 current-year rows auto-fill from actual PP741 draft and Block2 calcu
  assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
  assert.equal(cell(x,1,'requiredKg'),'50000');
  assert.equal(cell(x,1,'creditedKg'),'6000');
+ assert.equal(Object.keys(x.footnotes).length,48);
+ for(const table of x.tables)for(const column of table.columns){
+  const note=column.statutoryHeading.match(/<(\d+)>$/);
+  if(note)assert.ok(x.footnotes[note[1]]);
+ }
  assert.equal(cell(x,1,'feeMassKg'),'44000');
  assert.equal(x.canFileWithAuthority,false);
  assert.equal(build742Draft({...scope,massReport,calculation,rows:[{...recycle,priorKg:'0'}]}).reason,'CALCULATION_MASS_CONFLICT');
