@@ -1,0 +1,27 @@
+{
+  "id": "ECO-2026-PP-1616-GEE-TECHNOLOGIES",
+  "source_id": "ECO-2026-PP-1616-GEE-TECHNOLOGIES",
+  "source_card": "eco-changes/registry/ECO-2026-PP-1616-GEE-TECHNOLOGIES.json",
+  "mode": "RESEARCH_ONLY_OFFICIAL_PRIMARY_DIRECT_READ_PENDING",
+  "priority": "YELLOW",
+  "legal_status": "ADOPTED_NOT_YET_IN_FORCE",
+  "topic": "ГЭЭ технической документации на технологии: ПП №1616 от 28.11.2026",
+  "summary": "Утвержден перечень областей применения и критериев для технологий, техническая документация на которые подлежит ГЭЭ. Включает обращение с отходами (с исключением сбора, накопления, транспортирования и обработки), химическую промышленность, пестициды, удобрения, озоноразрушающие вещества, микробиологию, побочные продукты животноводства, очистку сточных вод, термическое обезвреживание медицинских и биологических отходов, отдельные технологии ТЭК. Применимость требует сопоставления полного перечня ОКПД2, типа технической документации и статьи 11 ФЗ об экологической экспертизе.",
+  "practical_checks": [
+    "Проверить официальный первоисточник и приложение",
+    "Сопоставить конкретные технологии с кодами ОКПД2 и исключениями",
+    "Разграничить техническую документацию технологии и проектную документацию объекта",
+    "Провести регрессионные тесты перед включением в диагностику"
+  ],
+  "sources": {
+    "official": "https://publication.pravo.gov.ru/document/0001202611300065",
+    "garant": "https://www.garant.ru/products/ipo/prime/doc/415271381/"
+  },
+  "verification": {
+    "official_publication_direct_read": false,
+    "garant_full_text_search_extract_read": true,
+    "official_publication_number_corrobated_by_independent_index": true,
+    "full_appendix_primary_not_directly_read": true
+  },
+  "activation_guard": "RESEARCH_ONLY; NO_ACTIVE_RULE_CHANGES; NO_HARD_RADAR_CHANGES"
+}
