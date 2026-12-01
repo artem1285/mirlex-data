@@ -1,7 +1,7 @@
 // Staging-only source reconciliation for PP742 prospective import rows.
 // The caller must independently authenticate document ownership and line contents.
 const decimal = x => {
- if (typeof x !== 'string' || !/^\\d+(?:\\.\\d{1,3})?$/.test(x)) throw Error('INVALID_SOURCE_MASS');
+ if (typeof x !== 'string' || !/^\d+(?:\.\d{1,3})?$/.test(x)) throw Error('INVALID_SOURCE_MASS');
  const [whole, fraction=''] = x.split('.');
  return BigInt(whole)*1000n + BigInt(fraction.padEnd(3,'0'));
 };
