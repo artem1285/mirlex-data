@@ -1,13 +1,15 @@
+import {topics,materials} from './guide.mjs';
 const root=document.querySelector('#mirlex-cabinet2');
 const workspace=root.querySelector('#workspace');
 const status=root.querySelector('#status');
 const selector=root.querySelector('#scenario');
 const sections=[...root.querySelectorAll('[data-section]')];
-const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора'};
+const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации'};
 const stateErrors={STATE_CONFLICT:'Данные изменились. Обновите страницу перед сохранением.',
+ EXPERIMENT_MASS_PRECISION:'Для учебной поставки укажите массу, кратную 10 кг.',
  INVALID_INPUT:'Укажите название и положительную массу в целых килограммах.',
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
-let section='organization',kind='producer',current,loading=0;
+let section='organization',kind='producer',current,loading=0,reportSection='Формы';
 function node(tag,text,...children){
  const element=document.createElement(tag);
  if(text!=null)element.textContent=text;
@@ -51,7 +53,7 @@ function navigate(target){
 function field(label,name,value,type='text'){
  const input=node('input');
  Object.assign(input,{name,value,type,required:true});
- if(type==='number')Object.assign(input,{min:1,max:99999999,step:1});
+ if(type==='number')Object.assign(input,{min:kind==='experiment'?10:1,max:99999999,step:kind==='experiment'?10:1});
  else input.maxLength=150;
  return node('label',label,input);
 }
@@ -88,6 +90,60 @@ function table(headers,rows){
  wrapper.className='mx-scroll';
  return wrapper;
 }
+function readFileAsBase64(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onerror=()=>reject(Error('Не удалось прочитать файл.'));
+  reader.onload=()=>resolve(reader.result.split(',')[1]);
+  reader.readAsDataURL(file);
+ });
+}
+function actDocuments(){
+ const area=node('div');
+ const start=withFile=>{
+  const selected=kind;
+  const form=node('form',null,field('Номер акта','actNumber','Демо-1'));
+  const input=node('input');
+  input.type='file';
+  input.accept='.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg';
+  input.required=true;
+  if(withFile)form.append(node('label','Оригинал учебного акта',input));
+  const result=node('div');
+  const submit=node('button','Проверить акт');
+  submit.type='submit';
+  form.append(submit,result);
+  area.replaceChildren(form);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   submit.disabled=true;
+   result.replaceChildren();
+   try{
+    const actNumber=new FormData(form).get('actNumber');
+    const file=withFile?input.files[0]:null;
+    if(file?.size>2*1024*1024)throw Error('Максимальный размер файла в тестовом кабинете — 2 МБ.');
+    const payload={action:'preview',actNumber,...(file?{file:await readFileAsBase64(file),fileName:file.name,mimeType:file.type}:{})};
+    const preview=await request(endpoint('act',{},selected),'POST',payload);
+    const confirm=button('Подтвердить и сохранить',async()=>{
+     confirm.disabled=true;
+     try{
+      const saved=await request(endpoint('act',{},selected),'POST',{action:'confirm',actNumber,
+       original:preview.original,confirmationDigest:preview.confirmationDigest});
+      if(selected===kind){await load();status.textContent='Акт сохранён. Версия '+saved.revision.version+'.';}
+     }catch(error){showError(error);}
+     finally{confirm.disabled=false;}
+    });
+    const row=preview.act.sites[0].rows[0];
+    result.append(node('p',preview.act.executorIdentity+' · '+preview.act.contractNumber),
+     node('p',row.inputName+' · '+row.acceptedKg+' кг · '+preview.act.actDate),confirm);
+   }catch(error){result.append(node('p',error.message));}
+   finally{submit.disabled=false;}
+  });
+ };
+ return node('div',null,node('h3','Акт утилизации'),
+  node('p','Учебные реквизиты договора, утилизатора и массы берутся из тестового учёта.'),
+  button('Загрузить акт',()=>start(true)),button('Ввести вручную',()=>start(false)),area);
+}
+
 function render(){
  for(const control of sections){
   if(control.dataset.section===section)control.setAttribute('aria-current','page');
@@ -97,7 +153,7 @@ function render(){
  const amount=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(Number(calculation.feeKopecks)/100);
  if(section==='organization'){
   workspace.replaceChildren(node('h2','Организация'),node('p','Реквизиты и виды деятельности'),
-   node('p',kind==='producer'?'Производство товаров':'Импорт из ЕАЭС'),node('p','Демонстрационные реквизиты · ИНН '+profile.inn),
+   node('p',kind==='producer'?'Производство товаров':kind==='importer'?'Импорт из ЕАЭС':'Импорт не из ЕАЭС'),node('p','Демонстрационные реквизиты · ИНН '+profile.inn),
    edit('Наименование','name',profile.name,'accounting'));
  }else if(section==='overview'){
   workspace.replaceChildren(node('h2','Обзор'),table(['Показатель','Значение'],[
@@ -105,7 +161,7 @@ function render(){
   ]),button('Открыть учёт',()=>navigate('accounting')));
  }else if(section==='accounting'){
   workspace.replaceChildren(node('h2','Учёт'),table(['Товар','Код','Источник','Масса'],[
-   [record.name,record.okpd??record.tnved,kind==='producer'?'Учебный производственный документ':'Учебная поставка из ЕАЭС',record.grossKg+' кг']
+   [record.name,record.okpd??record.tnved,kind==='producer'?'Учебный производственный документ':kind==='importer'?'Учебная поставка из ЕАЭС':'Учебная поставка эксперимента № 750',record.grossKg+' кг']
   ]),edit('Масса, кг','grossKg',record.grossKg,'calculation','number'));
  }else if(section==='calculation'){
   workspace.replaceChildren(node('h2','Расчёт'),table(['Показатель','Значение'],[
@@ -114,7 +170,8 @@ function render(){
    ['Источник ставок','ПП № 1041 · редакция '+calculation.sourceRevision]
   ]),button('Перейти к отчётности',()=>navigate('reports')));
  }else{
-  const forms=Object.entries(formNames).map(([id,title])=>{
+  const forms=current.forms.map(id=>{
+   const title=formNames[id];
    const action=button('Подготовить черновик',async()=>{
     action.disabled=true;
     const selected=kind;
@@ -126,15 +183,29 @@ function render(){
    });
    return [title,action];
   });
-  const historical=history.map(item=>[
-   formNames[item.report_id],String(item.version),
-   link('HTML',endpoint('report',{form:item.report_id,version:item.version,format:'html'})),
-   link('XLSX',endpoint('report',{form:item.report_id,version:item.version,format:'xlsx'}))
-  ]);
-  workspace.replaceChildren(node('h2','Отчётность'),node('p','Подготовка черновиков из учёта и расчёта'),
-   table(['Форма','Действие'],forms),node('h3','История черновиков'),
-   historical.length?table(['Форма','Версия','Печать','Таблица'],historical):node('p','Черновики ещё не сохранены.'),
-   node('p','ПП № 750 и загрузка актов № 762 пока доступны на уровне серверных модулей. ПП № 1486 и № 1991 подключаются отдельно.'));
+  const historical=history.filter(item=>reportSection==='Документы'?item.report_id.startsWith('act762-'):!item.report_id.startsWith('act762-')).map(item=>{
+   const isAct=item.report_id.startsWith('act762-');
+   const file=format=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:item.report_id,version:item.version,format});
+   return [isAct?'Акт утилизации № 762':formNames[item.report_id],String(item.version),
+    link('HTML',file('html')),link('XLSX',file('xlsx'))];
+  });
+  const tabs=node('nav');
+  tabs.setAttribute('aria-label','Разделы отчётности');
+  for(const name of ['Формы','Документы','Требования','Календарь']){
+   const tab=button(name,()=>{reportSection=name;render();});
+   if(reportSection===name)tab.setAttribute('aria-current','page');
+   tabs.append(tab);
+  }
+  workspace.replaceChildren(node('h2','РОП-Отчётность'),node('p','Подготовка отчётов и подтверждающих документов'),tabs);
+  if(reportSection==='Требования'){
+   workspace.append(node('p','Требования Росприроднадзора отсутствуют в учебном примере.'));
+  }else if(reportSection==='Календарь'){
+   workspace.append(table(['Событие','Срок'],[['Годовая отчётность за 2026 год','15.04.2027']]));
+  }else{
+   workspace.append(reportSection==='Документы'?actDocuments():table(['Форма','Действие'],forms),
+    node('h3','История черновиков'),
+    historical.length?table(['Форма','Версия','Печать','Таблица'],historical):node('p','Черновики ещё не сохранены.'));
+  }
  }
 }
 for(const control of sections)control.addEventListener('click',()=>navigate(control.dataset.section));
@@ -146,24 +217,49 @@ selector.addEventListener('change',()=>{
 });
 
 const help=root.querySelector('#help'),helpToggle=root.querySelector('#help-toggle');
-const articles=[
- ['Как определить массу импортной упаковки?','importer','Масса определяется отдельно по каждому виду упаковки с использованием документально обоснованных исходных данных. Проверьте упаковочный лист, спецификацию, декларацию при наличии и результаты взвешивания.','https://www.consultant.ru/document/cons_doc_LAW_477761/'],
- ['Как проверить товар по РОП?','all','Сопоставьте наименование и код товара с перечнем ПП № 2414. Для импорта проверьте код ТН ВЭД ЕАЭС и описание позиции.','https://www.consultant.ru/document/cons_doc_LAW_466690/'],
- ['Как проверить акт утилизации?','all','Сверьте реквизиты, площадку, период и строки отходов, сырья и продукции с формой приказа № 762. В учебной сборке автоматический зачёт закрыт.','https://rpn.gov.ru/activity/rop/form-utilization/']
-];
 const search=node('input');
 search.type='search';
-search.placeholder='Масса упаковки, классификация, акт утилизации';
+search.placeholder='Например: масса упаковки, вторсырьё, ДТ';
 const results=node('div');
+const filters=node('div');
+filters.className='mx-context';
+let audience='all';
+for(const [id,title] of [['all','Все'],['producer','Производитель'],['importer','Импортёр']]){
+ const filter=button(title,()=>{
+  audience=id;
+  for(const item of filters.children)item.setAttribute('aria-pressed',String(item===filter));
+  renderHelp();
+ });
+ filter.setAttribute('aria-pressed',String(id==='all'));
+ filters.append(filter);
+}
 function renderHelp(){
  const query=search.value.toLowerCase().trim();
- const entries=articles.filter(([title,role,answer])=>(role==='all'||role===kind)&&
-  (title+' '+answer).toLowerCase().includes(query));
- results.replaceChildren(...entries.map(([title,,answer,source])=>node('details',null,node('summary',title),
-  node('p',answer),link('Источник',source))));
- if(!entries.length)results.append(node('p','Материалы не найдены.'));
+ results.replaceChildren();
+ for(const [index,title] of topics.entries()){
+  const entries=materials.filter(item=>item.topic===index&&
+   (audience==='all'||item.role==='all'||item.role===audience)&&
+   (item.question+' '+(item.answer??'')).toLowerCase().includes(query));
+  if(!entries.length&&(query||audience!=='all'))continue;
+  const topic=node('details',null,node('summary',title+' · '+entries.length));
+  topic.open=Boolean(query);
+  for(const item of entries){
+   const article=node('details',null,node('summary',item.question),
+    node('p',item.answer??'Утверждённый текст ответа пока недоступен.'));
+   if(item.steps)article.append(node('h4','Что необходимо сделать'),node('ol',null,...item.steps.map(step=>node('li',step))));
+   if(item.documents)article.append(node('h4','Какие документы использовать'),node('p',item.documents));
+   if(item.mistake)article.append(node('h4','Типичная ошибка'),node('p',item.mistake));
+   if(item.source)article.append(link('Нормативный источник',item.source));
+   topic.append(article);
+  }
+  if(!entries.length)topic.append(node('p','Материалы направления пока недоступны.'));
+  results.append(topic);
+ }
+ if(!results.children.length)results.append(node('p','Материалы не найдены.'));
 }
-help.replaceChildren(node('h2','Путеводитель по РОП'),node('label','Поиск по материалам',search),results);
+help.replaceChildren(node('h2','Путеводитель по РОП'),node('p','Найдите решение для вашей ситуации'),
+ node('label','Поиск по материалам',search),filters,
+ node('p','Восстановлено 8 вопросов и 3 текста ответов.'),results);
 helpToggle.addEventListener('click',()=>{
  help.hidden=!help.hidden;
  helpToggle.setAttribute('aria-expanded',String(!help.hidden));

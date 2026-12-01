@@ -44,3 +44,52 @@ test('producer and EAEU importer use PostgreSQL ledger values in calculations an
  assert.equal((await state(client,'producer')).record.grossKg,'1500');
  assert.equal((await state(client,'importer')).record.grossKg,'2000');
 });
+
+test('experimental forms and confirmed Acts 762 stay scoped to the test account and route',async()=>{
+ const client=await session(),other=await session();
+ const experiment=await state(client,'experiment');
+ assert.equal(experiment.calculation.experiment,true);
+ assert.deepEqual(experiment.forms,['PP750_APP2','PP750_APP3']);
+ assert.equal(experiment.calculation.requiredKg,'300');
+ const outOfScope=await client('/api/report?scenario=experiment&form=PP742_APP1',{method:'POST'});
+ assert.equal(outOfScope.status,422);
+ for(const form of experiment.forms){
+  const route='/api/report?scenario=experiment&form='+form;
+  const response=await client(route,{method:'POST'});
+  const saved=await response.json();
+  assert.equal(response.status,201,saved.reason);
+  assert.equal(saved.canFileWithAuthority,false);
+  assert.equal((await client(route+'&format=xlsx&version=1')).status,200);
+ }
+ const route='/api/act?scenario=producer';
+ const act=(values)=>client(route,{method:'POST',body:JSON.stringify(values)});
+ const original=Buffer.from('%PDF-1.4\nУчебный акт\n%%EOF','utf8');
+ const file={file:original.toString('base64'),fileName:'act.pdf',mimeType:'application/pdf'};
+ const previewResult=await act({action:'preview',actNumber:'Тест 762',...file});
+ const preview=await previewResult.json();
+ assert.equal(previewResult.status,200,preview.reason);
+ assert.equal(preview.creditedMass,null);
+ assert.equal((await act({action:'confirm',actNumber:'Изменённый номер',confirmationDigest:preview.confirmationDigest,
+  original:preview.original})).status,422);
+ const confirmation=await act({action:'confirm',actNumber:'Тест 762',confirmationDigest:preview.confirmationDigest,
+  original:preview.original});
+ const saved=await confirmation.json();
+ assert.equal(confirmation.status,200,saved.reason);
+ assert.equal(saved.prepared.draft.creditedMass,null);
+ const download=route+'&act='+saved.revision.reportId+'&format=xlsx&version=1';
+ assert.equal((await client(download)).status,200);
+ assert.equal((await other(download)).status,422);
+ const manual=await act({action:'preview',actNumber:'Ручной акт'}).then(response=>response.json());
+ const manualSave=await act({action:'confirm',actNumber:'Ручной акт',confirmationDigest:manual.confirmationDigest})
+  .then(response=>response.json());
+ assert.equal(manualSave.prepared.draft.requiresOriginal,true);
+});
+
+test('T123 generates an iframe for an approved HTTPS URL and rejects placeholder and HTTP addresses',async()=>{
+ const {generateT123}=await import('./t123.mjs');
+ const url='https://mirlex-core-migration-test.onrender.com/cabinet2/';
+ assert.match(generateT123(url),/<iframe/);
+ assert.ok(generateT123(url).includes(url));
+ for(const invalid of ['https://staging.example.invalid/','http://mirlex.pro/','https://mirlex.pro/?credential=1'])
+  assert.throws(()=>generateT123(invalid),/APPROVED_HTTPS_URL_REQUIRED/);
+});

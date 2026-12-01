@@ -19,3 +19,5 @@
 #mirlex-cabinet2 a{color:#116f59}
 #mirlex-cabinet2 summary{cursor:pointer;font-weight:650;margin:10px 0}
 @media(max-width:480px){#mirlex-cabinet2{padding:18px 12px}#mirlex-cabinet2 .mx-panel{padding:14px}#mirlex-cabinet2 h1{font-size:23px}}
+#mirlex-cabinet2 button[aria-pressed="true"]{background:#174c42;color:white;border-color:#174c42}
+#mirlex-cabinet2 #help details details{margin-left:16px}
