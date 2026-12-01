@@ -45,3 +45,22 @@ test('site-specific metadata correction is visible without leaking addresses',()
  assert.deepEqual(r.changes,[{kind:'documentMetadata',field:'sites'}]);
  assert.equal(JSON.stringify(r).includes('Адрес'),false);
 });
+
+test('table summary, statutory captions and footnotes changes are visible without leaking metadata',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ a.prepared.draft.tables[0].summary={payableRub:'100',privateNote:'Секрет А'};
+ b.prepared.draft.tables[0].summary={payableRub:'200',privateNote:'Секрет Б'};
+ a.prepared.draft.tables[0].columns[1].label='Старая графа';
+ b.prepared.draft.tables[0].columns[1].label='Новая графа';
+ b.prepared.draft.tables[0].columns[1].footnote='Сноска № 2';
+ const r=compareReportRevisions({before:a,after:b});
+ assert.equal(r.status,'STAGING_REVISION_DIFF');
+ assert.deepEqual(r.changes,[{kind:'tableMetadata',tableId:'741:1:1'}]);
+ assert.equal(JSON.stringify(r).includes('Секрет'),false);
+ assert.equal(JSON.stringify(r).includes('Сноска'),false);
+});
+test('unchanged table totals and captions do not create spurious changes',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ for(const v of [a,b]){v.prepared.draft.tables[0].summary={payableRub:'100'};v.prepared.draft.tables[0].columns[1].label='Масса';}
+ assert.deepEqual(compareReportRevisions({before:a,after:b}).changes,[]);
+});
