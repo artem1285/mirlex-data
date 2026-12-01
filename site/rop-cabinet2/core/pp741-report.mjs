@@ -50,7 +50,7 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
   ))return fail('MASS_SOURCE_SCOPE');
   const aggregation=aggregateMass(massEntries);
   if(aggregation.status!=='STAGING')return fail(aggregation.reason);
-  for(const entry of aggregation.rows)sources.set(JSON.stringify(entry.key.slice(3)),entry.roundedKg);
+  for(const entry of aggregation.rows)sources.set(JSON.stringify(entry.key.slice(3)),entry);
  }
  const tables=PP741_TABLES.filter(x=>x.appendix===appendix).map(x=>({...x,rows:[]}));
  const ids=new Set();
@@ -63,13 +63,24 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
     !text(map.reportRowKey)||!map.fields||!Object.hasOwn(map.fields,'grossKg')||
     Object.keys(map.fields).some(field=>!allowed.includes(field)))return fail('MASS_ROUNDING_MAPPING_REQUIRED',r.id);
    r={...r};
+   const exactMass=new Map();
    for(const [field,sourceField] of Object.entries(map.fields)){
     const key=JSON.stringify([map.reportTable,map.reportRowKey,sourceField]);
     if(!sources.has(key))return fail('MASS_SOURCE_MISSING_OR_REUSED',r.id);
-    const roundedKg=sources.get(key);
+    const {roundedKg,exactGrams}=sources.get(key);
+    exactMass.set(field,BigInt(exactGrams));
     if(r[field]!=null&&r[field]!==roundedKg)return fail('ROUNDED_MASS_INPUT_CONFLICT',r.id);
     r[field]=roundedKg;
     sources.delete(key);
+   }
+   if(appendix===1){
+    const grams=field=>exactMass.get(field)??(r[field]==='0'?0n:null);
+    const exported=grams('exportKg');
+    const components=r.table===1?grams('componentsKg'):0n;
+    const gross=grams('grossKg');
+    if([exported,components].some(value=>value!==null&&value>gross)||
+      (exported!==null&&components!==null&&exported+components>gross))
+     return fail('NEGATIVE_OBLIGATION',r.id);
    }
   }
   if(!r||!text(r.id)||ids.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||r.classificationVerified!==true||!text(r.name)||!Number.isInteger(r.group)||r.group<1||!int(r.grossKg)||!Number.isInteger(r.normPercent)||r.normPercent<0||r.normPercent>100)return fail('ROW_REQUIRED_FIELDS',r?.id);

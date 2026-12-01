@@ -53,6 +53,10 @@ test('PP741 annual draft transfers verified accounting mass and rounds after sum
  assert.equal(build741Draft({...input,massEntries:[massEntries[0],{...massEntries[1],organizationId:'other'}]}).reason,'MASS_SOURCE_SCOPE');
  assert.equal(build741Draft({...input,massEntries:[...massEntries,massEntries[0]]}).reason,'DUPLICATE_SOURCE');
  assert.equal(build741Draft({...input,rows:[row]}).reason,'UNMAPPED_MASS_SOURCE');
+ const tiny={...mappedRow,exportKg:undefined,massEntryMapping:{...massEntryMapping,fields:{grossKg:'grossMass',exportKg:'exportMass'}}};
+ assert.equal(build741Draft({...input,rows:[tiny],massEntries:[
+  massEntries[0],{...massEntries[1],massField:'exportMass',mass:'0.4',unit:'kg'}
+ ]}).reason,'NEGATIVE_OBLIGATION');
 });
 test('PP741 protected draft groups accounting rows and exports source headings for both appendices',async()=>{
  const packaging={...row,id:'p1',table:2,origin:'import_non_eaeu',name:'Упаковка ввезённого товара',materialLetter:'PAP',materialCode:'20'};
@@ -311,6 +315,18 @@ test('PP741 accounting snapshots select evidence and export rounded values for b
   assert.match(html.content,/Подтверждение операции/);
   assert.doesNotMatch(html.content,/Лишний документ|>0\.5<\/td>/);
   assert.match(html.content,/<td>50<\/td><td>1<\/td>/);
+  for(const format of ['xls','xlsx','json']){
+   const file=exportPreparedReport({prepared,revision,format});
+   assert.equal(file.status,'STAGING_EXPORT_PACKAGE',file.reason);
+   if(format==='json'){
+    assert.equal(cell(JSON.parse(file.content).payload.prepared.draft,1,'requiredKg'),'0.5');
+   }else{
+    const xml=format==='xlsx'?Buffer.from(file.content,'base64').toString('utf8'):file.content;
+    assert.match(xml,/Одежда и изделия текстильные/);
+    assert.match(xml,/Подтверждение операции/);
+    assert.doesNotMatch(xml,/>0\.5</);
+   }
+  }
   assert.equal((await prepare({...input,accounting:{...accounting,documents:[]}})).reason,'PP741_SUPPORTING_DOCUMENT_REQUIRED');
   assert.equal((await prepare({...input,accounting:{...accounting,massEntries:[{...massEntries[0],documentId:'foreign'}]}})).reason,'PP741_ACCOUNTING_SCOPE');
   if(!annual)assert.equal((await prepare({...input,accounting:{...accounting,massEntries:[{...massEntries[0],releaseId:'other-release'}]}})).reason,'PP741_RELEASE_SCOPE');
