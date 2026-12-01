@@ -17,3 +17,14 @@ test('reject duplicate line, foreign organization, unverified ownership and exce
  assert.throws(()=>run([{...a,massKg:'-1'}]),/INVALID_SOURCE_MASS/);
  assert.throws(()=>aggregateImportSourceLines({organizationId:'org',year:2027,lines:[a]}),/INVALID_SOURCE_CONTEXT/);
 });
+
+test('composite document and line IDs cannot collide at delimiter boundaries',()=>{
+ const lines=[
+  {...a,documentId:'doc:part',lineId:'line',rowId:'r1',massKg:'1'},
+  {...a,documentId:'doc',lineId:'part:line',rowId:'r2',massKg:'2'}
+ ];
+ const x=aggregateImportSourceLines({organizationId:'org',year:2028,lines});
+ assert.deepEqual(x.map(v=>v.grossKg),['1','2']);
+ assert.deepEqual(x.map(v=>v.documentIds),[['doc:part'],['doc']]);
+ assert.throws(()=>aggregateImportSourceLines({organizationId:'org',year:2028,lines:[lines[0],lines[0]]}),/DUPLICATE_SOURCE_LINE/);
+});
