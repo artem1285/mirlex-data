@@ -28,3 +28,13 @@ test('composite document and line IDs cannot collide at delimiter boundaries',()
  assert.deepEqual(x.map(v=>v.documentIds),[['doc:part'],['doc']]);
  assert.throws(()=>aggregateImportSourceLines({organizationId:'org',year:2028,lines:[lines[0],lines[0]]}),/DUPLICATE_SOURCE_LINE/);
 });
+
+test('decimal mass parser accepts kilograms with up to three decimals and rejects literal regex escapes',()=>{
+ const run=massKg=>aggregateImportSourceLines({organizationId:'org',year:2028,lines:[{...a,massKg}]});
+ assert.equal(run('0')[0].grossKg,'0');
+ assert.equal(run('12.3')[0].grossKg,'12.3');
+ assert.equal(run('12.030')[0].grossKg,'12.03');
+ assert.throws(()=>run('12\\d3'),/INVALID_SOURCE_MASS/);
+ assert.throws(()=>run('12,3'),/INVALID_SOURCE_MASS/);
+ assert.throws(()=>run('12x3'),/INVALID_SOURCE_MASS/);
+});
