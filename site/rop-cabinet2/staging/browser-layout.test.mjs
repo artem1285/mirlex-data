@@ -160,3 +160,47 @@ if(selected.includes('chromium')){
   }
  });
 }
+
+if(selected.includes('chromium')){
+ test('Организация → Учёт → Расчёт → Отчётность в браузере',{timeout:60000},async()=>{
+  const browser=await chromium.launch(launchOptions('chromium'));
+  try{
+   const page=await browser.newPage({viewport:{width:1366,height:850}});
+   await page.goto(base);
+   await page.getByRole('heading',{name:'Организация',exact:true}).waitFor();
+   const area=page.locator('#workspace');
+   for(const [name,value] of Object.entries({
+    name:'ООО Проверка учёта',inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Тестовый офис',
+    preparerName:'Тестовый эколог',legalForm:'ООО',registrationDocument:'Лист записи',okved:'13.92',
+    okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог'
+   }))await area.locator('input[name="'+name+'"]').fill(value);
+   await area.getByRole('checkbox',{name:'Производство товаров',exact:true}).check();
+   await area.getByRole('checkbox',{name:'Импорт из ЕАЭС',exact:true}).check();
+   for(const flag of ['export','secondary','recycling'])await area.locator('input[value="'+flag+'"]').check();
+   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await area.getByRole('button',{name:'Добавить',exact:false}).click();
+   for(const [name,value] of Object.entries({
+    date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',quantity:'1000',reference:'Накладная № 42'
+   }))await area.locator('input[name="'+name+'"]').fill(value);
+   await area.getByRole('button',{name:'Сохранить операцию'}).click();
+   await area.getByText('2026-03-01 · Накладная № 42').waitFor();
+   await area.getByRole('button',{name:'Изменить',exact:true}).click();
+   await area.locator('input[name="quantity"]').fill('1500');
+   await area.getByRole('button',{name:'Сохранить операцию'}).click();
+   await area.getByText(/1\s500 кг/).waitFor();
+   await visit(page,'calculation','РОП-Расчёт');
+   await area.getByText('450 кг',{exact:true}).first().waitFor();
+   await visit(page,'reports','РОП-Отчётность');
+   await area.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
+   await area.getByRole('button',{name:'Подготовить черновик'}).click();
+   await area.getByRole('heading',{name:'История черновиков'}).waitFor();
+   const href=await area.getByRole('link',{name:'HTML',exact:true}).getAttribute('href');
+   assert.match(await page.evaluate(async url=>(await fetch(url)).text(),href),/НЕ ДЛЯ ПОДАЧИ/);
+   await page.reload();
+   await visit(page,'organization','Организация');
+   assert.equal(await area.locator('input[name="name"]').inputValue(),'ООО Проверка учёта');
+   assert.equal(await area.locator('input[value="export"]').isChecked(),true);
+  }finally{await browser.close();}
+ });
+}

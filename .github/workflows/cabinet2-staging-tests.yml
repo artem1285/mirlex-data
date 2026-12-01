@@ -101,12 +101,5 @@ jobs:
             fi
             sleep 2
           done
-          export MIRLEX_SCREENSHOTS="$RUNNER_TEMP/cabinet2-screenshots"
           node --test browser-workflow.test.mjs
           node --test browser-layout.test.mjs
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cabinet2-visual-acceptance
-          path: ${{ runner.temp }}/cabinet2-screenshots

@@ -113,3 +113,69 @@ test('T123 generates an iframe for an approved HTTPS URL and rejects placeholder
  for(const invalid of ['https://staging.example.invalid/','http://mirlex.pro/','https://mirlex.pro/?credential=1'])
   assert.throws(()=>generateT123(invalid),/APPROVED_HTTPS_URL_REQUIRED/);
 });
+
+test('working organization drives journal, calculation and immutable PP741 drafts without fixture data',async()=>{
+ const client=await session(),other=await session();
+ const original=await state(client,'work');
+ assert.equal(original.profile.name,'');
+ assert.deepEqual(original.state.operations,[]);
+ assert.deepEqual(original.forms,[]);
+ const profileDetails={inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Тестовый офис',
+  preparerName:'Тестовый эколог',legalForm:'ООО',registrationDocument:'Лист записи',okved:'13.92',
+  okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог',
+  activities:['production','eaeu'],flags:['export','secondary','recycling']};
+ const put=(resource,body,using=client)=>using('/api/'+resource+'?scenario=work',{method:'PUT',body:JSON.stringify(body)});
+ const saved=await put('state',{name:'ООО Рабочий учёт',grossKg:'0',version:original.state.version,profileDetails});
+ assert.equal(saved.status,200,await saved.clone().text());
+ const profile=await saved.json();
+ assert.deepEqual(profile.profile.activities,profileDetails.activities);
+ assert.deepEqual(profile.profile.flags,profileDetails.flags);
+ const operation={type:'production',date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',
+  quantity:'1000',reference:'Накладная № 42',version:profile.state.version};
+ const recorded=await put('operation',operation);
+ assert.equal(recorded.status,200,await recorded.clone().text());
+ const first=await recorded.json();
+ assert.equal(first.calculation.requiredKg,300);
+ assert.ok(Number(first.calculation.feeKopecks)>0);
+ assert.equal((await put('operation',operation)).status,409);
+ assert.equal((await put('operation',{...operation,type:'packaging',version:first.state.version})).status,422);
+ const report='/api/report?scenario=work&form=PP741_APP1';
+ const submit=async expected=>{
+  const response=await client(report,{method:'POST'});
+  assert.equal(response.status,201,await response.clone().text());
+  const result=await response.json();
+  assert.equal(result.canFileWithAuthority,false);
+  const fields=result.prepared.draft.tables[0].rows[0].cells;
+  assert.equal(fields.find(cell=>cell.key==='grossKg').value,expected);
+ };
+ await submit('1000');
+ const id=first.state.operations[0].id;
+ const changed=await put('operation',{...operation,id,quantity:'1500',version:first.state.version});
+ assert.equal(changed.status,200);
+ const edited=await changed.json();
+ assert.equal(edited.calculation.requiredKg,450);
+ assert.equal((await put('operation',{...operation,type:'export',quantity:'20',version:edited.state.version})).status,200);
+ const final=await state(client,'work');
+ assert.equal(final.state.operations.length,2);
+ assert.equal(final.calculation.requiredKg,450);
+ await submit('1500');
+ const html=await client(report+'&version=1&format=html');
+ assert.equal(html.status,200);
+ assert.match(await html.text(),/НЕ ДЛЯ ПОДАЧИ/);
+ const latest=await client(report+'&version=2&format=xlsx');
+ assert.equal(latest.status,200);
+ assert.equal(Buffer.from(await latest.arrayBuffer()).readUInt32LE(0),0x04034b50);
+ assert.equal((await other(report+'&version=1&format=html')).status,422);
+ assert.deepEqual((await state(other,'work')).state.operations,[]);
+ let next=final;
+ for(const type of ['secondary','recycling','payment','eaeu']){
+  const extra=await put('operation',{...operation,type,quantity:'20',version:next.state.version});
+  assert.equal(extra.status,200);
+  next=await extra.json();
+ }
+ assert.equal(next.state.operations.length,6);
+ assert.equal(next.calculation.feeKopecks,null);
+ assert.deepEqual(next.forms,[]);
+ assert.equal((await client(report,{method:'POST'})).status,422);
+ assert.equal((await client(report+'&version=2&format=xlsx')).status,200);
+});
