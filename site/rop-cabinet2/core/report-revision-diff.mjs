@@ -45,6 +45,18 @@ export function compareReportRevisions({before,after}={}){
    if(JSON.stringify(p.draft[field]??null)!==JSON.stringify(q.draft[field]??null))
     changes.push({kind:'documentMetadata',field});
   }
+  // Appendix-specific form headers and site metadata can change without altering table cells.
+  // Emit only area markers: never expose contact, address or signature data in audit output.
+  for(const field of ['forms','sites']){
+   const left=p.draft[field],right=q.draft[field];
+   const redact=x=>Array.isArray(x)?x.map(item=>{
+    if(!item||typeof item!=='object')return item;
+    const {table,columns,rows,...metadata}=item;
+    return metadata;
+   }):x??null;
+   if(JSON.stringify(redact(left))!==JSON.stringify(redact(right)))
+    changes.push({kind:'documentMetadata',field});
+  }
   for(const tableId of [...new Set([...old.schemas.keys(),...now.schemas.keys()])].sort()){
    const x=old.schemas.get(tableId),y=now.schemas.get(tableId);
    if(JSON.stringify(x)!==JSON.stringify(y))changes.push({tableId,kind:'tableSchema',before:x??null,after:y??null});
