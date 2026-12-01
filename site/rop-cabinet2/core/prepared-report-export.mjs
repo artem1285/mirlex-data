@@ -32,10 +32,19 @@ function sheets(d,revision){
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
-  const cols=t.columns,physicalRows=expandReportRows(t);
+  const cols=t.columns;
+  const physicalRows=expandReportRows(t).map(row=>{
+   if(!['PP741_APP1','PP741_APP2'].includes(d.formId)||!d.footnotes)return row;
+   // Point 7: exports show whole kilograms. Stored exact values feed related reports.
+   return {...row,cells:row.cells.map(cell=>{
+    if(cell.key!=='requiredKg'||typeof cell.value!=='string'||!/^\d+(?:\.\d{1,2})?$/.test(cell.value))return cell;
+    const [whole,fraction='']=cell.value.split('.');
+    return {...cell,value:(BigInt(whole)+(Number(fraction.padEnd(2,'0'))>=50?1n:0n)).toString()};
+   })};
+  });
   if(cols.some((c,j)=>c.number!==j+1||typeof c.key!=='string')||new Set(cols.map(c=>c.key)).size!==cols.length)throw Error('COLUMN_SHAPE');
   let lastGroup=null;const rows=physicalRows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
-   if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [['Группа № '+String(r.group)],values];}return [values];});
+   if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [[r.groupTitle||'Группа № '+String(r.group)],values];}return [values];});
   result.push({name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(t.massHeader?[[t.massHeader]]:[]),cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
  }
  if(d.footnotes){
@@ -59,7 +68,7 @@ function printTable(t){
   let group=null;
   const rows=b.rows.map(r=>{
    let g='';
-   if(r.group!==null&&r.group!==group){group=r.group;g='<tr><th colspan="'+b.columns.length+'">'+esc('Группа № '+group)+'</th></tr>';}
+   if(r.group!==null&&r.group!==group){group=r.group;g='<tr><th colspan="'+b.columns.length+'">'+esc(r.groupTitle||'Группа № '+group)+'</th></tr>';}
    return g+'<tr>'+r.cells.map(c=>'<td>'+esc(show(c.value))+'</td>').join('')+'</tr>';
   }).join('');
   return '<section class="'+(i?'continuation':'')+'">'+heading+'<p>Графы '+b.from+'–'+b.to+'</p><table><thead><tr>'+b.columns.map(c=>'<th>'+esc(c.statutoryHeading||c.label||c.key)+'</th>').join('')+'</tr><tr>'+b.columns.map(c=>'<th>'+c.number+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></section>';

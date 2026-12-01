@@ -1,6 +1,7 @@
 import {feeReportEdition,annualImportReportEdition} from './pp1990-edition.mjs';
 // Block 3.8–3.9. One protected entrypoint for all report draft builders.
 // No values, verification flags or calculated amounts are accepted from the browser.
+import {pp741AccountingInput} from './pp741-accounting.mjs';
 import {build741Draft} from './pp741-report.mjs';
 import {build742Draft} from './pp742-report.mjs';
 import {build1990App1Draft,build1990App2Draft,build1990App3Draft} from './pp1990-report.mjs';
@@ -48,7 +49,12 @@ export async function prepareProtectedReport({session,request,authorize,loadRepo
    if(!applicableEdition)return deny('PP1990_APPLICABLE_EDITION_REQUIRED');
   }
   const [builder,params]=definitions[scope.formId];
-  const draft=builder({...trusted.input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true});
+  let input=trusted.input;
+  if(scope.formId.startsWith('PP741_') && Object.hasOwn(input,'accounting')){
+   try{input=pp741AccountingInput(scope,input);}
+   catch(error){return deny(error.message.startsWith('PP741_')?error.message:'PP741_ACCOUNTING_INVALID');}
+  }
+  const draft=builder({...input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true});
   if(draft?.status==='BLOCKED')return deny(draft.reason);
   if(!['STAGING_REPORT_DRAFT','STAGING_APPLICATION_DRAFT','STAGING_EXPORT_DRAFTS','STAGING_ACT_REVIEW_PASS'].includes(draft?.status)||draft.organizationId!==scope.organizationId||draft.year!==undefined&&draft.year!==scope.year||draft.formId!==undefined&&draft.formId!==scope.formId)return deny('REPORT_RESULT_SCOPE');
   return {status:'STAGING_PREPARED_REPORT',organizationId:scope.organizationId,year:scope.year,formId:scope.formId,sourceIds:[...scope.sourceIds],draft:normalize({...draft,...(applicableEdition?{applicableEdition}: {})}),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};

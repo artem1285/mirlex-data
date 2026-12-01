@@ -271,3 +271,48 @@ test('PP742 prospective annual import rejects missing, duplicate and cross-row r
  assert.equal(run([good,{...good,id:'import-b',massRowId:'mass-b'}]).reason,'IMPORT_SOURCE_DOCUMENT_REUSED');
  assert.equal(run([good,{...good,id:'import-b',massRowId:'mass-b',importSourceDocumentIds:['doc-b']}]).status,'STAGING_REPORT_DRAFT');
 });
+
+test('PP741 accounting snapshots select evidence and export rounded values for both forms', async()=>{
+ const releaseDate='2026-09-01';
+ for(const appendix of [1,2]){
+  const annual=appendix===1,formId='PP741_APP'+appendix,reportForm='741:'+appendix;
+  const sourceIds=['primary','support','notice','unused'];
+  const session={authenticated:true,subjectId:'subject'};
+  const request={organizationId:'org',year:2026,formId,sourceIds};
+  const source={organizationId:'org',year:2026,releaseId:'release-1'};
+  const massEntryMapping={mappingVerified:true,reportForm,reportTable:'1',reportRowKey:'p',
+   fields:{grossKg:'gross',...(annual?{secondaryProductKg:'secondary'}:{})}};
+  const accountingRow={...row,...source,grossKg:undefined,sourceRefs:sourceIds,massEntryMapping,
+   ...(annual?{secondaryProductKg:undefined,secondaryShare:'0.3',secondaryEvidenceVerified:true}:
+    {origin:'import_non_eaeu',preRelease741RouteVerified:true,releaseDate,settlementMethod:'self_recycling',
+     tnved:'1234567890',tnName:'Тестовый товар',shipment:{kind:'goods',productListed:true,classificationVerified:true}})};
+  const massEntries=[['gross','1.3'],...(annual?[['secondary','0.7']]:[])].map(([massField,mass],i)=>({
+   ...source,releaseDate,documentId:'primary',reportForm,reportTable:'1',reportRowKey:'p',
+   id:'mass-'+i,sourceLineKey:'primary:'+i,massField,mass,unit:'kg',verified:true
+  }));
+  const documents=[
+   {documentId:'support',name:'Подтверждение операции',kind:annual?'secondary_production':'bank_guarantee'},
+   ...(annual?[]:[{documentId:'notice',name:'Уведомление об утилизации',kind:'recycling_notice'}]),
+   {documentId:'unused',name:'Лишний документ',kind:'additional'}
+  ].map(item=>({...item,...source,rowId:'r1',verified:true}));
+  const accounting={releaseId:source.releaseId,rows:[accountingRow],massEntries,documents};
+  const prepare= input=>prepareProtectedReport({session,request,authorize:async()=>true,
+   loadReportContext:async scope=>({...scope,authenticated:true,serverEvidenceVerified:true,input})});
+  const input={organization,releaseDate,accounting};
+  const prepared=await prepare(input);
+  assert.equal(prepared.status,'STAGING_PREPARED_REPORT',prepared.reason);
+  assert.equal(cell(prepared.draft,1,'requiredKg'),'0.5');
+  assert.equal(prepared.draft.tables[0].rows[0].groupTitle,'Группа № 1 "Одежда и изделия текстильные"');
+  assert.deepEqual(prepared.draft.attachments.map(x=>x.documentId).sort(),annual?['support']:['notice','support']);
+  const revision={...buildDraftRevision({...request,reportId:'accounting-'+appendix,body:prepared}),persisted:true};
+  const html=exportPreparedReport({prepared,revision,format:'html'});
+  assert.equal(html.status,'STAGING_EXPORT_PACKAGE',html.reason);
+  assert.match(html.content,/Одежда и изделия текстильные/);
+  assert.match(html.content,/Подтверждение операции/);
+  assert.doesNotMatch(html.content,/Лишний документ|>0\.5<\/td>/);
+  assert.match(html.content,/<td>50<\/td><td>1<\/td>/);
+  assert.equal((await prepare({...input,accounting:{...accounting,documents:[]}})).reason,'PP741_SUPPORTING_DOCUMENT_REQUIRED');
+  assert.equal((await prepare({...input,accounting:{...accounting,massEntries:[{...massEntries[0],documentId:'foreign'}]}})).reason,'PP741_ACCOUNTING_SCOPE');
+  if(!annual)assert.equal((await prepare({...input,accounting:{...accounting,massEntries:[{...massEntries[0],releaseId:'other-release'}]}})).reason,'PP741_RELEASE_SCOPE');
+ }
+});

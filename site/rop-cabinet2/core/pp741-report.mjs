@@ -1,6 +1,7 @@
 import {reportOrganization} from './report-organization.mjs';
 import {aggregateMass} from './mass-rounding.mjs';
 import {experiment750} from './experiment-core.mjs';
+import pp2394 from '../data/pp2394-original.staging.json' with {type:'json'};
 import pp741Form from '../data/pp741-form.v2026-05-30.json' with {type:'json'};
 // PP741 appendices 1 and 2, section II. Indexed columns are transcribed
 // from supplied forms and RPN consolidated edition 30.05.2026.
@@ -39,11 +40,13 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
  const profile=reportOrganization(organization,organizationId);
  if(!profile)return fail('ORGANIZATION_FIELDS_REQUIRED');
  if(appendix===2&&(!date(releaseDate)||Number(releaseDate.slice(0,4))!==year))return fail('RELEASE_DATE_REQUIRED');
- // Annual ledgers provide verified primary-document masses in exact units.
+ // Aggregate primary documents within the annual report or one customs release.
+ const reportForm='741:'+appendix;
  const sources=new Map();
  if(massEntries!==undefined){
-  if(appendix!==1||!Array.isArray(massEntries)||massEntries.some(entry=>
-   entry?.organizationId!==organizationId||entry.year!==year||entry.reportForm!=='741:1'
+  if(!Array.isArray(massEntries)||massEntries.some(entry=>
+   entry?.organizationId!==organizationId||entry.year!==year||entry.reportForm!==reportForm||
+   (appendix===2&&entry.releaseDate!==releaseDate)
   ))return fail('MASS_SOURCE_SCOPE');
   const aggregation=aggregateMass(massEntries);
   if(aggregation.status!=='STAGING')return fail(aggregation.reason);
@@ -54,9 +57,9 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
  for(let r of rows){
   if(r?.massEntryMapping!==undefined){
    const map=r.massEntryMapping;
-   const allowed=r.table===1?['grossKg','exportKg','priorExportKg','componentsKg','defectiveKg','secondaryProductKg',
+   const allowed=appendix===2?['grossKg']:r.table===1?['grossKg','exportKg','priorExportKg','componentsKg','defectiveKg','secondaryProductKg',
     'selfComponentsKg','transferredComponentsKg','inputKg','ownInputKg','receivedInputKg']:['grossKg','exportKg','priorExportKg'];
-   if(appendix!==1||map?.mappingVerified!==true||map.reportForm!=='741:1'||map.reportTable!==String(r.table)||
+   if(map?.mappingVerified!==true||map.reportForm!==reportForm||map.reportTable!==String(r.table)||
     !text(map.reportRowKey)||!map.fields||!Object.hasOwn(map.fields,'grossKg')||
     Object.keys(map.fields).some(field=>!allowed.includes(field)))return fail('MASS_ROUNDING_MAPPING_REQUIRED',r.id);
    r={...r};
@@ -107,7 +110,8 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
   const cells=target.columns.map(c=>({number:c.number,key:c.key,value:row[c.key]??null}));
   if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return fail('INVALID_CELL',r.id);
   if(!Array.isArray(r.sourceRefs)||!r.sourceRefs.length||r.sourceRefs.some(x=>!text(x)))return fail('SOURCE_REFERENCES_REQUIRED',r.id);
-  target.rows.push({id:r.id,group:r.group,sourceRefs:[...r.sourceRefs],cells});
+  const groupTitle=year<2027?pp2394.groups[r.group]:undefined;
+  target.rows.push({id:r.id,group:r.group,...(groupTitle?{groupTitle}:{}),sourceRefs:[...r.sourceRefs],cells});
  }
  if(sources.size)return fail('UNMAPPED_MASS_SOURCE');
  for(const table of tables){

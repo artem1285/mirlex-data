@@ -22,7 +22,7 @@ export function splitDraftTable(formId,table){
   const selected=columns.slice(from-1,to);
   return {from,to,columns:selected,rows:rows.map(r=>{
    if(!Array.isArray(r.cells)||r.cells.length!==columns.length||r.cells.some((c,i)=>c.number!==columns[i].number||c.key!==columns[i].key))throw Error('ROW_SHAPE');
-   return {id:r.id,group:r.group??null,cells:r.cells.slice(from-1,to)};
+   return {id:r.id,group:r.group??null,groupTitle:r.groupTitle,cells:r.cells.slice(from-1,to)};
   })};
  });
 }
