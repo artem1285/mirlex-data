@@ -50,14 +50,17 @@ test('protected PP742 appendix 2 reconciles source lines from the authorized acc
  const session={authenticated:true,subjectId:'subject'};
  const request={organizationId:'org',year:2028,formId:'PP742_APP2',sourceIds:['doc1']};
  const lines=[line('doc1','1','1.125'),line('doc1','2','2.875')];
- const run=(importSourceLines,year=2028)=>prepareProtectedReport({session,request:{...request,year},
+ const run=(importSourceLines,year=2028,attachments=[])=>prepareProtectedReport({session,request:{...request,year},
   authorize:async()=>true,loadReportContext:async scope=>({...scope,authenticated:true,
-   serverEvidenceVerified:true,input:{...args,importSourceLines}})});
+   serverEvidenceVerified:true,input:{...args,importSourceLines,attachments}})});
  const result=await run(lines);
  assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);
  assert.equal(result.canFileWithAuthority,false);
  assert.equal(await run(undefined).then(x=>x.reason),'IMPORT_SOURCE_LINES_REQUIRED');
  assert.equal(await run([{...lines[0],documentId:'foreign'}]).then(x=>x.reason),'IMPORT_SOURCE_SCOPE');
  assert.equal(await run([lines[0]]).then(x=>x.reason),'IMPORT_SOURCE_RECONCILIATION_CONFLICT');
+ const attachment={documentId:'doc1',name:'Тестовый документ',verified:true};
+ assert.equal((await run(lines,2028,[attachment])).status,'STAGING_PREPARED_REPORT');
+ assert.equal((await run(lines,2028,[{...attachment,documentId:'foreign'}])).reason,'IMPORT_ATTACHMENT_SCOPE');
  assert.equal(await run(lines,2027).then(x=>x.reason),'APPENDIX2_SUSPENDED_UNTIL_2028');
 });

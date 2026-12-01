@@ -57,11 +57,13 @@ export function validate741MassMapping(row,appendix){
  return null;
 }
 
-export function build741Draft({organizationId,year,appendix,releaseDate,organization,rows,attachments,signatory,massEntries,serverEvidenceVerified}={}){
+export function build741Draft({organizationId,year,appendix,releaseDate,importDate,organization,rows,attachments,signatory,massEntries,serverEvidenceVerified}={}){
  if(!text(organizationId)||!Number.isInteger(year)||year<2026||year>2030||![1,2].includes(appendix)||serverEvidenceVerified!==true||!organization||organization.id!==organizationId||!text(organization.name)||!/^\d{10}(?:\d{2})?$/.test(organization.inn||'')||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return fail('REPORT_CONTEXT_REQUIRED');
  const profile=reportOrganization(organization,organizationId);
  if(!profile)return fail('ORGANIZATION_FIELDS_REQUIRED');
  if(appendix===2&&(!date(releaseDate)||Number(releaseDate.slice(0,4))!==year))return fail('RELEASE_DATE_REQUIRED');
+ if(appendix===2&&importDate!=null&&!date(importDate))
+  return fail('IMPORT_DATE_INVALID');
  // Aggregate primary documents within the annual report or one customs release.
  const reportForm='741:'+appendix;
  const sources=new Map();
@@ -167,5 +169,5 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
  }
  if(signatory!=null&&(!text(signatory.name)||!date(signatory.date)))return fail('SIGNATORY_FIELDS_INVALID');
  if(attachments.some(a=>!a||!text(a.name)||!text(a.documentId)||a.verified!==true))return fail('ATTACHMENT_UNVERIFIED');
- return {status:'STAGING_REPORT_DRAFT',formId:'PP741_APP'+appendix,organizationId,year,releaseDate:appendix===2?releaseDate:null,organization:profile,source:PP741_SOURCE,tables,attachments,footnotes:pp741Form.footnotes[appendix],...(signatory==null?{}:{signatory:{name:signatory.name,date:signatory.date}}),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ return {status:'STAGING_REPORT_DRAFT',formId:'PP741_APP'+appendix,organizationId,year,releaseDate:appendix===2?releaseDate:null,organization:profile,...(appendix===2&&importDate!=null?{importDate}:{}),source:PP741_SOURCE,tables,attachments,footnotes:pp741Form.footnotes[appendix],...(signatory==null?{}:{signatory:{name:signatory.name,date:signatory.date}}),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }

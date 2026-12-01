@@ -29,7 +29,9 @@ test('PP741 annual report uses exact mass balance and no previous export deducti
 });
 test('PP741 appendix 2 only verified experiment pre-release or prospective post-transition import',()=>{
  const r={...row,origin:'import_non_eaeu',tnName:'Товар',tnved:'1234567890',releaseDate:'2026-09-01',preRelease741RouteVerified:true,shipment:{kind:'goods',productListed:true,classificationVerified:true}};
- const x=build741Draft({...scope,appendix:2,releaseDate:r.releaseDate,rows:[r]});
+ const x=build741Draft({...scope,appendix:2,releaseDate:r.releaseDate,importDate:'2026-08-31',rows:[r]});
+ assert.equal(x.importDate,'2026-08-31');
+ assert.equal(build741Draft({...scope,appendix:2,releaseDate:r.releaseDate,importDate:'2026-02-31',rows:[r]}).reason,'IMPORT_DATE_INVALID');
  assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
  assert.equal(cell(x,1,'requiredKg'),'50000');
  const invalid={...r,releaseDate:'2026-08-31'};
@@ -79,7 +81,7 @@ test('PP741 protected draft groups accounting rows and exports source headings f
   const prepared=await prepareProtectedReport({session,request,authorize:async()=>true,
    loadReportContext:async()=>({...session,...request,serverEvidenceVerified:true,
     input:{organization,attachments:[{documentId:'invoice-1',name:'Подтверждающий документ',verified:true}],
-     signatory:{name:'Тестовый подписант',date:'2026-11-30'},releaseDate,rows}})});
+     signatory:{name:'Тестовый подписант',date:'2026-11-30'},releaseDate,importDate:'2026-08-31',rows}})});
   assert.equal(prepared.draft?.signatory.name,'Тестовый подписант');
   assert.notEqual(prepared.draft.signatory.name,prepared.draft.organization.preparerName);
   assert.equal(prepared.status,'STAGING_PREPARED_REPORT',prepared.reason);
@@ -101,6 +103,12 @@ test('PP741 protected draft groups accounting rows and exports source headings f
    const content=format==='xlsx'?Buffer.from(output.content,'base64').toString('utf8'):output.content;
    assert.match(content,appendix===1?/Наименование товара &lt;2&gt;/:/Наименование товара, упаковки &lt;2&gt;/);
    assert.match(content,appendix===1?/Наименование упаковки &lt;28&gt;/:/Наименование упаковки &lt;8&gt;/);
+   assert.match(content,/Раздел I\. Общие сведения &lt;1&gt;/);
+   assert.match(content,/Раздел II\. Информация/);
+   assert.match(content,/Идентификационный номер налогоплательщика/);
+   assert.match(content,appendix===1?/Отчетный год/:/Дата ввоза товара, упаковки/);
+   if(appendix===2)assert.match(content,/2026-08-31/);
+   if(format==='html'&&appendix===1)assert.match(content,/<th scope="colgroup" colspan="4">Информация о товаре, вывезенном/);
    assert.match(content,/Подтверждающий документ/);
    assert.match(content,/Тестовый подписант/);
    assert.match(content,appendix===1?/копии документов, подтверждающих вывоз/:/уведомление о намерении самостоятельной утилизации/);

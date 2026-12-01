@@ -60,6 +60,8 @@ export async function prepareProtectedReport({session,request,authorize,loadRepo
    if(!Array.isArray(input.importSourceLines)||!input.importSourceLines.length)return deny('IMPORT_SOURCE_LINES_REQUIRED');
    const allowedDocuments=new Set(scope.sourceIds);
    if(input.importSourceLines.some(line=>!allowedDocuments.has(line?.documentId)))return deny('IMPORT_SOURCE_SCOPE');
+   if(Array.isArray(input.attachments)&&input.attachments.some(attachment=>!allowedDocuments.has(attachment?.documentId)))
+    return deny('IMPORT_ATTACHMENT_SCOPE');
   }
   const draft=builder({...input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true},
    input.importSourceLines);
