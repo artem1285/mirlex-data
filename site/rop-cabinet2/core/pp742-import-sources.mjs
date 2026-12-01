@@ -7,7 +7,7 @@ const blocked=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialRepor
 // Compare mass values by exact grams, not textual decimal formatting.
 // This accepts 4, 4.0 and 4.000 as the same amount without floating point.
 const grams=x=>{
- if(typeof x!=='string'||!/^\\d{1,20}(?:\\.\\d{1,3})?$/.test(x))return null;
+ if(typeof x!=='string'||!/^\d{1,20}(?:\.\d{1,3})?$/.test(x))return null;
  const [whole,fraction='']=x.split('.');
  return BigInt(whole)*1000n+BigInt(fraction.padEnd(3,'0'));
 };
