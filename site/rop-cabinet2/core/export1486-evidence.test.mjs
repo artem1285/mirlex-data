@@ -1,0 +1,22 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {reserveExportEvidence} from "./export1486-evidence.mjs";
+const a=(overrides={})=>({organizationId:"org1",documentType:"DT",documentNumber:"123",documentLine:"1",lotId:"lot1",grams:"1250",evidenceVerified:true,...overrides});
+test("separate document lines are independently reservable",()=>{
+ const r=reserveExportEvidence({organizationId:"org1",allocations:[a(),a({documentLine:"2",grams:"750"})]});
+ assert.equal(r.status,"STAGING");assert.equal(r.lotTotals[0].grams,"2000");assert.equal(r.publicationAllowed,false);
+});
+test("same document line cannot be allocated twice",()=>{
+ assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[a(),a({lotId:"lot2"})]}).reason,"DOCUMENT_LINE_REUSED");
+});
+test("prior reservation prevents duplicate claim",()=>{
+ assert.equal(reserveExportEvidence({organizationId:"org1",previouslyReserved:[a()],allocations:[a()]}).reason,"DOCUMENT_LINE_REUSED");
+});
+test("organization isolation and evidence required",()=>{
+ assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[a({organizationId:"org2"})]}).reason,"UNVERIFIED_EVIDENCE");
+ assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[a({evidenceVerified:false})]}).reason,"UNVERIFIED_EVIDENCE");
+});
+test("large integer mass stays exact",()=>{
+ const r=reserveExportEvidence({organizationId:"org1",allocations:[a({grams:"999999999999999999999999"})]});
+ assert.equal(r.lotTotals[0].grams,"999999999999999999999999");
+});
