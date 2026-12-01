@@ -23,3 +23,15 @@ test('prospective PP742 blocks source omission, cross-row reuse and premature ro
  const lines=[line('doc1','1','4'),line('doc1','2','4','r2')];
  assert.equal(build742DraftFromImportSources({...args,rows:[row,second]},lines).reason,'IMPORT_DOCUMENT_SHARED_ACROSS_ROWS');
 });
+
+test('equivalent decimal formatting reconciles without changing the source mass',()=>{
+ const lines=[line('doc1','1','1.125'),line('doc1','2','2.875')];
+ for(const grossKg of ['4.0','4.000','04.000']){
+  const result=build742DraftFromImportSources({...args,rows:[{...row,importMassFields:{...row.importMassFields,grossKg}}]},lines);
+  assert.equal(result.status,'STAGING_REPORT_DRAFT',result.reason);
+  assert.equal(result.tables[0].rows[0].cells.find(c=>c.key==='feeMassKg').value,'2');
+ }
+ for(const grossKg of ['4.001','4.0001','4e0','-4']){
+  assert.equal(build742DraftFromImportSources({...args,rows:[{...row,importMassFields:{...row.importMassFields,grossKg}}]},lines).reason,'IMPORT_SOURCE_RECONCILIATION_CONFLICT');
+ }
+});
