@@ -1,3 +1,4 @@
+import {experiment750} from './experiment-core.mjs';
 import {recyclerReportLines} from './recycler-report-lines.mjs';
 // PP750 consolidated 30.05.2026, appendices 2 and 3. Internal drafts only.
 import {reportOrganization} from './report-organization.mjs';
@@ -16,12 +17,32 @@ export const PP750_TABLES=[table(2,1,[...goods,...flow,...comp,...tail]),table(2
 const str=v=>typeof v==='string'&&v.trim().length>0;
 const bad=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false,canFileWithAuthority:false});
 const min=(a,b)=>a<b?a:b,max=(a,b)=>a>b?a:b;
+// Use the same pre-release dates as the experiment route. Shipment lines
+// must already be linked to the annual row by the protected data source.
+function shipmentMasses(shipments,{organizationId,year,row,used}){
+ if(!Array.isArray(shipments)||!shipments.length)throw Error('SHIPMENT_EVIDENCE_REQUIRED');
+ let inside=0n,outside=0n;
+ for(const shipment of shipments){
+  if(!shipment||!str(shipment.id)||used.has(shipment.id)||shipment.organizationId!==organizationId||
+     shipment.annualRowId!==row.id||shipment.verified!==true||shipment.origin!=='import_non_eaeu'||
+     shipment.releaseDate?.slice(0,4)!==String(year)||
+     (row.table===2)!==(shipment.kind==='packaging_of_goods'))throw Error('SHIPMENT_EVIDENCE_REQUIRED');
+  const route=experiment750(shipment);
+  const aggregatedPackaging=row.table===2&&route.annualPackagingAggregationReview===true;
+  if(route.status!=='APPLICABLE'&&!aggregatedPackaging)throw Error('SHIPMENT_ROUTE_CONFLICT');
+  used.add(shipment.id);
+  const kg=mass(shipment.kg);
+  if(route.beforeRelease)inside+=kg;
+  else outside+=kg;
+ }
+ return {grossKg:fmt(inside+outside),outsideExperimentKg:fmt(outside),experimentKg:fmt(inside)};
+}
 export function build750Draft({organizationId,year,appendix,organization,rows,attachments,massReport,serverEvidenceVerified}={}){
  const profile=reportOrganization(organization,organizationId);
  if(!profile||!profile.roles.includes('importer')||serverEvidenceVerified!==true||![2024,2025,2026,2027].includes(year)||![2,3].includes(appendix)||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return bad('REPORT_CONTEXT_REQUIRED');
  if(appendix===3&&(massReport?.formId!=='PP750_APP2'||massReport.status!=='STAGING_REPORT_DRAFT'||massReport.organizationId!==organizationId||massReport.year!==year))return bad('MASS_REPORT_REQUIRED');
  const tables=PP750_TABLES.filter(t=>t.appendix===appendix).map(t=>({...t,rows:[]}));
- const ids=new Set(),refs=new Set(),usedAllocations=new Set();
+ const ids=new Set(),refs=new Set(),usedAllocations=new Set(),usedShipments=new Set();
  for(const r of rows){
   if(!r||!str(r.id)||ids.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||!Number.isInteger(r.group)||r.group<1||![1,2].includes(r.table)||!str(r.sourceRowId)||refs.has(r.sourceRowId))return bad('ROW_SCOPE_OR_DUPLICATE',r?.id);
   ids.add(r.id);refs.add(r.sourceRowId);
@@ -29,8 +50,15 @@ export function build750Draft({organizationId,year,appendix,organization,rows,at
   let row={...r,number:String(target.rows.length+1)};
   try{
    if(appendix===2){
-    if(r.experimentAnnualRouteVerified!==true||r.origin!=='import_non_eaeu'||!str(r.name)||r.table===1&&(!str(r.tnved)||!str(r.tnName))||r.table===2&&![r.materialLetter,r.materialCode,r.okpd,r.tnved].some(str)||r.periodSplitVerified!==true||r.normVerified!==true)return bad('IMPORT_SCOPE_REQUIRED',r.id);
-    const gross=mass(r.grossKg),outside=mass(r.outsideExperimentKg),inside=mass(r.experimentKg),exp=mass(r.exportKg),priorExp=mass(r.priorExportKg),c=r.table===1?mass(r.componentsKg):0n;
+    if(r.experimentAnnualRouteVerified!==true||r.origin!=='import_non_eaeu'||!str(r.name)||r.table===1&&(!str(r.tnved)||!str(r.tnName))||r.table===2&&![r.materialLetter,r.materialCode,r.okpd,r.tnved].some(str)||r.shipments===undefined&&r.periodSplitVerified!==true||r.normVerified!==true)return bad('IMPORT_SCOPE_REQUIRED',r.id);
+    if(r.shipments!==undefined){
+     let split;
+     try{split=shipmentMasses(r.shipments,{organizationId,year,row:r,used:usedShipments});}
+     catch(e){return bad(e.message,r.id);}
+     if(Object.entries(split).some(([key,value])=>r[key]!=null&&mass(r[key])!==mass(value)))return bad('SHIPMENT_MASS_CONFLICT',r.id);
+     Object.assign(row,split);
+    }
+    const gross=mass(row.grossKg),outside=mass(row.outsideExperimentKg),inside=mass(row.experimentKg),exp=mass(r.exportKg),priorExp=mass(r.priorExportKg),c=r.table===1?mass(r.componentsKg):0n;
     if(gross!==outside+inside||exp+c>gross||exp>0n&&c>0n&&r.disjointMassVerified!==true||!Number.isInteger(r.normPercent)||r.normPercent<0||r.normPercent>100)return bad('MASS_BALANCE_CONFLICT',r.id);
     if(priorExp>0n&&r.priorExportFeePaidVerified!==true)return bad('PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED',r.id);
     if((exp>0n||priorExp>0n)&&(!str(r.exporters)||!str(r.exportDocs)||r.exportEvidenceVerified!==true))return bad('EXPORT_EVIDENCE_REQUIRED',r.id);
@@ -38,7 +66,7 @@ export function build750Draft({organizationId,year,appendix,organization,rows,at
     const obligation=gross-exp-c,raw=obligation*BigInt(r.normPercent);
     if(raw%100n!==0n)return bad('DERIVED_MASS_PRECISION_REVIEW',r.id);
     const required=raw/100n,paid=mass(r.prepaidKg);
-    if(paid>required||paid>0n&&(!str(r.paymentDocs)||r.paymentEvidenceVerified!==true))return bad('PREPAID_MASS_CONTROL',r.id);
+    if(paid>required||paid>0n&&(inside===0n||!str(r.paymentDocs)||r.paymentEvidenceVerified!==true))return bad('PREPAID_MASS_CONTROL',r.id);
     Object.assign(row,{obligationKg:fmt(obligation),requiredKg:fmt(required),remainingObligationKg:fmt(required-paid)});
    }else{
     const hit=massReport.tables.flatMap(t=>t.rows.filter(x=>x.id===r.sourceRowId).map(x=>({t,x})));
@@ -59,7 +87,7 @@ export function build750Draft({organizationId,year,appendix,organization,rows,at
    }
    const cells=target.columns.map(c=>({...c,value:row[c.key]??null}));
    if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return bad('INVALID_CELL',r.id);
-   target.rows.push({id:r.id,group:r.group,sourceRefs:[r.sourceRowId],cells,continuationRows,allocationIds});
+   target.rows.push({id:r.id,group:r.group,sourceRefs:[...new Set([r.sourceRowId,...(appendix===2&&r.shipments?r.shipments.map(s=>s.id):[])])],cells,continuationRows,allocationIds});
   }catch{return bad('INVALID_REPORT_MASS',r.id);}
  }
  if(attachments.some(a=>!a||!str(a.name)||!str(a.documentId)||a.verified!==true||a.organizationId!==organizationId))return bad('ATTACHMENT_UNVERIFIED');
