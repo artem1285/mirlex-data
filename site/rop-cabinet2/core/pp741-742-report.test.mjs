@@ -172,7 +172,7 @@ test('historical paid export recognized by offset decision appears once in PP199
 
 test('PP742 prospective imported rows require paid prior-export evidence and disjoint deductions',()=>{
  const fields={name:'Товар',tnName:'Позиция',tnved:'1234567890',grossKg:'100',exportKg:'10',priorExportKg:'5',componentsKg:'20',selfComponentsKg:'20',transferredComponentsKg:'0',normPercent:50,exportDocs:'DT',exporters:'Экспортёр',endProductNames:'Изделие',endProductCodes:'22.22'};
- const base={...scope,year:2028,appendix:2,rows:[{id:'future1',organizationId:'org',year:2028,group:1,table:1,origin:'import_non_eaeu',massRowId:'mass1',sourceVerified:true,recyclingEvidenceVerified:true,annualImportAggregationVerified:true,importMassFields:fields,currentKg:'0',priorKg:'0',selfRecycledKg:'0',contractRecycledKg:'0'}]};
+ const base={...scope,year:2028,appendix:2,rows:[{id:'future1',organizationId:'org',year:2028,group:1,table:1,origin:'import_non_eaeu',massRowId:'mass1',sourceVerified:true,recyclingEvidenceVerified:true,annualImportAggregationVerified:true,sourceDocumentOwnershipVerified:true,importSourceDocumentIds:['doc-2028-1'],importMassFields:fields,currentKg:'0',priorKg:'0',selfRecycledKg:'0',contractRecycledKg:'0'}]};
  const run=patch=>build742Draft({...base,rows:[{...base.rows[0],...patch}]});
  assert.equal(run({}).reason,'PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED');
  assert.equal(run({priorExportFeePaidVerified:true}).reason,'EXPORT_EVIDENCE_REQUIRED');
@@ -181,4 +181,18 @@ test('PP742 prospective imported rows require paid prior-export evidence and dis
  assert.equal(valid.status,'STAGING_REPORT_DRAFT',valid.reason);
  assert.equal(cell(valid,1,'feeMassKg'),'35');
  assert.equal(valid.canFileWithAuthority,false);
+});
+
+
+test('PP742 prospective annual import rejects missing, duplicate and cross-row reused source documents',()=>{
+ const fields={name:'Товар',tnName:'Позиция',tnved:'1234567890',grossKg:'100',exportKg:'0',priorExportKg:'0',componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:50};
+ const r={id:'import-a',organizationId:'org',year:2028,group:1,table:1,origin:'import_non_eaeu',massRowId:'mass-a',sourceVerified:true,recyclingEvidenceVerified:true,annualImportAggregationVerified:true,importMassFields:fields,currentKg:'0',priorKg:'0',selfRecycledKg:'0',contractRecycledKg:'0'};
+ const args={...scope,year:2028,appendix:2};
+ const run=rows=>build742Draft({...args,rows});
+ assert.equal(run([r]).reason,'IMPORT_SOURCE_DOCUMENTS_REQUIRED');
+ assert.equal(run([{...r,sourceDocumentOwnershipVerified:true,importSourceDocumentIds:['doc-a','doc-a']}]).reason,'IMPORT_SOURCE_DOCUMENTS_REQUIRED');
+ const good={...r,sourceDocumentOwnershipVerified:true,importSourceDocumentIds:['doc-a']};
+ assert.equal(run([good]).status,'STAGING_REPORT_DRAFT');
+ assert.equal(run([good,{...good,id:'import-b',massRowId:'mass-b'}]).reason,'IMPORT_SOURCE_DOCUMENT_REUSED');
+ assert.equal(run([good,{...good,id:'import-b',massRowId:'mass-b',importSourceDocumentIds:['doc-b']}]).status,'STAGING_REPORT_DRAFT');
 });
