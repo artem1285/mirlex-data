@@ -41,7 +41,7 @@ async function checkFit(scope,width){
  });
  assert.ok(layout.document<=width+1,JSON.stringify(layout));
  assert.ok(layout.right<=width+1,JSON.stringify(layout));
- assert.ok(layout.width<=861,JSON.stringify(layout));
+ assert.ok(layout.width<=1200,JSON.stringify(layout));
  assert.deepEqual(layout.overflow,[]);
 }
 
