@@ -52,8 +52,13 @@ function sheets(d,revision){
   const groupRow=columnGroups.length?[cols.map(c=>columnGroups.find(([from])=>from===c.number)?.[2]??'')]:[];
   result.push({captions,columnGroups,name:(g.name||'Таблица')+' '+(t.table??i+1),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(captions?captions.map(caption=>[caption]):[]),...(t.massHeader?[[t.massHeader]]:[]),...groupRow,...(layout?[cols.map(c=>c.statutoryHeading||c.label||c.key),cols.map(c=>String(c.number))]:[cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key)]),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
  }
+ if(d.formId==='ACT762'&&Array.isArray(d.accountingRows))result.push({name:'Источники сведений',rows:[
+  [warning],['Источники сведений'],
+  ['Строка акта','Документ учёта','Операция','Источник резерва','Редакция конвертера','Принято, кг','Продукция, кг','Вторсырьё, кг'],
+  ...d.accountingRows.map(r=>[r.rowId,r.documentId,r.operationId,r.reservationSourceId,r.converterEdition,r.acceptedKg,r.productKg,r.secondaryUsedKg])
+ ]});
  if(d.footnotes){
-  result.push({name:'Прилагаемые документы',rows:[
+  if(Array.isArray(d.attachments))result.push({name:'Прилагаемые документы',rows:[
    [warning],
    ...(layout?[[layout.attachmentsCaption]]:[]),
    ['№ п/п','Наименование прилагаемого документа'],

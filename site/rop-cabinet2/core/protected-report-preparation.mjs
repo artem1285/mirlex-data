@@ -74,9 +74,13 @@ export async function prepareProtectedReport({session,request,authorize,loadRepo
    if(Array.isArray(input.attachments)&&input.attachments.some(attachment=>!allowedDocuments.has(attachment?.documentId)))
     return deny('IMPORT_ATTACHMENT_SCOPE');
   }
-  const draft=builder({...input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true},
+  const draft=builder({...input,...params,organizationId:scope.organizationId,year:scope.year,serverEvidenceVerified:true,
+   ...(scope.formId==='ACT762'?{sourceIds:scope.sourceIds}:{})},
    input.importSourceLines);
-  if(draft?.status==='BLOCKED')return deny(draft.reason);
+  if(draft?.status==='BLOCKED')return {
+   ...deny(draft.reason),
+   ...(scope.formId==='ACT762'&&draft.issues?.length?{issues:draft.issues}:{})
+  };
   if(!['STAGING_REPORT_DRAFT','STAGING_APPLICATION_DRAFT','STAGING_EXPORT_DRAFTS','STAGING_ACT_REVIEW_PASS'].includes(draft?.status)||draft.organizationId!==scope.organizationId||draft.year!==undefined&&draft.year!==scope.year||draft.formId!==undefined&&draft.formId!==scope.formId)return deny('REPORT_RESULT_SCOPE');
   return {status:'STAGING_PREPARED_REPORT',organizationId:scope.organizationId,year:scope.year,formId:scope.formId,sourceIds:[...scope.sourceIds],draft:normalize({...draft,...(applicableEdition?{applicableEdition}: {})}),officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
  }catch{return deny('REPORT_PREPARATION_FAILED');}
