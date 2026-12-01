@@ -168,3 +168,17 @@ test('historical paid export recognized by offset decision appears once in PP199
  assert.equal(d.tables[0].summary.grossRub,'500000');assert.equal(d.tables[0].summary.offsetRub,'100000');assert.equal(d.tables[0].summary.payableRub,'400000');
  assert.equal(calculateBlock2Bundle({...input,priorExports:[{...claim,application:{...claim.application,offsetDecisionId:undefined}}]},f.trusted.rateData).reason,'PRIOR_EXPORT_OFFSET_MAPPING_REQUIRED');
 });
+
+
+test('PP742 prospective imported rows require paid prior-export evidence and disjoint deductions',()=>{
+ const fields={name:'Товар',tnName:'Позиция',tnved:'1234567890',grossKg:'100',exportKg:'10',priorExportKg:'5',componentsKg:'20',selfComponentsKg:'20',transferredComponentsKg:'0',normPercent:50,exportDocs:'DT',exporters:'Экспортёр',endProductNames:'Изделие',endProductCodes:'22.22'};
+ const base={...scope,year:2028,appendix:2,rows:[{id:'future1',organizationId:'org',year:2028,group:1,table:1,origin:'import_non_eaeu',massRowId:'mass1',sourceVerified:true,recyclingEvidenceVerified:true,annualImportAggregationVerified:true,importMassFields:fields,currentKg:'0',priorKg:'0',selfRecycledKg:'0',contractRecycledKg:'0'}]};
+ const run=patch=>build742Draft({...base,rows:[{...base.rows[0],...patch}]});
+ assert.equal(run({}).reason,'PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED');
+ assert.equal(run({priorExportFeePaidVerified:true}).reason,'EXPORT_EVIDENCE_REQUIRED');
+ assert.equal(run({priorExportFeePaidVerified:true,exportEvidenceVerified:true}).reason,'DEDUCTION_OVERLAP_UNVERIFIED');
+ const valid=run({priorExportFeePaidVerified:true,exportEvidenceVerified:true,disjointMassVerified:true});
+ assert.equal(valid.status,'STAGING_REPORT_DRAFT',valid.reason);
+ assert.equal(cell(valid,1,'feeMassKg'),'35');
+ assert.equal(valid.canFileWithAuthority,false);
+});
