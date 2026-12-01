@@ -64,3 +64,20 @@ test('unchanged table totals and captions do not create spurious changes',()=>{
  for(const v of [a,b]){v.prepared.draft.tables[0].summary={payableRub:'100'};v.prepared.draft.tables[0].columns[1].label='Масса';}
  assert.deepEqual(compareReportRevisions({before:a,after:b}).changes,[]);
 });
+
+test('recycler continuation and evidence allocation corrections are visible without exposing identifiers',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ a.prepared.draft.tables[0].rows[0].continuationRows=[{actRefs:'old private act'}];
+ b.prepared.draft.tables[0].rows[0].continuationRows=[{actRefs:'new private act'}];
+ a.prepared.draft.tables[0].rows[0].allocationIds=['allocation-old'];
+ b.prepared.draft.tables[0].rows[0].allocationIds=['allocation-new'];
+ const r=compareReportRevisions({before:a,after:b});
+ assert.deepEqual(r.changes,[{tableId:'741:1:1',rowId:'r1',kind:'rowMetadata'}]);
+ assert.equal(JSON.stringify(r).includes('private act'),false);
+ assert.equal(JSON.stringify(r).includes('allocation-new'),false);
+});
+test('unchanged recycler continuation and source pointers produce no correction',()=>{
+ const a=make(1,'100'),b=make(2,'100');
+ for(const x of [a,b]){x.prepared.draft.tables[0].rows[0].sourceRefs=['document-1'];x.prepared.draft.tables[0].rows[0].continuationRows=[{actRefs:'act-1'}];}
+ assert.deepEqual(compareReportRevisions({before:a,after:b}).changes,[]);
+});
