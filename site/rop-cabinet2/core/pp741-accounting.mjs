@@ -1,6 +1,6 @@
 import {massGrams} from './mass-rounding.mjs';
 
-const nonzero = value => typeof value === 'string' && /^\d+$/.test(value) && BigInt(value)>0n;
+import {validate741MassMapping} from './pp741-report.mjs';
 
 export function pp741AccountingInput(scope, input) {
   const {accounting, ...context} = input;
@@ -21,6 +21,8 @@ export function pp741AccountingInput(scope, input) {
 
   const sourceRows = new Map();
   for (const row of rows) {
+    const mappingError=validate741MassMapping(row,isRelease?2:1);
+    if(mappingError)throw Error('PP741_'+mappingError);
     const {reportTable,reportRowKey}=row.massEntryMapping;
     const key=JSON.stringify([reportTable,reportRowKey]);
     if (sourceRows.has(key)) throw Error('PP741_ACCOUNTING_SCOPE');
@@ -52,7 +54,7 @@ export function pp741AccountingInput(scope, input) {
 
   const resultingRows=rows.map(row=>{
     const candidates=links.get(row.id)??[];
-    const hasMass=field=>nonzero(row[field])||measured.get(row.id)?.has(row.massEntryMapping.fields?.[field]);
+    const hasMass=field=>measured.get(row.id)?.has(row.massEntryMapping.fields[field]);
     const changes={};
     const use=(kinds, field)=>{
       const selected=candidates.filter(doc=>kinds.includes(doc.kind) && (doc.kind!=='additional'||doc.includeInReport===true));

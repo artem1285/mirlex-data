@@ -332,3 +332,45 @@ test('PP741 accounting snapshots select evidence and export rounded values for b
   if(!annual)assert.equal((await prepare({...input,accounting:{...accounting,massEntries:[{...massEntries[0],releaseId:'other-release'}]}})).reason,'PP741_RELEASE_SCOPE');
  }
 });
+
+test('PP741 accounting rejects partial mappings and reconciles fractional deductions before rounding', async()=>{
+ const massEntryMapping={mappingVerified:true,reportForm:'741:1',reportTable:'1',reportRowKey:'p',fields:{grossKg:'gross'}};
+ const mapped={...row,grossKg:undefined,sourceRefs:['invoice-1'],massEntryMapping};
+ const source={organizationId:'org',year:2026,reportForm:'741:1',reportTable:'1',reportRowKey:'p',documentId:'invoice-1',unit:'kg',verified:true};
+ const entry=(massField,mass)=>({...source,id:massField,sourceLineKey:massField,massField,mass});
+ const session={authenticated:true,subjectId:'subject'};
+ const request={organizationId:'org',year:2026,formId:'PP741_APP1',sourceIds:['invoice-1']};
+ const run=(r,massEntries)=>prepareProtectedReport({session,request,authorize:async()=>true,
+  loadReportContext:async scope=>({...scope,authenticated:true,serverEvidenceVerified:true,
+   input:{organization,accounting:{rows:[r],massEntries,documents:[]}}})});
+ const base=[entry('gross','1.2')];
+ for(const value of ['0.1','0,1','1']){
+  assert.equal((await run({...mapped,componentsKg:value},base)).reason,'PP741_MASS_SOURCE_MAPPING_INCOMPLETE');
+ }
+ assert.equal((await run({...mapped,massEntryMapping:undefined,exportKg:'0.3'},base)).reason,'PP741_ACCOUNTING_SCOPE');
+ assert.equal(build741Draft({...scope,rows:[{...mapped,exportKg:'0.3'}],massEntries:base}).reason,'MASS_SOURCE_MAPPING_INCOMPLETE');
+ const deductions={...mapped,exportKg:'0,2',componentsKg:'0.2',selfComponentsKg:'0.2',
+   exporters:'самостоятельно',disjointMassVerified:true,
+   exportDocs:'Таможенная декларация',exportEvidenceVerified:true,
+   componentEvidenceVerified:true,endProductNames:'Товар',endProductCodes:'22.22.19',
+   massEntryMapping:{...massEntryMapping,fields:{grossKg:'gross',exportKg:'export',componentsKg:'parts',selfComponentsKg:'own'}}};
+ const lines=[entry('gross','0.3'),entry('export','0.2'),entry('parts','0.2'),entry('own','0.2')];
+ assert.equal(build741Draft({...scope,rows:[deductions],massEntries:lines}).reason,'NEGATIVE_OBLIGATION');
+ assert.equal(build741Draft({...scope,rows:[{...deductions,disjointMassVerified:false}],massEntries:[...base,...lines.slice(1)]}).reason,'DEDUCTION_OVERLAP_UNVERIFIED');
+ const missingDoc=await run({...deductions,exporters:'Третье лицо'},[...base,...lines.slice(1)]);
+ assert.equal(missingDoc.reason,'PP741_SUPPORTING_DOCUMENT_REQUIRED');
+ assert.equal(build741Draft({...scope,rows:[deductions],massEntries:[...base,...lines.slice(1)]}).status,'STAGING_REPORT_DRAFT');
+});
+
+test('all PP741 group captions for 2026 match PP2414 and the form list',async()=>{
+ const {default:catalog}=await import('../../../rop-2414.json',{with:{type:'json'}});
+ const {default:formList}=await import('../data/pp2394-original.staging.json',{with:{type:'json'}});
+ const rows=Object.keys(catalog.groups).map(group=>({...row,id:group,group:Number(group)}));
+ const draft=build741Draft({...scope,rows});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.equal(rows.length,52);
+ for(const item of draft.tables[0].rows){
+  assert.equal(item.groupTitle,'Группа № '+item.group+' "'+catalog.groups[item.group].name+'"');
+  assert.equal(item.groupTitle,formList.groups[item.group]);
+ }
+});

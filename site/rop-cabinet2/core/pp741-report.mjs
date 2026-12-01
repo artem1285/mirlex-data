@@ -1,6 +1,7 @@
 import {reportOrganization} from './report-organization.mjs';
-import {aggregateMass} from './mass-rounding.mjs';
+import {aggregateMass,massGrams} from './mass-rounding.mjs';
 import {experiment750} from './experiment-core.mjs';
+import pp2414 from '../../../rop-2414.json' with {type:'json'};
 import pp2394 from '../data/pp2394-original.staging.json' with {type:'json'};
 import pp741Form from '../data/pp741-form.v2026-05-30.json' with {type:'json'};
 // PP741 appendices 1 and 2, section II. Indexed columns are transcribed
@@ -35,6 +36,27 @@ const int=x=>typeof x==='string'&&/^\d{1,20}$/.test(x);
 const exact=(n,d=100n)=>{const a=n/d,b=n%d;return b===0n?a.toString():a+'.'+b.toString().padStart(2,'0').replace(/0+$/,'');};
 const fail=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false});
 const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+const annualMassFields=['grossKg','exportKg','priorExportKg'];
+const productMassFields=['componentsKg','defectiveKg','secondaryProductKg','selfComponentsKg',
+ 'transferredComponentsKg','inputKg','ownInputKg','receivedInputKg'];
+
+const massFields=(row,appendix)=>appendix===2?['grossKg']:row.table===1?[...annualMassFields,...productMassFields]:annualMassFields;
+
+export function validate741MassMapping(row,appendix){
+ const map=row.massEntryMapping;
+ const allowed=massFields(row,appendix);
+ if(map?.mappingVerified!==true||map.reportForm!=='741:'+appendix||map.reportTable!==String(row.table)||
+  !text(map.reportRowKey)||!map.fields||!Object.hasOwn(map.fields,'grossKg')||
+  Object.entries(map.fields).some(([field,source])=>!allowed.includes(field)||!text(source)))
+  return 'MASS_ROUNDING_MAPPING_REQUIRED';
+ for(const field of allowed){
+  if(row[field]!=null&&!Object.hasOwn(map.fields,field)){
+   if(massGrams(row[field],'kg')!==0n)return 'MASS_SOURCE_MAPPING_INCOMPLETE';
+  }
+ }
+ return null;
+}
+
 export function build741Draft({organizationId,year,appendix,releaseDate,organization,rows,attachments,signatory,massEntries,serverEvidenceVerified}={}){
  if(!text(organizationId)||!Number.isInteger(year)||year<2026||year>2030||![1,2].includes(appendix)||serverEvidenceVerified!==true||!organization||organization.id!==organizationId||!text(organization.name)||!/^\d{10}(?:\d{2})?$/.test(organization.inn||'')||!Array.isArray(rows)||!rows.length||!Array.isArray(attachments))return fail('REPORT_CONTEXT_REQUIRED');
  const profile=reportOrganization(organization,organizationId);
@@ -55,32 +77,41 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
  const tables=PP741_TABLES.filter(x=>x.appendix===appendix).map(x=>({...x,rows:[]}));
  const ids=new Set();
  for(let r of rows){
+  const exactMass=new Map();
   if(r?.massEntryMapping!==undefined){
    const map=r.massEntryMapping;
-   const allowed=appendix===2?['grossKg']:r.table===1?['grossKg','exportKg','priorExportKg','componentsKg','defectiveKg','secondaryProductKg',
-    'selfComponentsKg','transferredComponentsKg','inputKg','ownInputKg','receivedInputKg']:['grossKg','exportKg','priorExportKg'];
-   if(map?.mappingVerified!==true||map.reportForm!==reportForm||map.reportTable!==String(r.table)||
-    !text(map.reportRowKey)||!map.fields||!Object.hasOwn(map.fields,'grossKg')||
-    Object.keys(map.fields).some(field=>!allowed.includes(field)))return fail('MASS_ROUNDING_MAPPING_REQUIRED',r.id);
+   let mappingError;
+   try{mappingError=validate741MassMapping(r,appendix);}catch{return fail('INVALID_MASS',r.id);}
+   if(mappingError)return fail(mappingError,r.id);
    r={...r};
-   const exactMass=new Map();
+   for(const field of massFields(r,appendix)){
+    if(r[field]!=null&&!Object.hasOwn(map.fields,field))r[field]='0';
+   }
    for(const [field,sourceField] of Object.entries(map.fields)){
     const key=JSON.stringify([map.reportTable,map.reportRowKey,sourceField]);
     if(!sources.has(key))return fail('MASS_SOURCE_MISSING_OR_REUSED',r.id);
     const {roundedKg,exactGrams}=sources.get(key);
     exactMass.set(field,BigInt(exactGrams));
-    if(r[field]!=null&&r[field]!==roundedKg)return fail('ROUNDED_MASS_INPUT_CONFLICT',r.id);
+    if(r[field]!=null){
+     let supplied;
+     try{supplied=massGrams(r[field],'kg');}catch{return fail('INVALID_MASS',r.id);}
+     if(supplied!==BigInt(exactGrams)&&r[field]!==roundedKg)return fail('ROUNDED_MASS_INPUT_CONFLICT',r.id);
+    }
     r[field]=roundedKg;
     sources.delete(key);
    }
    if(appendix===1){
-    const grams=field=>exactMass.get(field)??(r[field]==='0'?0n:null);
+    const grams=field=>exactMass.get(field)??0n;
     const exported=grams('exportKg');
     const components=r.table===1?grams('componentsKg'):0n;
     const gross=grams('grossKg');
-    if([exported,components].some(value=>value!==null&&value>gross)||
-      (exported!==null&&components!==null&&exported+components>gross))
-     return fail('NEGATIVE_OBLIGATION',r.id);
+    if(exported+components>gross)return fail('NEGATIVE_OBLIGATION',r.id);
+    if(exported>0n&&components>0n&&r.disjointMassVerified!==true)
+     return fail('DEDUCTION_OVERLAP_UNVERIFIED',r.id);
+    if(r.table===1&&(grams('defectiveKg')>gross||grams('secondaryProductKg')>gross||
+       grams('selfComponentsKg')+grams('transferredComponentsKg')!==components||
+       grams('ownInputKg')+grams('receivedInputKg')!==grams('inputKg')))
+     return fail('MASS_CONTROL_MISMATCH',r.id);
    }
   }
   if(!r||!text(r.id)||ids.has(r.id)||r.organizationId!==organizationId||r.year!==year||r.sourceVerified!==true||r.classificationVerified!==true||!text(r.name)||!Number.isInteger(r.group)||r.group<1||!int(r.grossKg)||!Number.isInteger(r.normPercent)||r.normPercent<0||r.normPercent>100)return fail('ROW_REQUIRED_FIELDS',r?.id);
@@ -94,25 +125,26 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
    if(year<2028){const scope=experiment750({...r.shipment,origin:r.origin,releaseDate});if(scope.status!=='APPLICABLE'||!scope.beforeRelease)return fail('PRE_RELEASE_EXPERIMENT_SCOPE',r.id);}
   }
   if(!profile.roles.includes(r.origin==='production_rf'?'producer':'importer'))return fail('ORGANIZATION_ROLE_CONFLICT',r.id);
+  const positive=field=>(exactMass.get(field)??BigInt(r[field]))>0n;
   const target=tables.find(x=>x.table===r.table);
   const row={...r,number:null};
   const gross=BigInt(r.grossKg);let obligation=gross;
   if(appendix===1){
    if(!int(r.exportKg)||!int(r.priorExportKg)||!int(r.table===1?r.componentsKg:'0'))return fail('MASS_FIELDS_REQUIRED',r.id);
-   if(BigInt(r.priorExportKg)>0n&&r.priorExportFeePaidVerified!==true)return fail('PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED',r.id);
-   if((BigInt(r.exportKg)>0n||BigInt(r.priorExportKg)>0n)&&(!text(r.exportDocs)||!text(r.exporters)||r.exportEvidenceVerified!==true))return fail('EXPORT_EVIDENCE_REQUIRED',r.id);
+   if(positive('priorExportKg')&&r.priorExportFeePaidVerified!==true)return fail('PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED',r.id);
+   if((positive('exportKg')||positive('priorExportKg'))&&(!text(r.exportDocs)||!text(r.exporters)||r.exportEvidenceVerified!==true))return fail('EXPORT_EVIDENCE_REQUIRED',r.id);
    const comp=r.table===1?BigInt(r.componentsKg):0n;
    if(gross<BigInt(r.exportKg)+comp)return fail('NEGATIVE_OBLIGATION',r.id);
-   if(BigInt(r.exportKg)>0n&&comp>0n&&r.disjointMassVerified!==true)return fail('DEDUCTION_OVERLAP_UNVERIFIED',r.id);
+   if(positive('exportKg')&&comp>0n&&r.disjointMassVerified!==true)return fail('DEDUCTION_OVERLAP_UNVERIFIED',r.id);
    obligation=gross-BigInt(r.exportKg)-comp;
    if(r.table===1){
     for(const k of ['defectiveKg','secondaryProductKg','selfComponentsKg','transferredComponentsKg','inputKg','ownInputKg','receivedInputKg'])if(!int(r[k]))return fail('MASS_FIELDS_REQUIRED',r.id);
     if(BigInt(r.defectiveKg)>gross||BigInt(r.secondaryProductKg)>gross||BigInt(r.selfComponentsKg)+BigInt(r.transferredComponentsKg)!==comp||BigInt(r.ownInputKg)+BigInt(r.receivedInputKg)!==BigInt(r.inputKg))return fail('MASS_CONTROL_MISMATCH',r.id);
-    if(BigInt(r.secondaryProductKg)>0n&&(r.origin!=='production_rf'||!text(r.secondaryDocs)||r.secondaryEvidenceVerified!==true||typeof r.secondaryShare!=='string'||! /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(r.secondaryShare)))return fail('SECONDARY_EVIDENCE_REQUIRED',r.id);
-    if(comp>0n&&(!text(r.endProductNames)||!text(r.endProductCodes)||r.componentEvidenceVerified!==true))return fail('COMPONENT_EVIDENCE_REQUIRED',r.id);
-    if(BigInt(r.transferredComponentsKg)>0n&&(!text(r.componentRecipients)||!text(r.componentDocs)))return fail('COMPONENT_TRANSFER_REQUIRED',r.id);
-    if(BigInt(r.receivedInputKg)>0n&&(!text(r.inputSuppliers)||!text(r.inputDocs)))return fail('INPUT_DOCUMENT_REQUIRED',r.id);
-    if(BigInt(r.inputKg)>0n&&(!text(r.inputOkpd)&&!text(r.inputTnved)))return fail('INPUT_IDENTITY_REQUIRED',r.id);
+    if(positive('secondaryProductKg')&&(r.origin!=='production_rf'||!text(r.secondaryDocs)||r.secondaryEvidenceVerified!==true||typeof r.secondaryShare!=='string'||! /^(?:0(?:\.\d+)?|1(?:\.0+)?)$/.test(r.secondaryShare)))return fail('SECONDARY_EVIDENCE_REQUIRED',r.id);
+    if(positive('componentsKg')&&(!text(r.endProductNames)||!text(r.endProductCodes)||r.componentEvidenceVerified!==true))return fail('COMPONENT_EVIDENCE_REQUIRED',r.id);
+    if(positive('transferredComponentsKg')&&(!text(r.componentRecipients)||!text(r.componentDocs)))return fail('COMPONENT_TRANSFER_REQUIRED',r.id);
+    if(positive('receivedInputKg')&&(!text(r.inputSuppliers)||!text(r.inputDocs)))return fail('INPUT_DOCUMENT_REQUIRED',r.id);
+    if(positive('inputKg')&&(!text(r.inputOkpd)&&!text(r.inputTnved)))return fail('INPUT_IDENTITY_REQUIRED',r.id);
    }
    row.obligationKg=obligation.toString();
   }
@@ -121,7 +153,11 @@ export function build741Draft({organizationId,year,appendix,releaseDate,organiza
   const cells=target.columns.map(c=>({number:c.number,key:c.key,value:row[c.key]??null}));
   if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return fail('INVALID_CELL',r.id);
   if(!Array.isArray(r.sourceRefs)||!r.sourceRefs.length||r.sourceRefs.some(x=>!text(x)))return fail('SOURCE_REFERENCES_REQUIRED',r.id);
-  const groupTitle=year<2027?pp2394.groups[r.group]:undefined;
+  const catalogName=pp2414.groups[r.group]?.name;
+  const catalogTitle=catalogName?'Группа № '+r.group+' "'+catalogName+'"':null;
+  // Form footnotes use the PP2394 lists. Require agreement with the PP2414
+  // group register and use only the reconciled edition, through 2026.
+  const groupTitle=year===2026&&catalogTitle===pp2394.groups[r.group]?catalogTitle:undefined;
   target.rows.push({id:r.id,group:r.group,...(groupTitle?{groupTitle}:{}),sourceRefs:[...r.sourceRefs],cells});
  }
  if(sources.size)return fail('UNMAPPED_MASS_SOURCE');
