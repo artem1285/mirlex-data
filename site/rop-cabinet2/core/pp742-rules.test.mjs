@@ -6,7 +6,7 @@ eq(route742({...base,origin:"production_rf"}).form,"PP742_APPENDIX_1");
 eq(route742({...base,origin:"import_eaeu"}).form,"PP742_APPENDIX_1");
 eq(route742({...base,origin:"import_non_eaeu"}).status,"BLOCKED");
 eq(route742({origin:"import_non_eaeu",eventDate:"2025-08-01",reportingYear:2025}).status,"BLOCKED");
-eq(route742({origin:"import_non_eaeu",eventDate:"2025-08-01",reportingYear:2025,legacyTransitionConfirmed:true}).form,"PP742_APPENDIX_1");
+eq(route742({origin:"import_non_eaeu",eventDate:"2025-08-01",reportingYear:2025,legacyTransitionConfirmed:true,experimentStatus:"not_applicable"}).form,"PP742_APPENDIX_1");
 eq(route742({origin:"import_non_eaeu",eventDate:"2028-01-01",reportingYear:2028,experimentStatus:"not_applicable"}).form,"PP742_APPENDIX_2");
 eq(route742({origin:"import_non_eaeu",eventDate:"2028-01-01",reportingYear:2028}).status,"BLOCKED");
 eq(route742({...base,origin:"other"}).status,"BLOCKED");
@@ -23,4 +23,7 @@ eq(route742({...base,origin:"import_non_eaeu",experimentStatus:"not_applicable",
 eq(route742({...base,origin:"import_non_eaeu",experimentStatus:"applicable",legacyTransitionConfirmed:true}).reason,"PP750_SPECIAL_ROUTE_REQUIRES_VERIFICATION");
 eq(route742({...base,origin:"import_non_eaeu",experimentStatus:"not_applicable"}).status,"BLOCKED");
 eq(route742({...base,origin:"import_non_eaeu",experimentStatus:"not_applicable",legacyTransitionConfirmed:true,reportingYear:2027}).status,"BLOCKED");
+eq(route742({origin:"import_non_eaeu",eventDate:"2025-08-01",reportingYear:2025,legacyTransitionConfirmed:true}).reason,"LEGACY_TRANSITION_UNVERIFIED");
+eq(route742({origin:"import_non_eaeu",eventDate:"2025-08-01",reportingYear:2025,legacyTransitionConfirmed:true,experimentStatus:"applicable"}).reason,"PP750_SPECIAL_ROUTE_REQUIRES_VERIFICATION");
+eq(route742({origin:"import_non_eaeu",eventDate:"2028-01-01",reportingYear:2028,experimentStatus:"applicable"}).reason,"PP750_EVENT_OUTSIDE_EXPERIMENT");
 console.log('PP742 staging tests passed:',n);

@@ -8,7 +8,7 @@ test('real queue produces six blocked procedures',()=>{
  assert.equal(r.ready,false);assert.equal(r.releaseAllowed,false);
  assert.equal(r.gaps.length,6);assert.equal(r.summary.pending,6);
  assert.ok(r.gaps.every(g=>g.pendingChecks.length===5));
- assert.equal(r.gaps.find(g=>g.act==='PP741').trackedMatrix,null);
+ assert.equal(r.gaps.find(g=>g.act==='PP741').trackedMatrix,'data/pp741-form.v2026-05-30.json');
 });
 test('missing procedure is not silently treated as verified',()=>{
  const q=structuredClone(queue);q.documents=q.documents.filter(d=>d.act!=='PP742');
