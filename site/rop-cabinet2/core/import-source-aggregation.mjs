@@ -15,7 +15,7 @@ export function aggregateImportSourceLines({organizationId,year,lines}={}) {
  const seen=new Set(),groups=new Map();
  for(const line of lines){
   if(!line||line.organizationId!==organizationId||line.year!==year||line.ownershipVerified!==true||line.sourceVerified!==true||!id(line.documentId)||!id(line.lineId)||!id(line.rowId))throw Error('UNVERIFIED_SOURCE_LINE');
-  const unique=line.documentId+':'+line.lineId;
+  const unique=JSON.stringify([line.documentId,line.lineId]);
   if(seen.has(unique))throw Error('DUPLICATE_SOURCE_LINE');
   seen.add(unique);
   const grams=decimal(line.massKg);
