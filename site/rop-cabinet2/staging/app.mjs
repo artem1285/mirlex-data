@@ -129,6 +129,7 @@ function field(label,name,value,type='text'){
 function organizationFormValidation(form){
  form.noValidate=true;
  const targets=new Map();
+ let attempted=false;
  for(const [key,rule] of Object.entries(organizationFields)){
   const input=form.elements.namedItem(key);
   if(!input)continue;
@@ -177,6 +178,7 @@ function organizationFormValidation(form){
    }
   });
   input.addEventListener('blur',()=>{
+   if(!attempted&&!input.value.trim())return;
    const values=Object.fromEntries(new FormData(form));
    setField(key,organizationErrors(values)[key]??'');
   });
@@ -200,12 +202,13 @@ function organizationFormValidation(form){
   target.input.setAttribute('aria-invalid',String(Boolean(value)));
  }
  return errors=>{
+  attempted=true;
   for(const key of targets.keys())setField(key,errors[key]??'');
   const first=[...targets.keys()].find(key=>errors[key]);
   if(first)targets.get(first).input.focus();
  };
 }
-function organizationSearch(form){
+function organizationSearch(form,fields){
  const search=node('input');
  Object.assign(search,{type:'search',maxLength:150,autocomplete:'off'});
  const results=node('ul');
@@ -213,9 +216,26 @@ function organizationSearch(form){
  const message=node('p','Реквизиты можно заполнить самостоятельно в этой же форме.');
  message.setAttribute('role','status');
  const confirmation=node('div');
- const panel=node('details',null,node('summary','Найти организацию по ИНН или наименованию'),
-  node('label','ИНН или наименование для поиска',search),button('Найти',()=>void searchNow()),message,results,confirmation);
+ const panel=node('div',null,node('label','ИНН или наименование для поиска',search),button('Найти',()=>void searchNow()),message,results,confirmation);
  let serial=0,timer;
+ let showRequisites=Boolean(form.elements.namedItem('name').value.trim());
+ const searchMode=button('Поиск организации',()=>setMode(true));
+ const manualMode=button('Ручной ввод',()=>setMode(false));
+ const modes=styled('div','mx-pills',null,searchMode,manualMode);
+ modes.setAttribute('role','group');
+ modes.setAttribute('aria-label','Способ заполнения реквизитов');
+ function setMode(searching){
+  panel.hidden=!searching;
+  fields.hidden=searching&&!showRequisites;
+  searchMode.setAttribute('aria-pressed',String(searching));
+  manualMode.setAttribute('aria-pressed',String(!searching));
+  if(!searching){
+   clearTimeout(timer);
+   ++serial;
+   confirmation.replaceChildren();
+  }
+ }
+ setMode(false);
  const lookup=async(query,kpp)=>{
   const response=await fetch(endpoint('organization-lookup'),{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,...(kpp?{kpp}:{})})
@@ -237,6 +257,8 @@ function organizationSearch(form){
     input.value=value;
     input.dispatchEvent(new Event('input',{bubbles:true}));
    }
+   showRequisites=true;
+   fields.hidden=false;
    confirmation.replaceChildren();
    results.replaceChildren();
    message.textContent='Реквизиты подставлены. Проверьте их, при необходимости отредактируйте и сохраните карточку.';
@@ -255,7 +277,7 @@ function organizationSearch(form){
   message.textContent='Ищем организацию…';
   try{
    const items=await lookup(query);
-   if(token!==serial||!panel.open||!form.isConnected)return;
+   if(token!==serial||panel.hidden||!form.isConnected)return;
    message.textContent=items.length?'Выберите организацию из списка.':'Организации не найдены. Проверьте запрос или заполните реквизиты вручную.';
    for(const item of items){
     const label=[item.name,'ИНН '+item.inn,item.kpp?'КПП '+item.kpp:'',item.address].filter(Boolean).join(' · ');
@@ -271,7 +293,7 @@ function organizationSearch(form){
        if(match)chosen={...item,...match};
       }catch{message.textContent='Дополнительные реквизиты недоступны. Проверьте карточку вручную.';}
      }
-     if(selection===serial&&panel.open&&form.isConnected)apply(chosen);
+     if(selection===serial&&!panel.hidden&&form.isConnected)apply(chosen);
     })));
    }
   }catch(error){if(token===serial)message.textContent=error.message;}
@@ -286,11 +308,7 @@ function organizationSearch(form){
  search.addEventListener('keydown',event=>{
   if(event.key==='Enter'){event.preventDefault();void searchNow();}
  });
- panel.addEventListener('toggle',()=>{
-  if(!panel.open){clearTimeout(timer);++serial;}
-
- });
- return panel;
+ return [modes,panel];
 }
 function edit(label,name,value,next,type,extra=[]){
  const form=node('form',null,field(label,name,value,type),...extra);
@@ -299,7 +317,11 @@ function edit(label,name,value,next,type,extra=[]){
  submit.type='submit';
  form.append(submit);
  const showFields=isWorking()&&name==='name'?organizationFormValidation(form):null;
- if(showFields)form.prepend(organizationSearch(form));
+ if(showFields){
+  const fields=node('div',null,...form.children);
+  form.append(fields);
+  form.prepend(...organizationSearch(form,fields));
+ }
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;

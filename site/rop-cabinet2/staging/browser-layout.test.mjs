@@ -355,7 +355,8 @@ if(selected.includes('chromium')){
    await page.locator('#scenario').selectOption('training');
    const area=page.locator('#workspace');
    const input=name=>area.locator('input[name='+name+']');
-   const toggle=area.getByText('Найти организацию по ИНН или наименованию',{exact:true});
+   const searchMode=area.getByRole('button',{name:'Поиск организации',exact:true});
+   const manualMode=area.getByRole('button',{name:'Ручной ввод',exact:true});
    const lookup=area.getByRole('searchbox',{name:'ИНН или наименование для поиска'});
    const details={name:'ООО Подсказка',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',
     address:'Адрес API',legalForm:'ООО',okved:'46.90',okpo:'00123456',okato:'12345678',oktmo:'12345678'};
@@ -365,20 +366,28 @@ if(selected.includes('chromium')){
     sent.push(params);
     await route.fulfill({json:{items:[params.query===details.inn?details:{name:details.name,inn:details.inn,kpp:details.kpp}]}});
    });
+   await input('inn').focus();
+   await input('name').focus();
+   assert.equal(await area.locator('#organization-error-inn').isVisible(),false);
+   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+   await area.locator('#organization-error-inn').waitFor();
    await input('name').fill('ООО Введено вручную');
    await input('preparerName').fill('Эколог');
-   await toggle.click();
+   await searchMode.click();
+   await input('name').waitFor({state:'hidden'});
    await lookup.fill('Подсказка');
    await lookup.press('Enter');
    await area.getByRole('button',{name:/ООО Подсказка · ИНН/}).click();
    await area.getByRole('button',{name:'Оставить введённые данные'}).click();
+   await manualMode.click();
+   await lookup.waitFor({state:'hidden'});
    assert.equal(await input('name').inputValue(),'ООО Введено вручную');
-   await toggle.click();
    assert.equal(await input('preparerName').inputValue(),'Эколог');
-   await toggle.click();
+   await searchMode.click();
    await area.getByRole('button',{name:/ООО Подсказка · ИНН/}).click();
    await area.getByRole('button',{name:'Заменить реквизиты'}).click();
    assert.deepEqual(sent.slice(0,2).map(item=>item.query),['Подсказка','0199999992']);
+   await input('address').waitFor();
    for(const [key,value] of Object.entries(details))assert.equal(await input(key).inputValue(),value);
    await input('address').fill('Адрес уточнён вручную');
    await area.locator('input[value=nonEaeu]').check();
@@ -394,11 +403,12 @@ if(selected.includes('chromium')){
    await manual.locator('#scenario').selectOption('training');
    const manualArea=manual.locator('#workspace');
    await manual.route('**/api/organization-lookup?*',route=>route.fulfill({status:503,json:{reason:'ORGANIZATION_LOOKUP_UNAVAILABLE'}}));
-   await manualArea.getByText('Найти организацию по ИНН или наименованию',{exact:true}).click();
+   await manualArea.getByRole('button',{name:'Поиск организации',exact:true}).click();
    const manualSearch=manualArea.getByRole('searchbox');
    await manualSearch.fill('0199999992');
    await manualSearch.press('Enter');
    await manualArea.getByText(/Поиск сейчас недоступен/).waitFor();
+   await manualArea.getByRole('button',{name:'Ручной ввод',exact:true}).click();
    for(const [key,value] of Object.entries({...details,name:'ООО Ручной ввод',preparerName:'Эколог'}))
     await manualArea.locator('input[name='+key+']').fill(value);
    await manualArea.locator('input[value=production]').check();
