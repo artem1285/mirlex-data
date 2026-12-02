@@ -18,3 +18,6 @@ test('unconfirmed decision blocked',()=>{const x=input();x.decisions[0].state='S
 test('foreign organization blocked',()=>{const x=input();x.newClaims[0].organizationId='foreign';assert.equal(check(x).status,'BLOCKED')});
 test('no claims blocked',()=>{const x=input();x.newClaims=[];assert.equal(check(x).status,'BLOCKED')});
 test('exact 24-digit mass',()=>{const x=input();x.decisions[0].grams='999999999999999999999999';x.sourceLines[0].grams=x.decisions[0].grams;x.newClaims[0].grams='999999999999999999999998';assert.equal(check(x).decisionRemainingGrams,'1')});
+
+test('active prior reservation of same decision on older revision fails closed',()=>{const x=input();x.priorClaims=[{...claim,claimId:'prior',revisionId:'old',grams:'30'}];assert.deepEqual([check(x).stage,check(x).reason],['DECISION_CAPACITY','STALE_DECISION_RESERVATION'])});
+test('other decision and revision remains independent',()=>{const x=input();x.priorClaims=[{...claim,claimId:'prior',decisionId:'other',revisionId:'old',grams:'30'}];assert.equal(check(x).status,'STAGING')});
