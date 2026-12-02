@@ -17,7 +17,7 @@ if [[ ${1:-} == --check ]]; then dry=true; shift; fi
 [[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] ||
  die 'Использование: mirlex-cab2-update [--check] <полный SHA PR № 6>'
 target=$1
-if $dry; then export GIT_OPTIONAL_LOCKS=0; fi
+export GIT_OPTIONAL_LOCKS=0
 
 export PATH="${node%/*}:/usr/sbin:/usr/bin:/sbin:/bin"
 unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS
@@ -34,10 +34,6 @@ for cmd in psql pg_dump pg_restore curl ss systemctl flock; do
  command -v "$cmd" >/dev/null || die "Отсутствует $cmd."
 done
 [[ -x $node ]] || die 'Отсутствует Node.js стенда.'
-if ! $dry; then
- exec 9> "$root/.git/mirlex-cab2-update.lock"
- flock -n 9 || die 'Уже идёт обновление.'
-fi
 [[ -z $(git status --porcelain --untracked-files=all) ]] || die 'В checkout есть локальные изменения.'
 previous=$(git rev-parse HEAD)
 unit_dir=$(systemctl show "$unit" -p WorkingDirectory --value)
@@ -169,15 +165,11 @@ JS
 tip=$(git ls-remote --exit-code origin "$branch" | cut -f1)
 [[ $tip =~ ^[0-9a-f]{40}$ ]] || die 'Интеграционная ветка PR № 6 недоступна.'
 if ! git cat-file -e "$tip^{commit}" 2>/dev/null; then
- if $dry; then
-  scratch=$(mktemp -d)
-  git init --quiet --bare "$scratch/repo"
-  printf '%s\n' "$(git rev-parse --absolute-git-dir)/objects" > "$scratch/repo/objects/info/alternates"
-  inspect=(--git-dir="$scratch/repo")
-  git "${inspect[@]}" fetch --quiet --no-tags "$origin" "$branch"
- else
-  git fetch --quiet --no-tags origin "$branch"
- fi
+ scratch=$(mktemp -d)
+ git init --quiet --bare "$scratch/repo"
+ printf '%s\n' "$(git rev-parse --absolute-git-dir)/objects" > "$scratch/repo/objects/info/alternates"
+ inspect=(--git-dir="$scratch/repo")
+ git "${inspect[@]}" fetch --quiet --no-tags "$origin" "$branch:refs/heads/verified"
 fi
 [[ $(git "${inspect[@]}" cat-file -t "$target" 2>/dev/null) == commit ]] &&
  git "${inspect[@]}" merge-base --is-ancestor "$target" "$tip" ||
@@ -185,7 +177,7 @@ fi
 git "${inspect[@]}" merge-base --is-ancestor "$previous" "$target" ||
  die 'Указанный SHA не является обновлением текущей версии.'
 printf 'SHA %s → %s\n' "$previous" "$target"
-git "${inspect[@]}" diff --stat "$previous" "$target"
+git --no-pager "${inspect[@]}" diff --stat "$previous" "$target"
 
 migrations=(
  site/rop-cabinet2/server/report-revisions.sql
@@ -221,8 +213,23 @@ if ! git "${inspect[@]}" diff --quiet "$previous" "$target" -- "$stage/package.j
 printf 'Миграций: %s. Установка зависимостей: %s.\n' "${#changed_migrations[@]}" "$dependency_install"
 $dry && { printf 'Предварительная проверка пройдена.\n'; exit 0; }
 { [[ $previous != "$target" ]] || $dependency_install; } || { printf 'Этот SHA уже установлен. Healthz OK.\n'; exit 0; }
+# Only an operator in a terminal can authorize the displayed release.
+[[ -t 0 ]] || die 'Подтверждение обновления доступно только в терминале владельца.'
+printf 'Для обновления только тестового кабинета введите показанный SHA целиком: ' >&2
+IFS= read -r approval </dev/tty || die 'Подтверждение не получено.'
+[[ $approval == "$target" ]] || die 'Обновление не подтверждено.'
+exec 9> "$root/.git/mirlex-cab2-update.lock"
+flock -n 9 || die 'Уже идёт обновление.'
 [[ -z $(git status --porcelain --untracked-files=all) && $(git rev-parse HEAD) == "$previous" ]] ||
  die 'Checkout изменился во время проверки.'
+# Revalidate the exact release after the operator prompt, before any changes.
+[[ $(git ls-remote --exit-code origin "$branch" | cut -f1) == "$tip" ]] ||
+ die 'Ветка PR № 6 изменилась во время подтверждения. Повторите проверку.'
+health && [[ $(runtime) == "$db_connection" ]] && permissions ||
+ die 'Состояние сервиса изменилось во время подтверждения.'
+if [[ -n $scratch ]]; then
+ git fetch --quiet --no-tags "$scratch/repo" refs/heads/verified
+fi
 if (("${#changed_migrations[@]}" > 0)); then
  backup=$(mktemp -d /var/tmp/mirlex-cabinet2-backup.XXXXXXXX)
  printf '%s\n' "$previous" > "$backup/commit"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run only as root in a disposable Linux container with Node.js/npm, PostgreSQL
-# server/client, Git, curl, iproute2 and useradd. npm needs the lockfile cache or registry.
+# server/client, Git, curl, iproute2, script and useradd. npm needs the lockfile cache or registry.
 set -Eeuo pipefail
 [[ $EUID == 0 && -f /.dockerenv ]]
 source_repo=$(cd "$(dirname "$0")/../../.." && pwd -P)
@@ -92,7 +92,7 @@ case "$1" in
    done
   fi
   cd "$TEST_CHECKOUT"
-  runuser -u mirlex_cab2_stage -- sh -c 'echo $$; exec "$1" site/rop-cabinet2/staging/server.mjs >&2' sh "$TEST_ROOT/bin/node" > "$TEST_ROOT/pid" 2>> "$TEST_ROOT/server.log" &
+  setsid runuser -u mirlex_cab2_stage -- sh -c 'echo $$; exec "$1" site/rop-cabinet2/staging/server.mjs >&2' sh "$TEST_ROOT/bin/node" </dev/null > "$TEST_ROOT/pid" 2>> "$TEST_ROOT/server.log" &
   ;;
  stop|start) printf 'Unexpected %s of transient unit\n' "$1" >&2; exit 1;;
 esac
@@ -114,7 +114,14 @@ rm dirty
 chmod 600 "$stage/server.mjs"
 if bash "$test_root/updater" --check "$target"; then exit 33; fi
 chmod 644 "$stage/server.mjs"
-bash "$test_root/updater" "$target"
+if printf '%s\n' "$target" | bash "$test_root/updater" "$target"; then exit 36; fi
+operator() {
+ printf '%s\n' "$2" | script -qec "bash '$test_root/updater' '$1'" /dev/null
+}
+if operator "$target" "$baseline"; then exit 37; fi
+[[ $(git rev-parse HEAD) == "$baseline" && ! -s $test_root/actions ]]
+if git cat-file -e "$target^{commit}" 2>/dev/null; then exit 38; fi
+operator "$target" "$target"
 [[ $(git rev-parse HEAD) == "$target" && $(cat "$test_root/actions") == restart ]]
 runuser -u mirlex_cab2_stage -- test -r "$stage/new-release.mjs"
 backup=$(find "$test_root" -name staging.dump -print -quit)
@@ -131,7 +138,7 @@ git commit -qam 'Broken health check'
 git branch -f "$branch" HEAD
 broken=$(git rev-parse HEAD)
 cd "$TEST_CHECKOUT"
-if bash "$test_root/updater" "$broken"; then exit 32; fi
+if operator "$broken" "$broken"; then exit 32; fi
 [[ $(git rev-parse HEAD) == "$target" && $(wc -l < "$test_root/actions") == 2 ]]
 [[ $(curl -fsS "http://127.0.0.1:$TEST_PORT/healthz") == '{"status":"ok"}' ]]
 [[ $(public_hash) == "$public_before" ]]
