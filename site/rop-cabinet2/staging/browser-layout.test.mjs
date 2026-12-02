@@ -222,6 +222,10 @@ if(selected.includes('chromium')){
    await area.getByRole('button',{name:'История изменений'}).click();
    await area.getByRole('cell',{name:'Архив',exact:true}).waitFor();
    assert.equal(await area.getByRole('row').count(),4);
+   for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    await checkFit(page,width);
+   }
   }finally{await browser.close();}
  });
 }
