@@ -48,6 +48,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await entry('nonEaeu','6301100000',goods,'2026-08-01','ДТ № 39');
   await entry('nonEaeu','6103490001','Брюки мужские или для мальчиков трикотажные или вязаные','2026-10-20','ДТ № 37');
   const last=await entry('nonEaeu','6103490001','Брюки мужские или для мальчиков трикотажные или вязаные','2026-12-20','ДТ № 38');
+  const secondRelease=await entry('nonEaeu','6103490001','Брюки мужские или для мальчиков трикотажные или вязаные','2026-12-21','ДТ № 36','2000');
+  assert.equal(secondRelease.releaseChoices.length,2);
   assert.equal(last.calculation.requiredKg,2700);
   assert.equal(last.calculation.issues.length,0);
   const payment=await entry('payment','','Платёж без подтверждения','2026-12-01','Платёж № 1','5000.25');
@@ -88,10 +90,14 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await workspace.getByRole('button',{name:'Экосбор',exact:true}).click();
   await workspace.getByText('Остаток к уплате после подтверждённых платежей',{exact:true}).waitFor();
   await navigation.locator('[data-section="reports"]').click();
-  const prepare=async(name,card,formId)=>{
+  const prepare=async(name,card,formId,releaseReference)=>{
    const details=workspace.locator('details').filter({has:page.locator('summary').getByText(card,{exact:true})});
    if(!await details.getAttribute('open').then(value=>value!==null))await details.locator('summary').click();
    const row=details.locator('.mx-row').filter({has:page.getByText(name,{exact:true})});
+   if(releaseReference){
+    const select=row.getByRole('combobox',{name:'Поставка для довыпускного расчёта'});
+    await select.selectOption({label:releaseReference});
+   }
    const pending=page.waitForResponse(r=>r.url().includes('form='+formId)&&r.request().method()==='POST');
    await row.getByRole('button',{name:'Подготовить черновик'}).click();
    const result=await pending;
@@ -102,7 +108,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   const annual=await prepare('Расчёт экологического сбора','Расчёт экологического сбора','PP1990_APP1');
   const experiment=await prepare('Годовой расчёт экосбора по эксперименту','Документы эксперимента','PP1990_APP3');
   await prepare('ПП № 750 · Годовая масса','Документы эксперимента','PP750_APP2');
-  await prepare('Довыпускной расчёт для уплаты экосбора','Документы эксперимента','PP1990_APP2');
+  const releaseDraft=await prepare('Довыпускной расчёт для уплаты экосбора','Документы эксперимента','PP1990_APP2','2026-12-21 · ДТ № 36');
+  assert.equal(releaseDraft.prepared.draft.releaseDate,'2026-12-21');
   const notice=await prepare('Уведомление о намерении самостоятельной утилизации','Документы эксперимента','PP750_INTENT_NOTICE');
   assert.equal(notice.revision.version,1);
   const noticeFile=await page.request.get(base+'/api/report?scenario=work&form=PP750_INTENT_NOTICE&version=1&format=html');
@@ -191,6 +198,9 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal(next.profile.name,requisites.name);
   assert.deepEqual(next.state.operations,[]);
   assert.deepEqual(next.history,[]);
+  await page.reload();
+  await workspace.getByRole('combobox',{name:'Отчётный год'}).waitFor();
+  assert.equal(await workspace.getByRole('combobox',{name:'Отчётный год'}).inputValue(),'2027');
   const other=await browser.newPage();
   await other.goto(base);
   assert.equal((await other.request.get(base+oldRoute)).status(),422);

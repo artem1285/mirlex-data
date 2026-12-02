@@ -22,7 +22,7 @@ const stateErrors={STATE_CONFLICT:'Данные изменились. Обнов
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
 let section='organization',kind=selector.value,current,loading=0,reportSection='Формы',accountSection='Журнал',calcSection='Утилизация',agency='Все';
 const openedReports=new Set();
-let workingYear=2026;
+let workingYear=sessionStorage.getItem('mirlex-report-year')==='2027'?2027:2026;
 function node(tag,text,...children){
  const element=document.createElement(tag);
  if(text!=null)element.textContent=text;
@@ -247,7 +247,7 @@ function workingYearControl(year){
   const option=node('option',value+' год');option.value=String(value);select.append(option);
  }
  select.value=String(year);
- select.addEventListener('change',()=>{workingYear=Number(select.value);load().catch(showError);});
+ select.addEventListener('change',()=>{workingYear=Number(select.value);sessionStorage.setItem('mirlex-report-year',select.value);load().catch(showError);});
  return select;
 }
 function overview({record,calculation,year,totals},amount,remaining){
@@ -602,6 +602,14 @@ function settlement({record,calculation,year},amount,remaining){
   if(kind==='work'&&balance?.status==='RECONCILED'&&balance.forms.some(form=>form.paidKopecks!=='0'))
    card.append(styled('div','mx-line mx-row',null,node('span','Остаток к уплате после подтверждённых платежей'),
     node('strong',rub.format(Number(balance.remainingKopecks)/100))));
+  if(kind==='work'&&balance?.status==='RECONCILED'){
+   for(const form of balance.forms.filter(item=>item.overpayment.numerator!=='0')){
+    const parts=form.formId.match(/^APP(\d+)_T(\d+)$/);
+    const label=parts?' · приложение '+parts[1]+', таблица '+parts[2]:'';
+    const excess=Number(form.overpayment.numerator)/Number(form.overpayment.denominator)/100;
+    card.append(node('p','Переплата '+rub.format(excess)+label));
+   }
+  }
   if(kind==='work'&&balance?.status==='BLOCKED')
    card.append(node('p','Сверка платежей недоступна. Проверьте подтверждённые реквизиты платежей.'));
   if(kind==='work'&&calculation.moneyRoundingReviewRequired)
@@ -647,7 +655,7 @@ const reportCatalog=[
  ['refund','Сверка, зачёт и возврат переплаты','ПП № 1990','Росприроднадзор',['PP1990_APP4','PP1990_APP6','PP1990_APP8']]
 ];
 function prepareReport(id){
- const choices=id==='PP1990_APP2'&&kind==='work'?(current.releaseChoices??[]):[];
+ const choices=kind==='work'?(id==='PP1990_APP2'?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
  let release;
  if(choices.length>1){
   release=node('select');
@@ -719,13 +727,12 @@ function reporting({forms,history,year}){
   const isAct=item.report_id.startsWith('act762-');
   const [form,release]=isAct?[item.report_id]:item.report_id.split(':');
   const file=format=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:form,...(release?{release}:{}),version:item.version,format});
-  const htmlOnly=kind==='work'&&['PP1990_APP4','PP1990_APP6','PP1990_APP8',
-   'PP750_APP3','PP750_INTENT_NOTICE','SURETY_299'].includes(item.report_id);
+  const htmlOnly=kind==='work'&&['PP1990_APP4','PP1990_APP6','PP1990_APP8','PP750_APP3','PP750_INTENT_NOTICE','SURETY_299'].includes(form);
   const print=link('HTML',file('html'));
   const previewable=kind==='work'&&!isAct&&(item.report_id.startsWith('PP1990_')||item.report_id.startsWith('PP750_')||htmlOnly);
   const preview=previewable?link('Предпросмотр',file('preview')):null;
   if(preview){preview.target='_blank';preview.rel='noopener';}
-  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(current.releaseChoices?.find(c=>c.id===release)?.reference??release):''),String(item.version),
+  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(([...(current.releaseChoices??[]),...(current.reviewedChoices?.[form]??[])]).find(c=>c.id===release)?.reference??release):''),String(item.version),
    preview?node('span',null,print,' · ',preview):print,htmlOnly?'':link('XLSX',file('xlsx'))];
  });
  if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Печать','Таблица'],historical));
