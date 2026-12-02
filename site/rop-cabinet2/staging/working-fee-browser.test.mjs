@@ -57,6 +57,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal(payment.calculation.paymentBalance.remainingKopecks,last.calculation.feeKopecks);
   assert.equal((await pool.query('select current_database() as name')).rows[0].name,'mirlex_cabinet2_test');
   const cookie=(await page.context().cookies()).find(item=>item.name==='mirlex_demo');
+  assert.ok(cookie?.value,'Browser session cookie must exist');
+  const authenticatedGet=url=>page.request.get(url,{headers:{Cookie:'mirlex_demo='+cookie.value}});
   const organizationId=cookie.value+':work';
   const operation=payment.state.operations.find(row=>row.type==='payment');
   const receipt='bank-receipt-1';
@@ -68,7 +70,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
     paymentDate:operation.date,documentId:receipt,transactionId:'bank-transaction-1',formId:'APP1_T1',
     purpose:'annual_fee',verified:true,accountingReconciled:true,kopecks:'500025'
    }]}]);
-  const receiptResponse=await page.request.get(base+'/api/state?scenario=work');
+  const receiptResponse=await authenticatedGet(base+'/api/state?scenario=work');
   assert.equal(receiptResponse.status(),200,`State after confirmed receipt: ${(await receiptResponse.text()).slice(0,1200)}`);
   const afterReceipt=await receiptResponse.json();
   assert.equal(afterReceipt.calculation.feeKopecks,last.calculation.feeKopecks);
@@ -114,7 +116,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal(releaseDraft.prepared.draft.releaseDate,'2026-12-21');
   const notice=await prepare('Уведомление о намерении самостоятельной утилизации','Документы эксперимента','PP750_INTENT_NOTICE');
   assert.equal(notice.revision.version,1);
-  const noticeFile=await page.request.get(base+'/api/report?scenario=work&form=PP750_INTENT_NOTICE&version=1&format=html');
+  const noticeFile=await authenticatedGet(base+'/api/report?scenario=work&form=PP750_INTENT_NOTICE&version=1&format=html');
   assert.equal(noticeFile.status(),200);
   assert.match(await noticeFile.text(),/Подтвержд|ДТ № 38/);
   assert.equal(annual.revision.version,1);
@@ -125,10 +127,10 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   const artifact=await download;
   assert.match(artifact.suggestedFilename(),/PP1990_APP1.*html/);
   const oldRoute='/api/report?scenario=work&form=PP1990_APP1&version=1&format=html';
-  const original=await (await page.request.get(base+oldRoute)).text();
+  const original=await (await authenticatedGet(base+oldRoute)).text();
   await workspace.getByRole('row').filter({hasText:'Расчёт экологического сбора'})
    .getByRole('link',{name:'Предпросмотр'}).waitFor();
-  const preview=await page.request.get(base+oldRoute.replace('format=html','format=preview'));
+  const preview=await authenticatedGet(base+oldRoute.replace('format=html','format=preview'));
   assert.ok(preview.headers()['content-disposition'].startsWith('inline'));
   assert.match(preview.headers()['content-security-policy'],/sandbox/);
   assert.equal(await preview.text(),original);
@@ -144,7 +146,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   const correction=await prepare('Расчёт экологического сбора','Расчёт экологического сбора','PP1990_APP1');
   assert.equal(correction.revision.version,2);
   assert.equal(correction.revision.previousDigest,annual.revision.digest);
-  assert.equal(await (await page.request.get(base+oldRoute)).text(),original);
+  assert.equal(await (await authenticatedGet(base+oldRoute)).text(),original);
   await navigation.locator('[data-section="accounting"]').click();
   await workspace.locator('article').filter({hasText:'ДТ № 38'}).getByRole('button',{name:'Изменить'}).click();
   await workspace.locator('form [name="quantity"]').fill('1100');
@@ -153,7 +155,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   const releaseState=await (await releaseChange).json();
   assert.equal(releaseState.calculation.requiredKg,changed.calculation.requiredKg);
   assert.ok(!releaseState.forms.includes('PP750_INTENT_NOTICE'));
-  assert.equal((await page.request.get(base+'/api/report?scenario=work&form=PP750_INTENT_NOTICE&version=1&format=html')).status(),200);
+  assert.equal((await authenticatedGet(base+'/api/report?scenario=work&form=PP750_INTENT_NOTICE&version=1&format=html')).status(),200);
   const declaredExport=await entry('export','13.92.11.110','Вывоз одеял','2026-11-20','ДТ вывоз № 1','100');
   const declaredAct=await entry('recycling','13.92.11.110','Утилизация одеял','2026-11-21','Акт утилизации № 1','100');
   assert.equal(declaredExport.record.exportKg,'0');
@@ -186,17 +188,17 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await workspace.getByRole('button',{name:'Экосбор',exact:true}).click();
   await workspace.getByText('Исходные операции и расчёт по позициям',{exact:true}).click();
   await workspace.getByRole('cell',{name:'Выпуск товаров № 42',exact:true}).waitFor();
-  const reviewed=await (await page.request.get(base+'/api/state?scenario=work')).json();
+  const reviewed=await (await authenticatedGet(base+'/api/state?scenario=work')).json();
   assert.equal(reviewed.record.exportKg,'100');
   assert.equal(reviewed.calculation.recycledKg,'100');
   assert.ok(BigInt(reviewed.calculation.feeKopecks)<BigInt(changed.calculation.feeKopecks));
   await navigation.locator('[data-section="reports"]').click();
   assert.equal((await prepare('Расчёт экологического сбора','Расчёт экологического сбора','PP1990_APP1')).revision.version,3);
-  assert.equal(await (await page.request.get(base+oldRoute)).text(),original);
+  assert.equal(await (await authenticatedGet(base+oldRoute)).text(),original);
   await navigation.locator('[data-section="overview"]').click();
   await workspace.getByRole('combobox',{name:'Отчётный год'}).selectOption('2027');
   assert.equal(await workspace.getByRole('combobox',{name:'Отчётный год'}).inputValue(),'2027');
-  const next=await (await page.request.get(base+'/api/state?scenario=work&year=2027')).json();
+  const next=await (await authenticatedGet(base+'/api/state?scenario=work&year=2027')).json();
   assert.equal(next.profile.name,requisites.name);
   assert.deepEqual(next.state.operations,[]);
   assert.deepEqual(next.history,[]);
