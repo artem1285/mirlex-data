@@ -69,6 +69,20 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   calculation:{requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
   reports,reportSources,releaseQuotes,releaseReports,releaseChoices};
  if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
+ const classificationById=new Map();
+ if(verifiedEvidence?.classifications!==undefined){
+  if(verifiedEvidence.verified!==true||verifiedEvidence.organizationId!==organizationId||
+     verifiedEvidence.year!==year||!Array.isArray(verifiedEvidence.classifications)||!Array.isArray(verifiedEvidence.sourceIds)){
+   fail('VERIFIED_CLASSIFICATION_SCOPE');return empty;
+  }
+  for(const entry of verifiedEvidence.classifications){
+   if(!entry||classificationById.has(entry.operationId)||!verifiedEvidence.sourceIds.includes(entry.operationId)||
+      !verifiedEvidence.sourceIds.includes(entry.documentId)||entry.verified!==true){
+    fail('VERIFIED_CLASSIFICATION_SCOPE',entry?.operationId);return empty;
+   }
+   classificationById.set(entry.operationId,entry);
+  }
+ }
  const seenIds=new Set(),seenLines=new Set(),lines=[];
  for(const entry of operations){
   if(!Object.hasOwn(origin,entry.type))continue;
@@ -82,10 +96,14 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const key=JSON.stringify([eventOrigin,entry.reference.trim().toLowerCase(),legal.table,legal.group,legal.code,legal.name]);
   if(seenIds.has(entry.id)||seenLines.has(key)){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
   seenIds.add(entry.id);seenLines.add(key);
+  const confirmed=classificationById.get(entry.id);
+  if(confirmed&&(confirmed.group!==legal.group||confirmed.code!==entry.code)){
+   fail('VERIFIED_CLASSIFICATION_SCOPE',entry.id);continue;
+  }
   const scope=eventOrigin==='import_non_eaeu'&&legal.table===1?
-   match750(experimentList.rows,{tnved:legal.tnved,group:legal.group,identityVerified:true}):null;
+   match750(experimentList.rows,{tnved:legal.tnved,group:legal.group,identityVerified:true,laundryMachine:confirmed?.laundryMachine}):null;
   if(scope?.status==='BLOCKED'){fail(scope.reason,entry.id);continue;}
-  lines.push({entry,legal,origin:eventOrigin,listed:scope?.status==='CANDIDATE'});
+  lines.push({entry,legal,confirmed,origin:eventOrigin,listed:scope?.status==='CANDIDATE'});
  }
  const shipments=new Map();
  for(const line of lines){
@@ -106,7 +124,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const normPercent=group.type==='product'?group.norms?.[year]:packagingNorm[year];
   const legalOkpd=legal.legalOkpd??legal.okpd;
   const tyreEvidence=legal.group===5&&legalOkpd&&!rates.group_5_special.okpd2.includes(legalOkpd)?
-   {verified:true,specialRuleApplies:false}:undefined;
+   {verified:true,specialRuleApplies:false}:legal.group===5?line.confirmed?.tyreEvidence:undefined;
   const rate=lookupRate(rates,year,legal.group,tyreEvidence);
   if(rate.status!=='STAGING_RATE'||!Number.isInteger(normPercent)){fail(rate.reason??'NORM_REQUIRED',entry.id);continue;}
   const fields={...zeroMass,id:entry.id,organizationId,year,table:legal.table,group:legal.group,origin:line.origin,
@@ -128,7 +146,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    }
    continue;
   }
-  const key=JSON.stringify([line.origin,legal.table,legal.group,legal.code,legal.name]);
+  const key=JSON.stringify([line.origin,legal.table,legal.group,legal.code,legal.name,rate.coefficient]);
   const row=aggregates.get(key)??fields;
   aggregates.set(key,row);
   row.grossKg=String(BigInt(row.grossKg)+BigInt(entry.quantity));
@@ -192,13 +210,13 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   for(const row of rows)releaseQuotes[row.id]=kopecks;
   const releaseId=rows[0].id;
   releaseChoices.push({id:releaseId,reference:rows[0].releaseReference,date:releaseDate});
-  releaseReports[releaseId]={input,sourceIds:rows.flatMap(row=>row.sourceRefs)};
+  releaseReports[releaseId]={input,sourceIds:[...new Set([...rows.flatMap(row=>row.sourceRefs),...approved.sourceIds])]};
 
  }
  if(releaseChoices.length===1){
   const selected=releaseReports[releaseChoices[0].id];
   reports.PP1990_APP2=selected.input;
-  reportSources.PP1990_APP2=selected.sourceIds;
+  reportSources.PP1990_APP2=[...new Set([...selected.sourceIds,...approved.sourceIds])];
  }
  if(!calculationRows.length)return result;
  let experimentMassReport,experimentRecyclingReport;

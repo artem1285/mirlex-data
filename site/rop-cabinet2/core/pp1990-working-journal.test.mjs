@@ -197,3 +197,17 @@ test('one act or its line cannot enter through multiple evidence identifiers',()
    allocations:[r.allocation],serverReservationVerified:true}})});
  assert.equal(output.calculation.issues[0].reason,'VERIFIED_ALLOCATION_DOCUMENT_REUSED');
 });
+
+test('official tyre evidence may distinguish coefficients within one catalog classification',()=>{
+ const name='Шины и покрышки пневматические для легковых автомобилей новые';
+ const code='22.11.11.000';
+ const entries=['a','b'].map(id=>operation(id,'production',code,name));
+ const classifications=entries.map(({id:operationId},index)=>({
+  operationId,documentId:'certificate-'+operationId,code,group:5,verified:true,
+  tyreEvidence:{verified:true,specialRuleApplies:true,officialCertificateData:index?'absent':'present'}
+ }));
+ const output=prepare(entries,{verifiedEvidence:reviewed([],['a','b','certificate-a','certificate-b'],{classifications})});
+ assert.equal(output.calculation.issues.length,0);
+ assert.deepEqual(output.calculation.positions.map(r=>r.coefficient),[1,18]);
+ assert.deepEqual(output.calculation.positions.map(r=>r.sourceIds),[['a'],['b']]);
+});
