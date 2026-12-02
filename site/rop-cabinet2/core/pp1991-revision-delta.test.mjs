@@ -16,3 +16,9 @@ test('malformed grams blocked',()=>assert.equal(preview({...base,previousClaims:
 test('same source, different physical line is a source change',()=>{const r=preview({...base,previousClaims:[row('a')],currentClaims:[{...row('a'),lineId:'2'}]});assert.equal(r.status,'STAGING');assert.equal(r.changes[0].kind,'SOURCE_CHANGED');assert.equal(r.changes[0].previousLineId,'1');assert.equal(r.changes[0].currentLineId,'2');});
 test('missing source line identity blocked',()=>{const r=preview({...base,previousClaims:[],currentClaims:[{...row('a'),lineId:''}]});assert.equal(r.reason,'INVALID_CLAIM');});
 test('zero mass blocked to match PP1991 downstream claim gates',()=>{const r=preview({...base,previousClaims:[],currentClaims:[row('a','0')]});assert.equal(r.reason,'INVALID_CLAIM');});
+
+test('same physical source line cannot back two distinct claims',()=>{const r=preview({...base,previousClaims:[],currentClaims:[row('a','20'),row('b','30')]});assert.equal(r.status,'BLOCKED');assert.equal(r.reason,'DUPLICATE_SOURCE_LINE');});
+test('source line identity is collision safe',()=>{const r=preview({...base,previousClaims:[],currentClaims:[{...row('a'),sourceId:'a:b',lineId:'c'},{...row('b'),sourceId:'a',lineId:'b:c'}]});assert.equal(r.status,'STAGING');assert.equal(r.currentGrams,'200');});
+test('whitespace-only physical source IDs are rejected',()=>{const r=preview({...base,previousClaims:[],currentClaims:[{...row('a'),sourceId:'   '}]});assert.equal(r.reason,'INVALID_CLAIM');});
+test('whitespace-only physical line IDs are rejected',()=>{const r=preview({...base,previousClaims:[],currentClaims:[{...row('a'),lineId:'   '}]});assert.equal(r.reason,'INVALID_CLAIM');});
+test('trim-equivalent source line IDs cannot bypass duplicate gate',()=>{const r=preview({...base,previousClaims:[],currentClaims:[row('a'),{...row('b'),sourceId:' s ',lineId:' 1 '}]});assert.equal(r.reason,'DUPLICATE_SOURCE_LINE');});
