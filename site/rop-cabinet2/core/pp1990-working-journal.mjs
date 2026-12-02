@@ -63,11 +63,11 @@ function requiredText(kg,percent){
 }
 
 export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],verifiedEvidence,asOf=new Date().toISOString().slice(0,10)}){
- const issues=[],records=[],reports={},reportSources={},releaseQuotes={};
+ const issues=[],records=[],reports={},reportSources={},releaseQuotes={},releaseReports={},releaseChoices=[];
  const fail=(reason,operationId=null)=>issues.push({reason,operationId});
  const empty={profile,records,record:{grossKg:'0',exportKg:'0'},
   calculation:{requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
-  reports,reportSources,releaseQuotes};
+  reports,reportSources,releaseQuotes,releaseReports,releaseChoices};
  if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
  const seenIds=new Set(),seenLines=new Set(),lines=[];
  for(const entry of operations){
@@ -123,7 +123,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    if(shipment&&experiment750(shipment).beforeRelease){
     const key=JSON.stringify([entry.reference,entry.date]);
     const release=releases.get(key)??[];
-    release.push({...fields,grossKg:entry.quantity,sourceRefs:[entry.id],shipment,preRelease741RouteVerified:true});
+    release.push({...fields,grossKg:entry.quantity,sourceRefs:[entry.id],shipment,releaseReference:entry.reference,preRelease741RouteVerified:true});
     releases.set(key,release);
    }
    continue;
@@ -190,6 +190,9 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    return sum+BigInt(rubles)*100n+BigInt(fraction.padEnd(2,'0'));
   },0n).toString();
   for(const row of rows)releaseQuotes[row.id]=kopecks;
+  const releaseId=rows[0].id;
+  releaseChoices.push({id:releaseId,reference:rows[0].releaseReference,date:releaseDate});
+  releaseReports[releaseId]={input,sourceIds:rows.flatMap(row=>row.sourceRefs)};
   if(releases.size===1)add('PP1990_APP2',input,rows);
  }
  if(!calculationRows.length)return result;

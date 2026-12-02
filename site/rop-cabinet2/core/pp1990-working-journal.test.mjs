@@ -152,3 +152,39 @@ test('experiment supports confirmed prepayment and reserved recycling without do
  const reused=prepare([x],{verifiedEvidence:evidence,confirmedPayments:[{transactionId:'transaction'}]});
  assert.equal(reused.calculation.issues[0].reason,'PREPAYMENT_REUSED_AS_ANNUAL');
 });
+
+test('2027 packaging uses full mass and its own rate year; out-of-period operation is rejected',()=>{
+ const source=operation('w','packaging','16.24.11.110','Поддоны','2027-03-01','Выпуск','1000');
+ const output=prepare([source],{year:2027,asOf:'2027-12-01'});
+ assert.equal(output.calculation.requiredKg,1000);
+ assert.equal(output.calculation.positions[0].year,2027);
+ assert.equal(prepare([source]).calculation.issues[0].reason,'INVALID_OPERATION_MASS_OR_PERIOD');
+});
+
+test('multiple pre-release dates expose independent choices and preserve the annual scope',()=>{
+ const first=operation('a','nonEaeu','6103490001',experiment,'2026-12-20','ДТ 1');
+ const second=operation('b','nonEaeu','6103490001',experiment,'2026-12-21','ДТ 2','2000');
+ const output=prepare([first,second]);
+ assert.equal(output.record.grossKg,'0');
+ assert.equal(output.reports.PP1990_APP2,undefined);
+ assert.deepEqual(output.releaseChoices.map(c=>c.id),['a','b']);
+ assert.deepEqual(output.releaseReports.b.sourceIds,['b']);
+ assert.equal(output.releaseQuotes.b,String(2n*BigInt(output.releaseQuotes.a)));
+});
+
+test('rounding, missing applicable documents and payment coverage keep the exact liability visible',()=>{
+ const producer=operation('p','production','13.92.11.110',goods);
+ const baseline=prepare([producer]);
+ const fee=baseline.calculation.feeKopecks;
+ const payment={transactionId:'payment',organizationId,reportYear:2026,formId:'APP1_T1',
+  verified:true,accountingReconciled:true,purpose:'annual_fee',kopecks:fee};
+ const paid=prepare([producer],{confirmedPayments:[payment]});
+ assert.equal(paid.calculation.paymentBalance.remainingKopecks,'0');
+ assert.equal(paid.calculation.feeKopecks,fee);
+ const unsupported=prepare([producer],{verifiedEvidence:reviewed([],['p'],{
+  decisions:[{documentId:'unavailable',persistentReservationVerified:true}]} )});
+ assert.equal(unsupported.calculation.issues[0].reason,'VERIFIED_OFFSET_DOCUMENT_REQUIRED');
+ const base2027=prepare([operation('pack','packaging','16.24.11.110','Поддоны',
+  '2027-01-01','Выпуск','99999999')],{year:2027,asOf:'2027-12-02'});
+ assert.equal(base2027.calculation.requiredMass.numerator,'99999999');
+});

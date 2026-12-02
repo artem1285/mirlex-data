@@ -19,11 +19,15 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
     evidence.allocationControl.evidence.some(item=>!evidence.sourceIds.includes(item?.documentId))))
   return deny('VERIFIED_ALLOCATION_DOCUMENT_REQUIRED');
  if(evidence.decisions&&(!Array.isArray(evidence.decisions)||
-    evidence.decisions.some(item=>!evidence.sourceIds.includes(item?.documentId))))
+    evidence.decisions.some(item=>!evidence.sourceIds.includes(item?.documentId)||item.persistentReservationVerified!==true)))
   return deny('VERIFIED_OFFSET_DOCUMENT_REQUIRED');
+ if(evidence.priorExports&&(!Array.isArray(evidence.priorExports)||evidence.priorExports.some(item=>
+    !Array.isArray(item?.sourceDocumentIds)||!item.sourceDocumentIds.length||
+    !item.sourceDocumentIds.every(doc=>evidence.sourceIds.includes(doc)))))
+  return deny('VERIFIED_HISTORICAL_EXPORT_DOCUMENT_REQUIRED');
  const sources=new Map([...annual,...experiment].map(r=>[r.id,r]));
  const calculations=new Map(calculationRows.map(r=>[r.id,r]));
- const used=new Set(),exportDocuments=new Set(),paymentDocuments=new Set(),materials=new Set(),confirmations=new Set();
+ const used=new Set(),exportDocuments=new Set(),paymentDocuments=new Set(),materials=new Set(),confirmations=new Set(),priorReports=new Set();
  for(const entry of evidence.positions){
   const r=sources.get(entry?.rowId),c=calculations.get(entry?.rowId);
   if(!r||used.has(r.id)||entry.group!==r.group||entry.grossKg!==r.grossKg||
@@ -92,7 +96,14 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
      return deny('VERIFIED_RECYCLING_MASS',r.id);
     experimentMass(x.priorKg);
    }catch{return deny('VERIFIED_RECYCLING_MASS',r.id);}
-   if(x.priorKg!=='0'&&x.priorReportVerified!==true)return deny('VERIFIED_PRIOR_REPORT_REQUIRED',r.id);
+   if(experimentMass(x.priorKg)>0n){
+    const prior=x.priorCarryover;
+    if(x.priorReportVerified!==true||prior?.verified!==true||prior.persistentReservationVerified!==true||
+       prior.organizationId!==organizationId||prior.year!==year-1||prior.rowId!==r.id||prior.kg!==x.priorKg||
+       !evidence.sourceIds.includes(prior.documentId)||priorReports.has(prior.documentId))
+     return deny('VERIFIED_PRIOR_REPORT_REQUIRED',r.id);
+    priorReports.add(prior.documentId);
+   }
    recycling.set(r.id,{...recycling.get(r.id),...x,...scope,id:'recycle:'+r.id,group:r.group,
     massRowId:r.id,sourceRowId:r.id,calculationRowId:r.id,
     table:c.massInput?Number(c.formId.at(-1)):r.table,sourceVerified:true,recyclingEvidenceVerified:true});
