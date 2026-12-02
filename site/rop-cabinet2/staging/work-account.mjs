@@ -9,19 +9,20 @@ import {year} from './scenario.mjs';
 export const activities=['production','packaging','eaeu','nonEaeu'];
 export const flags=['export','secondary','recycling'];
 const operationTypes=[...activities,...flags,'payment'];
-const goodsByCode=new Map();
+const goodsByCode=new Map(),packagingByCode=new Map();
 for(const row of catalog.data){
- if(row.section!==1||!row.okpd)continue;
- goodsByCode.set(row.okpd,goodsByCode.has(row.okpd)?null:row);
+ if(![1,2].includes(row.section)||!row.okpd)continue;
+ const byCode=row.section===1?goodsByCode:packagingByCode;
+ byCode.set(row.okpd,byCode.has(row.okpd)?null:row);
 }
-export function findProductionGoods(query){
+export function findProductionGoods(query,type){
  const term=query.trim().toLocaleLowerCase('ru');
  if(term.length<2||term.length>150)return [];
  const results=[];
- for(const [code,row] of goodsByCode){
+ for(const [code,row] of type==='packaging'?packagingByCode:goodsByCode){
   if(!row||!(code.startsWith(term)||row.name.toLocaleLowerCase('ru').includes(term)))continue;
   const group=catalog.groups[row.group];
-  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:group.norms[year]});
+  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:row.section===2?75:group.norms[year]});
   if(results.length===30)break;
  }
  return results;
@@ -42,8 +43,8 @@ export function normalizeOperation(input,profile){
  const date=new Date(input.date);
  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date)return null;
  const code=input.code.trim();
- const match=input.type==='production'?goodsByCode.get(code):null;
- if(input.type==='production'&&!match)return null;
+ const match=input.type==='production'?goodsByCode.get(code):input.type==='packaging'?packagingByCode.get(code):null;
+ if(['production','packaging'].includes(input.type)&&!match&&!(input.type==='packaging'&&!code))return null;
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
   name:match?.name??input.name.trim(),date:input.date};
 }
@@ -58,22 +59,23 @@ export function workContext(organizationId,state){
    ...(selected.some(x=>x==='eaeu'||x==='nonEaeu')?['importer']:[])]};
  const goods=new Map();
  for(const entry of operations){
-  if(entry.type!=='production')continue;
-  const match=goodsByCode.get(entry.code);
+  const match=entry.type==='production'?goodsByCode.get(entry.code):entry.type==='packaging'?packagingByCode.get(entry.code):null;
   if(!match)continue;
   const group=catalog.groups[match.group];
-  const row=goods.get(entry.code)??{id:entry.id,name:match.name,okpd:entry.code,group:match.group,
-   normPercent:group.norms[year],grossKg:'0',sourceRefs:[]};
+  const key=entry.type+':'+entry.code;
+  const row=goods.get(key)??{id:entry.id,name:match.name,okpd:entry.code,group:match.group,
+   type:entry.type,normPercent:match.section===2?75:group.norms[year],grossKg:'0',sourceRefs:[]};
   row.grossKg=String(BigInt(row.grossKg)+BigInt(entry.quantity));
   row.sourceRefs.push(entry.id);
-  goods.set(entry.code,row);
+  goods.set(key,row);
  }
  const rows=[...goods.values()];
  const totals={};
  for(const entry of operations)totals[entry.type]=String(BigInt(totals[entry.type]??'0')+BigInt(entry.quantity));
- const unsupported=operations.some(entry=>['packaging','eaeu','nonEaeu'].includes(entry.type));
- let gross=0n,required=0n,fee=[0n,1n],feeUnavailable=unsupported;
+ const unsupported=operations.some(entry=>['eaeu','nonEaeu'].includes(entry.type)||entry.type==='packaging'&&!packagingByCode.get(entry.code));
+ let gross=0n,required=0n,fee=[0n,1n],feeUnavailable=unsupported||rows.some(row=>row.type==='packaging');
  for(const row of rows){
+  if(row.type!=='production')continue;
   gross+=BigInt(row.grossKg);
   const mass=deriveAnnualMass({organizationId,productKey:row.okpd,table:'T1',year,
    grossKg:row.grossKg,exportKg:'0',componentsKg:'0',normPercent:row.normPercent,secondaryMode:'none',
