@@ -25,6 +25,8 @@ umask 077
 cd "$root"
 [[ -O $root && -O $root/.git ]] || die 'Запустите от владельца checkout и .git (на стенде — root).'
 [[ $(git rev-parse --show-toplevel) == "$root" ]] || die 'Неверный каталог checkout.'
+git_dir=$(git rev-parse --absolute-git-dir)
+[[ -d $git_dir && -O $git_dir ]] || die 'Каталог метаданных checkout должен принадлежать владельцу checkout.'
 origin=$(git config --get remote.origin.url)
 case "$origin" in
  https://github.com/artem1285/mirlex-data|https://github.com/artem1285/mirlex-data.git|git@github.com:artem1285/mirlex-data.git|ssh://git@github.com/artem1285/mirlex-data.git) ;;
@@ -167,7 +169,7 @@ tip=$(git ls-remote --exit-code origin "$branch" | cut -f1)
 if ! git cat-file -e "$tip^{commit}" 2>/dev/null; then
  scratch=$(mktemp -d)
  git init --quiet --bare "$scratch/repo"
- printf '%s\n' "$(git rev-parse --absolute-git-dir)/objects" > "$scratch/repo/objects/info/alternates"
+ printf '%s\n' "$(git rev-parse --path-format=absolute --git-path objects)" > "$scratch/repo/objects/info/alternates"
  inspect=(--git-dir="$scratch/repo")
  git "${inspect[@]}" fetch --quiet --no-tags "$origin" "$branch:refs/heads/verified"
 fi
@@ -218,7 +220,7 @@ $dry && { printf 'Предварительная проверка пройден
 printf 'Для обновления только тестового кабинета введите показанный SHA целиком: ' >&2
 IFS= read -r approval </dev/tty || die 'Подтверждение не получено.'
 [[ $approval == "$target" ]] || die 'Обновление не подтверждено.'
-exec 9> "$root/.git/mirlex-cab2-update.lock"
+exec 9> "$git_dir/mirlex-cab2-update.lock"
 flock -n 9 || die 'Уже идёт обновление.'
 [[ -z $(git status --porcelain --untracked-files=all) && $(git rev-parse HEAD) == "$previous" ]] ||
  die 'Checkout изменился во время проверки.'

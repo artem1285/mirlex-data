@@ -55,7 +55,9 @@ git rm -q "$migration"
 git commit -qam 'Earlier staging version'
 branch=codex/cabinet2-browser-integration
 git branch -f "$branch" HEAD
-git clone -q -b "$branch" "$test_root/upstream" "$test_root/checkout"
+git clone -q -b "$branch" "$test_root/upstream" "$test_root/primary"
+git -C "$test_root/primary" worktree add -q --detach "$test_root/checkout"
+[[ -f $test_root/checkout/.git ]]
 export TEST_CHECKOUT="$test_root/checkout"
 git -C "$TEST_CHECKOUT" remote set-url origin https://github.com/artem1285/mirlex-data.git
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$test_root/upstream.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/artem1285/mirlex-data.git
@@ -121,6 +123,14 @@ operator() {
 if operator "$target" "$baseline"; then exit 37; fi
 [[ $(git rev-parse HEAD) == "$baseline" && ! -s $test_root/actions ]]
 if git cat-file -e "$target^{commit}" 2>/dev/null; then exit 38; fi
+lock=$(git rev-parse --absolute-git-dir)/mirlex-cab2-update.lock
+(
+ exec 8>"$lock"
+ flock -n 8
+ if operator "$target" "$target" 8>&- > "$test_root/blocked.log"; then exit 39; fi
+ grep -q 'Уже идёт обновление.' "$test_root/blocked.log"
+)
+[[ $(git rev-parse HEAD) == "$baseline" && ! -s $test_root/actions ]]
 operator "$target" "$target"
 [[ $(git rev-parse HEAD) == "$target" && $(cat "$test_root/actions") == restart ]]
 runuser -u mirlex_cab2_stage -- test -r "$stage/new-release.mjs"
@@ -142,4 +152,5 @@ if operator "$broken" "$broken"; then exit 32; fi
 [[ $(git rev-parse HEAD) == "$target" && $(wc -l < "$test_root/actions") == 2 ]]
 [[ $(curl -fsS "http://127.0.0.1:$TEST_PORT/healthz") == '{"status":"ok"}' ]]
 [[ $(public_hash) == "$public_before" ]]
-printf 'Root checkout, real PostgreSQL peer, public isolation, umask and transient-unit restart/rollback passed.\n'
+[[ $(git -C "$test_root/primary" rev-parse HEAD) == "$baseline" ]]
+printf 'Linked root worktree, lock contention, real PostgreSQL peer, public isolation, umask and transient-unit restart/rollback passed.\n'
