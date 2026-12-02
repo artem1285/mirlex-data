@@ -5,7 +5,9 @@ const status=root.querySelector('#status');
 const selector=root.querySelector('#scenario');
 if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
 const sections=[...root.querySelectorAll('[data-section]')];
-const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации'};
+const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
+ PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
+ PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
 const stateErrors={STATE_CONFLICT:'Данные изменились. Обновите страницу перед сохранением.',
  EXPERIMENT_MASS_PRECISION:'Для учебной поставки укажите массу, кратную 10 кг.',
  ACTIVITY_REQUIRED:'Выберите хотя бы один вид деятельности.',
@@ -26,8 +28,10 @@ const stateErrors={STATE_CONFLICT:'Данные изменились. Обнов
  INVALID_INPUT:'Укажите название и положительную массу в целых килограммах.',
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
 let section='organization',kind=selector.value,current,loading=0,reportSection='Формы',accountSection='Журнал',calcSection='Утилизация',agency='Все';
-const isWorking=()=>kind==='work'||kind==='training';
+const isWorking=()=>['work','training'].includes(kind);
 const openedReports=new Set();
+let workingYear=2026;
+try{if(sessionStorage.getItem('mirlex-report-year')==='2027')workingYear=2027;}catch{}
 function node(tag,text,...children){
  const element=document.createElement(tag);
  if(text!=null)element.textContent=text;
@@ -46,7 +50,7 @@ function link(label,href){
  return result;
 }
 function endpoint(path,params={},scenario=kind){
- return './api/'+path+'?'+new URLSearchParams({scenario,...params});
+ return './api/'+path+'?'+new URLSearchParams({scenario,...(['work','training'].includes(scenario)?{year:workingYear}:{}),...params});
 }
 async function request(path,method='GET',data){
  const response=await fetch(path,{method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
@@ -98,7 +102,7 @@ function loginForm(){
   try{
    await request(endpoint('session',{},'work'),'POST',Object.fromEntries(new FormData(form)));
    form.reset();
-   if(kind==='work')await load(true);
+   if(isWorking())await load(true);
   }catch(error){showError(error);}
   finally{submit.disabled=false;}
  });
@@ -284,6 +288,17 @@ function progress(currentKg,required){
  bar.setAttribute('aria-label','Выполнение норматива утилизации');
  return bar;
 }
+function workingYearControl(year){
+ if(!isWorking())return node('p',year+' год');
+ const select=node('select');
+ select.setAttribute('aria-label','Отчётный год');
+ for(const value of [2026,2027]){
+  const option=node('option',value+' год');option.value=String(value);select.append(option);
+ }
+ select.value=String(year);
+ select.addEventListener('change',()=>{workingYear=Number(select.value);try{sessionStorage.setItem('mirlex-report-year',select.value);}catch{}load().catch(showError);});
+ return select;
+}
 function overview({record,calculation,year,totals},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
  const percent=required?Math.min(100,Math.round(recycled/required*100)):isWorking()&&!Number(record.grossKg)?null:100;
@@ -291,20 +306,21 @@ function overview({record,calculation,year,totals},amount,remaining){
 
  const line=(label,value)=>styled('div','mx-line mx-row',null,node('span',label),node('strong',value));
  return [
-  styled('div','mx-line',null,node('h2','Обзор'),node('p',year+' год')),node('p','Сводные данные и ближайшие сроки'),
-  styled('div','mx-grid',null,stat('Учтено товаров',kg(isWorking()?['production','packaging','eaeu','nonEaeu'].reduce((sum,key)=>sum+Number(totals[key]??0),0):record.grossKg)),
+  styled('div','mx-line',null,node('h2','Обзор'),workingYearControl(year)),node('p','Сводные данные и ближайшие сроки'),
+  styled('div','mx-grid',null,stat(isWorking()?'Учтено товаров и упаковки':'Учтено товаров',kg(isWorking()?
+    ['production','packaging','eaeu','nonEaeu'].reduce((sum,key)=>sum+Number(totals[key]??0),0):record.grossKg)),
    stat(isWorking()?'Вывоз по журналу':'Вывезено из России',kg(isWorking()?totals.export??0:record.exportKg)),
    stat('Нужно утилизировать',kg(required)),stat(isWorking()?'Утилизация по журналу':'Утилизировано',kg(isWorking()?totals.recycling??0:recycled))),
   styled('article','mx-card',null,node('p','Выполнение норматива утилизации'),
    styled('div','mx-line',null,node('strong',percent==null?'Нет данных':percent+'%'),node('p',kg(recycled)+' из '+kg(required))),
-   ...(percent==null?[]:[progress(recycled,required)]),line('Осталось утилизировать',kg(remaining)),line('Экологический сбор по примеру',amount),
-   node('p',isWorking()?'Предварительный расчёт по производству товаров.':'Массы и реквизиты учебного учёта.'),styled('div','mx-card-action',null,
+   ...(percent==null?[]:[progress(recycled,required)]),line('Осталось утилизировать',kg(remaining)),line(isWorking()?'Экологический сбор':'Экологический сбор по примеру',amount),
+   node('p',isWorking()?'Расчёт по активным операциям журнала.':'Массы и реквизиты учебного учёта.'),styled('div','mx-card-action',null,
     button('Посмотреть расчёт',()=>{calcSection='Утилизация';navigate('calculation');}))),
   styled('div','mx-actions',null,button('Загрузить данные',()=>{accountSection='Загрузка документов';navigate('accounting');}),
    button('＋ Добавить данные',()=>{accountSection='Журнал';navigate('accounting');workspace.querySelector('.mx-dark')?.click();})),
   styled('article','mx-card',null,node('h3','Отчётность и сроки'),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Росприроднадзор'),
-    node('p',kind==='experiment'?'Эксперимент № 750 · отдельный порядок':'До 15 апреля 2027 г. · общий порядок')),
+    node('p',kind==='experiment'?'Эксперимент № 750 · отдельный порядок':'До 15 апреля '+(year+1)+' г. · общий порядок')),
     button('Открыть',()=>{reportSection='Формы';navigate('reports');})),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Требования и уведомления'),node('p','Ответы ведомствам и контроль сроков')),
     button('Открыть',()=>{reportSection='Требования';navigate('reports');}))),
@@ -550,6 +566,13 @@ function operationEditor(entry,allowed){
  const document=selectField('documentId',[['','Документ не выбран'],...current.documents.map(item=>[item.id,item.name])],entry?.documentId);
  if(!entry?.documentId)document.value='';
  const quantity=field('Количество, кг или руб. для платежа','quantity',entry?.quantity??'','number');
+ const quantityInput=quantity.querySelector('input');
+ const updateQuantityUnit=()=>{
+  quantityInput.step=select.value==='payment'?0.01:1;
+  quantityInput.min=select.value==='payment'?0.01:1;
+ };
+ select.addEventListener('change',updateQuantityUnit);
+ updateQuantityUnit();
  const code=field('Код ОКПД 2 / ТН ВЭД','code',entry?.code??'');
  code.querySelector('input').required=false;
  const submit=node('button','Сохранить операцию');
@@ -706,25 +729,62 @@ function settlement({record,calculation,year},amount,remaining){
    node('p','Из массы товаров исключается учтённый вывоз. К оставшейся массе применяется норматив, затем вычитается зачтённая утилизация.'));
   const fee=button('Посмотреть сумму экосбора',()=>{calcSection='Экосбор';render();});
   fee.className='mx-wide';
-  card.append(node('h3','Расчёт по товарам'),node('p',isWorking()?'Предварительный расчёт по производству товаров. Вычеты и зачёт требуют подтверждённых документов.':'Учебный пример'),
-   readonly('Общая масса товаров, кг',record.grossKg),readonly('Вывезено из России, кг',record.exportKg),
+  card.append(node('h3',isWorking()?'Расчёт по товарам и упаковке':'Расчёт по товарам'),node('p',isWorking()?'Предварительный расчёт по активным операциям. Вычеты и зачёт требуют подтверждённых документов.':'Учебный пример'),
+   readonly(isWorking()?'Общая масса товаров и упаковки, кг':'Общая масса товаров, кг',record.grossKg),readonly('Вывезено из России, кг',record.exportKg),
    styled('div','mx-line',null,node('span','Масса после исключения экспорта'),
     node('strong',kg(Number(record.grossKg)-Number(record.exportKg)))),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Норматив утилизации'),node('p','Товары · '+year+' год')),
     node('strong',isWorking()?'По группам':calculation.normPercent+'%')),
    styled('div','mx-line',null,node('strong','Нужно утилизировать'),node('strong',kg(calculation.requiredKg))),
-   readonly('Утилизировано, кг',calculation.recycledKg),node('p',isWorking()?'Подтверждённая утилизация пока не подключена.':'Масса по учебному акту поступает из учёта.'),
+   readonly('Утилизировано, кг',calculation.recycledKg),node('p',isWorking()?'Зачёт учитывает только подтверждённые акты и зарезервированную массу.':'Масса по учебному акту поступает из учёта.'),
    progress(Number(calculation.recycledKg),Number(calculation.requiredKg)),
    styled('div','mx-row',null,node('p','Осталось утилизировать'),node('strong',kg(remaining)),
-    node('p',isWorking()&&!Number(record.grossKg)?'Добавьте производственную операцию в учёте.':remaining?'Остаток учитывается при расчёте экосбора.':'✓ Норматив выполнен полностью.')),
+    node('p',isWorking()&&!Number(record.grossKg)?'Добавьте операцию производства или ввоза в учёте.':remaining?'Остаток учитывается при расчёте экосбора.':'✓ Норматив выполнен полностью.')),
    fee,details);
  }else if(calcSection==='Экосбор'){
-  card.append(node('h3','Экологический сбор'),node('strong',amount),node('p',isWorking()?'Предварительный расчёт по производству товаров.':'Расчёт по учебным данным.'),
+  card.append(node('h3','Экологический сбор'),node('strong',amount),node('p',isWorking()?'Расчёт по активным операциям журнала.':'Расчёт по учебным данным.'),
    button('Перейти к отчётности',()=>{reportSection='Формы';navigate('reports');}));
+  const balance=calculation.paymentBalance;
+  if(isWorking()&&balance?.status==='RECONCILED'&&balance.forms.some(form=>form.paidKopecks!=='0'))
+   card.append(styled('div','mx-line mx-row',null,node('span','Остаток к уплате после подтверждённых платежей'),
+    node('strong',rub.format(Number(balance.remainingKopecks)/100))));
+  if(isWorking()&&balance?.status==='RECONCILED'){
+   for(const form of balance.forms.filter(item=>item.overpayment.numerator!=='0')){
+    const parts=form.formId.match(/^APP(\d+)_T(\d+)$/);
+    const label=parts?' · приложение '+parts[1]+', таблица '+parts[2]:'';
+    const excess=Number(form.overpayment.numerator)/Number(form.overpayment.denominator)/100;
+    card.append(node('p','Переплата '+rub.format(excess)+label));
+   }
+  }
+  if(isWorking()&&balance?.status==='BLOCKED')
+   card.append(node('p','Сверка платежей недоступна. Проверьте подтверждённые реквизиты платежей.'));
+  if(isWorking()&&calculation.moneyRoundingReviewRequired)
+   card.append(node('p','Округление суммы требует проверки перед выпуском формы.'));
  }else{
   card.append(node('h3','Нормативная база MIRLEX'),node('p','Базовые ставки и коэффициенты · ПП № 1041 · редакция '+calculation.sourceRevision),
    isWorking()?table(['Товар','Группа','Норматив'],current.records.map(row=>[row.name,String(row.group),row.normPercent+' %'])):
    node('p','Норматив группы № '+record.group+' на '+year+' год · '+calculation.normPercent+' %.'));
+ }
+ if(isWorking()){
+  const messages={
+   VERIFIED_JOURNAL_EVIDENCE_OUTDATED:'Подтверждение относится к прежней версии операции. В расчёте оно не учтено.',
+   VERIFIED_JOURNAL_EVIDENCE_AMBIGUOUS:'В учёте несколько активных подтверждений. Уточните применимую версию.',
+   CLASSIFICATION_REQUIRED:'Проверьте код и наименование товара или упаковки.',
+   PACKAGING_SHIPMENT_LINK_REQUIRED:'Укажите реквизиты поставки, к которой относится упаковка.',
+   DUPLICATE_OPERATION_LINE:'В журнале повторяется строка одного первичного документа.',
+   TYRE_SCOPE_UNVERIFIED:'Для применения ставки нужны подтверждённые сведения о шинах и сертификате.',
+   REPORT_ORGANIZATION_REQUIRED:'Заполните реквизиты организации для выпуска документа.',
+   OVER_ALLOCATED:'Предъявленная к зачёту масса превышает подтверждённую.'
+  };
+  const reasons=new Set([calculation.evidenceWarning,calculation.reportWarning,...(calculation.issues??[]).map(issue=>issue.reason)].filter(Boolean));
+  for(const reason of reasons)card.append(node('p',messages[reason]??'Проверьте подтверждённые данные ('+reason+').'));
+  if(calcSection==='Экосбор'&&calculation.positions?.length){
+   const ratio=x=>Number(x.numerator)/Number(x.denominator);
+   card.append(node('details',null,node('summary','Исходные операции и расчёт по позициям'),
+    table(['Позиция','Форма и группа','Масса к зачёту','Ставка, руб./т × коэффициент','Источники'],
+     calculation.positions.map(p=>[p.name,p.formId+' · '+p.group,kg(ratio(p.creditedKg)),
+      p.baseRubPerTonne+' × '+p.coefficient,p.sourceIds.map(id=>current.state.operations.find(op=>op.id===id)?.reference??id).join(', ')]))));
+  }
  }
  return [...children,card];
 }
@@ -733,24 +793,34 @@ const reportCatalog=[
  ['742','Отчётность об утилизации','ПП № 742','Росприроднадзор',['PP742_APP1']],
  ['fee','Расчёт экологического сбора','ПП № 1990','Росприроднадзор',['PP1990_APP1']],
  ['1486','Подтверждение экспорта','ПП № 1486','Росприроднадзор',[]],
- ['750','Документы эксперимента','ПП № 750','Росприроднадзор',['PP750_APP2','PP750_APP3']],
+ ['750','Документы эксперимента','ПП № 750','Росприроднадзор',['PP750_APP2','PP750_APP3','PP1990_APP2','PP1990_APP3','PP750_INTENT_NOTICE','SURETY_299']],
  ['868','Сведения о товарах и упаковке','ПП № 868','Росприроднадзор',[]],
  ['capacity','Подтверждение возможности производства','ПП № 1991','Минпромторг',[]],
  ['secondary','Подтверждение использования вторсырья для РОП','ПП № 1991, 1901','Минпромторг',[]],
  ['share','Подтверждение доли вторичного сырья','ПП № 1991, 681; распоряжения № 2094-р, 2330-р','Минпромторг',[]],
- ['refund','Сверка, зачёт и возврат переплаты','ПП № 1990','Росприроднадзор',[]]
+ ['refund','Сверка, зачёт и возврат переплаты','ПП № 1990','Росприроднадзор',['PP1990_APP4','PP1990_APP6','PP1990_APP8']]
 ];
 function prepareReport(id){
+ const choices=isWorking()?(id==='PP1990_APP2'?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
+ let release;
+ if(choices.length>1){
+  release=node('select');
+  release.setAttribute('aria-label','Поставка для довыпускного расчёта');
+  for(const choice of choices){
+   const option=node('option',choice.date+' · '+choice.reference);
+   option.value=choice.id;release.append(option);
+  }
+ }
  const action=button('Подготовить черновик',async()=>{
   action.disabled=true;
   const selected=kind;
   try{
-   const saved=await request(endpoint('report',{form:id},selected),'POST');
+   const saved=await request(endpoint('report',{form:id,...(release?{release:release.value}:{})},selected),'POST');
    if(selected===kind){await load();status.textContent='Сохранена версия '+saved.revision.version+'.';}
   }catch(error){if(selected===kind)showError(error);}
   finally{action.disabled=false;}
  });
- return styled('div','mx-line mx-row',null,node('span',formNames[id]),action);
+ return styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:[]),action);
 }
 function calendar(year){
  const title='Апрель '+(year+1);
@@ -793,7 +863,7 @@ function reporting({forms,history,year}){
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
     ...(available.length?available.map(prepareReport):[node('p',ids.length?
-     (isWorking()?(key==='741'?'Нужны полные реквизиты и поддерживаемые записи российского производства товаров или упаковки.':'Формирование по рабочим данным пока не подключено.'):'Форма недоступна для выбранного учебного сценария.'):'Формирование в этом кабинете пока не подключено.')]));
+     (isWorking()?(key==='741'?'Нужны полные реквизиты и классифицированные операции общего порядка.':'Для формы нужны применимые операции и подтверждающие сведения.'):'Форма недоступна для выбранного учебного сценария.'):'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
    details.addEventListener('toggle',()=>{if(details.open)openedReports.add(key);else openedReports.delete(key);});
    children.push(details);
@@ -801,11 +871,15 @@ function reporting({forms,history,year}){
  }
  const historical=history.filter(item=>item.report_id.startsWith('act762-')===(reportSection==='Документы')).map(item=>{
   const isAct=item.report_id.startsWith('act762-');
-  const file=(format,preview=false)=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:item.report_id,version:item.version,format,...(preview?{preview:1}:{})});
-  const preview=link('Предпросмотр',file('html',true));
-  Object.assign(preview,{target:'_blank',rel:'noopener noreferrer'});
-  return [isAct?'Акт утилизации № 762':formNames[item.report_id],String(item.version),
-   preview,link('HTML',file('html')),link('XLSX',file('xlsx'))];
+  const [form,release]=isAct?[item.report_id]:item.report_id.split(':');
+  const file=(format,preview=false)=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:form,...(release?{release}:{}),version:item.version,format,...(preview?{preview:1}:{})});
+  const htmlOnly=isWorking()&&['PP1990_APP4','PP1990_APP6','PP1990_APP8','PP750_APP3','PP750_INTENT_NOTICE','SURETY_299'].includes(form);
+  const print=link('HTML',file('html'));
+  const previewable=isWorking()&&!isAct&&(item.report_id.startsWith('PP1990_')||item.report_id.startsWith('PP750_')||htmlOnly);
+  const preview=link('Предпросмотр',previewable?file('preview'):file('html',true));
+  if(preview){preview.target='_blank';preview.rel='noopener';}
+  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(([...(current.releaseChoices??[]),...(current.reviewedChoices?.[form]??[])]).find(c=>c.id===release)?.reference??release):''),String(item.version),
+   preview,print,htmlOnly?'':link('XLSX',file('xlsx'))];
  });
  if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Просмотр','Печать','Таблица'],historical));
  return children;
@@ -817,7 +891,7 @@ function render(){
  }
  const {calculation}=current;
  const amount=calculation.feeKopecks==null?'Расчёт недоступен':rub.format(Number(calculation.feeKopecks)/100);
- const remaining=Math.max(0,Number(calculation.requiredKg)-Number(calculation.recycledKg));
+ const remaining=calculation.remainingKg==null?Math.max(0,Number(calculation.requiredKg)-Number(calculation.recycledKg)):Number(calculation.remainingKg);
  const screens={organization,overview,accounting,calculation:settlement,reports:reporting};
  workspace.replaceChildren(...screens[section](current,amount,remaining));
 }

@@ -214,6 +214,24 @@ if(selected.includes('chromium')){
    await visit(page,'calculation','РОП-Расчёт');
    await area.getByText('450 кг',{exact:true}).first().waitFor();
    await visit(page,'reports','РОП-Отчётность');
+   await area.getByRole('button',{name:'Документы',exact:true}).click();
+   await area.locator('summary').getByText('Проверка акта № 762',{exact:true}).click();
+   await area.getByRole('checkbox',{name:'Утилизация на собственной инфраструктуре'}).check();
+   const actTemplate='./api/training-file?scenario=training&file=act.tsv';
+   const actBytes=await page.evaluate(async url=>Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer())),actTemplate);
+   await area.locator('input[type=file]').setInputFiles({name:'act.tsv',mimeType:'text/tab-separated-values',buffer:Buffer.from(actBytes)});
+   for(const [name,value] of Object.entries({actNumber:'А-762-01',actDate:'2026-03-01',place:'Площадка',
+    periodStart:'2026-02-01',periodEnd:'2026-02-28',executorIdentity:'ООО Испытание',executorInn:'1234567890',
+    executorOgrn:'1234567890123',executorOkved:'38.32',executorOkato:'12345678',executorRegisteredAddress:'Испытательная площадка',
+    executorRepresentative:'Эколог',executorAuthority:'Устав',registryNumber:'test-762',licenseDetailsOrNotRequired:'Испытательный реквизит'}))
+    await area.locator('input[name="'+name+'"]').fill(value);
+   await area.getByRole('button',{name:'Проверить структуру акта'}).click();
+   await area.getByText('Сопоставление пройдено на синтетических сведениях.').waitFor();
+   await area.getByRole('button',{name:'Сохранить технический черновик'}).click();
+   await area.getByText('Сохранена версия 1. Масса к зачёту не принята.').waitFor();
+   await area.getByRole('button',{name:'Версии технических черновиков'}).click();
+   await area.getByRole('cell',{name:'А-762-01',exact:true}).waitFor();
+   await area.getByRole('button',{name:'Формы',exact:true}).click();
    await area.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
    await area.getByRole('button',{name:'Подготовить черновик'}).click();
    await area.getByRole('heading',{name:'История черновиков'}).waitFor();

@@ -14,8 +14,12 @@ import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
 import {savePreparedReport,exportSavedReport} from '../server/report-workflow.mjs';
-import {activities,flags,findProductionGoods,normalizeOperation,validateSelections,workContext} from './work-account.mjs';
-import {availableForms,scenarioContext,scenarios,year} from './scenario.mjs';
+import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
+import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
+import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
+import {loadWorkingPayments} from '../server/pp1990-working-payments.mjs';
+import {activities,flags,findProductionGoods,normalizeOperation,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
+import {availableForms,scenarioContext,scenarios,year as defaultYear} from './scenario.mjs';
 
 const require=createRequire(import.meta.url);
 const {Pool}=require(process.env.MIRLEX_PG_PACKAGE||'pg');
@@ -30,6 +34,7 @@ if((await pool.query('select current_database() as name')).rows[0].name!=='mirle
 await pool.query(await readFile(new URL('../server/report-revisions.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('../server/act-originals.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('./work-schema.sql',import.meta.url),'utf8'));
+await pool.query(await readFile(new URL('../server/pp1990-750-accounting.sql',import.meta.url),'utf8'));
 const registryPath=process.env.MIRLEX_CABINET2_REGISTRY_FILE;
 async function matchStoredRegistry(act,training){
  if(!training&&!registryPath)return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_REQUIRED'};
@@ -76,7 +81,7 @@ async function body(req,limit=4096){
  try{return JSON.parse(raw);}catch{throw blocked('INVALID_INPUT');}
 }
 
-function sendReport(res,output,preview=false){
+function sendReport(res,output,{preview=false}={}){
  if(output.status!=='STAGING_EXPORT_PACKAGE')return reply(res,422,output);
  const inline=preview&&output.mime==='text/html;charset=utf-8';
  if(inline)res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
@@ -130,9 +135,12 @@ const server=http.createServer(async(req,res)=>{
    return res.end(file.content);
   }
   const working=kind==='work'||training;
+  const selectedYear=url.searchParams.get('year');
+  const year=working&&selectedYear!==null?Number(selectedYear):defaultYear;
+  if(![2026,2027].includes(year))throw blocked('REPORT_YEAR_UNSUPPORTED',422);
   if(!working&&!Object.hasOwn(scenarios,kind))throw blocked('UNKNOWN_SCENARIO',404);
   if(working&&url.pathname==='/api/catalog'&&req.method==='GET')
-   return reply(res,200,{items:findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'))});
+   return reply(res,200,{items:findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});
   const token=req.headers.cookie?.match(/(?:^|;\s*)mirlex2_session=([^;]+)/)?.[1];
   if(!training&&working&&mirlexAuth&&url.pathname==='/api/session'&&req.method==='POST'){
    const data=await body(req);
@@ -159,9 +167,13 @@ const server=http.createServer(async(req,res)=>{
    verifySourceOwnership:async(client,{scope,sourceIds})=>{
     if(!await authorize(scope))return false;
     if(working){
-     const result=await client.query(`select count(*)::int as count
-      from mirlex2_demo_scenario, jsonb_array_elements(operations) as operation
-      where organization_id=$1 and operation->>'id'=any($2::text[])`,[organizationId,sourceIds]);
+     const result=await client.query(`select count(distinct source_id)::int as count from (
+      select operation->>'id' as source_id from mirlex2_demo_scenario, jsonb_array_elements(operations) as operation
+       where organization_id=$1 and operation->>'id'=any($2::text[])
+      union
+      select source_id from mirlex2_pp1990_750_source where organization_id=$1 and report_year=$3
+       and source_id=any($2::text[]) and verified is true
+      ) as sources`,[organizationId,sourceIds,year]);
      return result.rows[0].count===sourceIds.length;
     }
     for(const id of sourceIds){
@@ -242,7 +254,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(working&&url.pathname==='/api/operation-history'&&req.method==='GET'){
    const id=url.searchParams.get('id');
-   if(!state.operations.some(item=>item.id===id))throw blocked('OPERATION_NOT_FOUND',404);
+   if(!state.operations.some(item=>item.id===id&&operationYear(item)===year))throw blocked('OPERATION_NOT_FOUND',404);
    const {rows}=await pool.query('select version,snapshot,created_at from mirlex2_operation_history where organization_id=$1 and operation_id=$2 order by version desc',[organizationId,id]);
    return reply(res,200,{history:rows});
   }
@@ -250,16 +262,16 @@ const server=http.createServer(async(req,res)=>{
    const edit=await body(req);
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    if(edit?.version!==state.version)throw blocked('STATE_CONFLICT',409);
-   const existing=state.operations.find(item=>item.id===edit.id);
+   const existing=state.operations.find(item=>item.id===edit.id&&operationYear(item)===year);
    if(edit.id!=null&&!existing)throw blocked('OPERATION_NOT_FOUND',404);
    if(existing?.archived)throw blocked('OPERATION_ARCHIVED',422);
    if(edit.archive===true&&!existing)throw blocked('OPERATION_NOT_FOUND',404);
-   const profile=workContext(organizationId,state).profile;
+   const profile=workContext(organizationId,state,[],{},year).profile;
    if(existing){
     if(activities.includes(existing.type))profile.activities=[...profile.activities,existing.type];
     if(flags.includes(existing.type))profile.flags=[...profile.flags,existing.type];
    }
-   const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,profile);
+   const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,profile,year);
    if(!op)throw blocked('INVALID_OPERATION',422);
    const id=existing?.id??randomUUID();
    if(edit.archive!==true&&edit.documentId){
@@ -309,13 +321,23 @@ const server=http.createServer(async(req,res)=>{
    if(result.rowCount!==1)throw blocked('STATE_CONFLICT',409);
    state=await loadState();
   }
-  const context=()=>working?workContext(organizationId,state):scenarioContext(organizationId,kind,state);
+  const reviewed=working&&reviewedWorkingDocuments({pool,database,authorize:(_client,scope)=>authorize(scope),
+   organizationId,year,session,operations:workingPeriod(state,year)});
+  const context=async()=>{
+   if(!working)return scenarioContext(organizationId,kind,state);
+   const scope={pool,organizationId,year,operations:workingPeriod(state,year)};
+   const [payments,evidence]=await Promise.all([loadWorkingPayments(scope),loadWorkingEvidence(scope)]);
+   return workContext(organizationId,state,payments,evidence,year);
+  };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals}=context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices}=await context();
    const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
-   return reply(res,200,{state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),training,contracts:working?await contracts():[],forms:Object.keys(reports)});
+   const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),training,contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+    ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[])
+   ])]});
   }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
    const {rows}=await pool.query(`select act_id as id,version,snapshot from mirlex2_act_intake
@@ -390,24 +412,63 @@ const server=http.createServer(async(req,res)=>{
   const actId=url.searchParams.get('act');
   if(url.pathname==='/api/act'&&req.method==='GET'&&/^act762-[a-f0-9]{64}$/.test(actId)){
    return sendReport(res,await exportSavedReport({session,request:{organizationId,year,reportId:actId,
-    version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},authorize,readSavedRevision:database.readSavedRevision}),url.searchParams.get('preview')==='1');
+    version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},authorize,readSavedRevision:database.readSavedRevision}),{preview:url.searchParams.get('preview')==='1'});
   }
   const formId=url.searchParams.get('form');
-  if(url.pathname==='/api/report'&&Object.hasOwn(availableForms,formId)){
-   const reportRequest={organizationId,year,formId,reportId:formId,sourceIds:availableForms[formId]};
+  const generatedExperimentRecycling=working&&url.pathname==='/api/report'&&formId==='PP750_APP3'&&
+   req.method==='POST'?(await context()).reports.PP750_APP3:null;
+  if(reviewed&&url.pathname==='/api/report'&&isReviewedWorkingForm(formId)&&!generatedExperimentRecycling){
+   const shipment=['PP750_INTENT_NOTICE','SURETY_299'].includes(formId)?url.searchParams.get('release'):null;
+   if(shipment!==null&&!sessionId.test(shipment))throw blocked('INVALID_RELEASE_SCOPE',422);
+   const request={organizationId,year,reportId:shipment?formId+':'+shipment:formId,formId};
    if(req.method==='POST'){
-    const {reports}=context();
-    if(!Object.hasOwn(reports,formId))throw blocked('FORM_OUTSIDE_SCENARIO',422);
-    if(working)reportRequest.sourceIds=reports[formId].rows.flatMap(row=>row.sourceRefs);
+    const available=await reviewed.available((await context()).releaseQuotes);
+    const sourceIds=shipment?available.choices[formId]?.find(c=>c.id===shipment)?.sourceIds:available.sources[formId];
+    if(!sourceIds)throw blocked('FORM_OUTSIDE_SCENARIO',422);
+    const saved=await reviewed.save({...request,sourceIds});
+    return reply(res,saved.status==='DOCUMENT_SAVED'?201:422,saved);
+   }
+   if(req.method==='GET'){
+    const format=url.searchParams.get('format');
+    if(!['html','preview'].includes(format))throw blocked('FORMAT_UNAVAILABLE',422);
+    const version=Number(url.searchParams.get('version'));
+    let output=await reviewed.download({...request,version});
+    if(formId==='PP750_APP3'&&output.status==='BLOCKED'&&Number.isSafeInteger(version)&&version>0){
+     const saved=await database.readSavedRevision({...request,version,subjectId:session.subjectId,permission:'rop:draft:read'});
+     if(saved?.prepared?.formId===formId)output=print1990Or750Form(saved.prepared);
+    }
+    if(output.status!=='DOCUMENT_READY')return reply(res,422,output);
+    return sendReport(res,{...output,status:'STAGING_EXPORT_PACKAGE',encoding:'utf8'},{preview:format==='preview'});
+   }
+  }
+  if(url.pathname==='/api/report'&&(Object.hasOwn(availableForms,formId)||working&&['PP1990_APP2','PP1990_APP3'].includes(formId))){
+   const release=working&&formId==='PP1990_APP2'?url.searchParams.get('release'):null;
+   if(release!==null&&!sessionId.test(release))throw blocked('INVALID_RELEASE_SCOPE',422);
+   const reportRequest={organizationId,year,formId,reportId:release?formId+':'+release:formId,sourceIds:availableForms[formId]};
+   if(req.method==='POST'){
+    const {reports,reportSources,releaseReports}=await context();
+    const selected=release&&Object.hasOwn(releaseReports,release)?releaseReports[release]:null;
+    const input=release?selected?.input:reports[formId];
+    if(!input)throw blocked('FORM_OUTSIDE_SCENARIO',422);
+    if(working)reportRequest.sourceIds=selected?.sourceIds??reportSources[formId];
     const saved=await savePreparedReport({session,request:reportRequest,authorize,database,
-     loadReportContext:async scope=>({...scope,authenticated:true,serverEvidenceVerified:true,input:reports[formId]})});
+     loadReportContext:async scope=>({...scope,authenticated:true,serverEvidenceVerified:true,input})});
     return reply(res,saved.status==='STAGING_SAVED_REPORT'?201:422,saved);
    }
    if(req.method==='GET'){
     const version=Number(url.searchParams.get('version'));
-    const output=await exportSavedReport({session,request:{...reportRequest,version,format:url.searchParams.get('format')},
+    const format=url.searchParams.get('format');
+    if(working&&supports1990Or750Form(formId)&&['html','preview'].includes(format)){
+     if(!Number.isSafeInteger(version)||version<1)throw blocked('EXPORT_REQUEST_REQUIRED',422);
+     const saved=await database.readSavedRevision({...reportRequest,version,subjectId:session.subjectId,permission:'rop:draft:read'});
+     if(saved?.prepared?.formId!==formId)throw blocked('SAVED_REVISION_SCOPE',422);
+     const output=print1990Or750Form(saved.prepared);
+     if(output.status!=='DOCUMENT_READY')return reply(res,422,output);
+     return sendReport(res,{...output,status:'STAGING_EXPORT_PACKAGE',encoding:'utf8'},{preview:format==='preview'});
+    }
+    const output=await exportSavedReport({session,request:{...reportRequest,version,format},
      authorize,readSavedRevision:database.readSavedRevision});
-    return sendReport(res,output,url.searchParams.get('preview')==='1');
+    return sendReport(res,output,{preview:url.searchParams.get('preview')==='1'});
    }
   }
   throw blocked('NOT_FOUND',404);

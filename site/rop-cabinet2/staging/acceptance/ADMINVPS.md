@@ -47,6 +47,7 @@ psql -X -v ON_ERROR_STOP=1 -c 'SELECT current_schema()'
 psql -X -v ON_ERROR_STOP=1 -f site/rop-cabinet2/server/report-revisions.sql
 psql -X -v ON_ERROR_STOP=1 -f site/rop-cabinet2/server/act-originals.sql
 psql -X -v ON_ERROR_STOP=1 -f site/rop-cabinet2/staging/work-schema.sql
+psql -X -v ON_ERROR_STOP=1 -f site/rop-cabinet2/server/pp1990-750-accounting.sql
 sudo systemctl start mirlex-cabinet2-staging
 curl --fail --silent --show-error http://127.0.0.1:3000/healthz
 ```
