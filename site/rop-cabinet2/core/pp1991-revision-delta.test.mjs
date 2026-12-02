@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {preview1991ClaimRevisionDelta as preview} from './pp1991-revision-delta.mjs';
 const base={organizationId:'org',year:2026,procedure:'ROP_SECONDARY',previousRevision:'v1',currentRevision:'v2'};
-const row=(claimId,grams='100',sourceId='s')=>({organizationId:'org',year:2026,procedure:'ROP_SECONDARY',claimId,grams,sourceId,evidenceVerified:true});
+const row=(claimId,grams='100',sourceId='s')=>({organizationId:'org',year:2026,procedure:'ROP_SECONDARY',claimId,grams,sourceId,lineId:'1',evidenceVerified:true});
 test('add and remove claims with exact signed delta',()=>{const r=preview({...base,previousClaims:[row('a','200')],currentClaims:[row('b','50')]});assert.equal(r.status,'STAGING');assert.equal(r.deltaGrams,'-150');assert.deepEqual(r.changes.map(x=>x.kind),['REMOVED','ADDED']);});
 test('source replacement is not silently unchanged',()=>{const r=preview({...base,previousClaims:[row('a','100','old')],currentClaims:[row('a','100','new')]});assert.equal(r.changes[0].kind,'SOURCE_CHANGED');assert.equal(r.deltaGrams,'0');});
 test('exact 24-digit mass',()=>{const r=preview({...base,previousClaims:[],currentClaims:[row('a','999999999999999999999999')]});assert.equal(r.currentGrams,'999999999999999999999999');});
@@ -13,3 +13,6 @@ test('cross procedure blocked',()=>assert.equal(preview({...base,previousClaims:
 test('same revision blocked including whitespace',()=>assert.equal(preview({...base,currentRevision:' v1 ',previousClaims:[],currentClaims:[]}).reason,'INVALID_CONTEXT'));
 test('empty revisions allowed as no-op preview',()=>{const r=preview({...base,previousClaims:[],currentClaims:[]});assert.equal(r.status,'STAGING');assert.equal(r.deltaGrams,'0');});
 test('malformed grams blocked',()=>assert.equal(preview({...base,previousClaims:[],currentClaims:[row('a','1.5')]}).reason,'INVALID_CLAIM'));
+test('same source, different physical line is a source change',()=>{const r=preview({...base,previousClaims:[row('a')],currentClaims:[{...row('a'),lineId:'2'}]});assert.equal(r.status,'STAGING');assert.equal(r.changes[0].kind,'SOURCE_CHANGED');assert.equal(r.changes[0].previousLineId,'1');assert.equal(r.changes[0].currentLineId,'2');});
+test('missing source line identity blocked',()=>{const r=preview({...base,previousClaims:[],currentClaims:[{...row('a'),lineId:''}]});assert.equal(r.reason,'INVALID_CLAIM');});
+test('zero mass blocked to match PP1991 downstream claim gates',()=>{const r=preview({...base,previousClaims:[],currentClaims:[row('a','0')]});assert.equal(r.reason,'INVALID_CLAIM');});
