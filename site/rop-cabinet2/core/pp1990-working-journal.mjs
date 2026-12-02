@@ -193,7 +193,12 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const releaseId=rows[0].id;
   releaseChoices.push({id:releaseId,reference:rows[0].releaseReference,date:releaseDate});
   releaseReports[releaseId]={input,sourceIds:rows.flatMap(row=>row.sourceRefs)};
-  if(releases.size===1)add('PP1990_APP2',input,rows);
+
+ }
+ if(releaseChoices.length===1){
+  const selected=releaseReports[releaseChoices[0].id];
+  reports.PP1990_APP2=selected.input;
+  reportSources.PP1990_APP2=selected.sourceIds;
  }
  if(!calculationRows.length)return result;
  let experimentMassReport,experimentRecyclingReport;
@@ -214,7 +219,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  }
  const bundle=calculateBlock2Bundle({organizationId,year,rows:calculationRows,
   serverEvidenceVerified:true,decisions:approved.decisions,priorExports:approved.priorExports??[],
-  allocationControl:approved.allocationControl},rates);
+  allocationControl:approved.allocationControl,guaranteeClaims:approved.guaranteeClaims??[]},rates);
  if(bundle.status==='BLOCKED'){fail(bundle.reason,bundle.rowId);return result;}
  const settlement=bundle.results.settlement;
  calculation.feeKopecks=settlement.totalPayableKopecks;
@@ -282,7 +287,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
     rows:experiment.map(r=>approved.recycling.get(r.id)).filter(Boolean)},experiment);
   }
   add('PP1990_APP3',{...verifiedContext,submissionDate,rateData:rates,massReport:experimentMassReport,
-   recyclingReport:experimentRecyclingReport,calculation:bundle,
+   recyclingReport:experimentRecyclingReport,calculation:bundle,guaranteeReportDocuments:approved.guaranteeReportDocuments??[],
    rows:experiment.map(r=>({sourceRowId:r.id,calculationRowId:r.id,table:r.table,group:r.group,tyreEvidence:r.tyreEvidence,
     securityDocument:approved.security.get(r.id)}))},experiment);
  }

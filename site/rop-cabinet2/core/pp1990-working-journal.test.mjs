@@ -188,3 +188,12 @@ test('rounding, missing applicable documents and payment coverage keep the exact
   '2027-01-01','Выпуск','99999999')],{year:2027,asOf:'2027-12-02'});
  assert.equal(base2027.calculation.requiredMass.numerator,'99999999');
 });
+
+test('one act or its line cannot enter through multiple evidence identifiers',()=>{
+ const source=operation('p','production','13.92.11.110',goods);
+ const r=confirmedRecycling('p','100');
+ const output=prepare([source],{verifiedEvidence:reviewed([r.position],['p',r.documentId],{
+  allocationControl:{evidence:[r.source,{...r.source,id:'alias',documentLineId:'line-1'}],
+   allocations:[r.allocation],serverReservationVerified:true}})});
+ assert.equal(output.calculation.issues[0].reason,'VERIFIED_ALLOCATION_DOCUMENT_REUSED');
+});

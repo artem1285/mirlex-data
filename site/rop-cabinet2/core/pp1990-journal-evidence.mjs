@@ -15,9 +15,17 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
     !Array.isArray(evidence.attachments)||!evidence.attachments.every(a=>a?.verified===true&&
      a.organizationId===organizationId&&evidence.sourceIds.includes(a.documentId)&&typeof a.name==='string'&&a.name.trim()))
   return deny('VERIFIED_JOURNAL_EVIDENCE_SCOPE');
- if(evidence.allocationControl&&(!Array.isArray(evidence.allocationControl.evidence)||
-    evidence.allocationControl.evidence.some(item=>!evidence.sourceIds.includes(item?.documentId))))
-  return deny('VERIFIED_ALLOCATION_DOCUMENT_REQUIRED');
+ if(evidence.allocationControl){
+  const entries=evidence.allocationControl.evidence;
+  if(!Array.isArray(entries)||entries.some(item=>!evidence.sourceIds.includes(item?.documentId)||
+     item.documentLineId!==undefined&&!id(item.documentLineId)))
+   return deny('VERIFIED_ALLOCATION_DOCUMENT_REQUIRED');
+  const documents=new Set(entries.map(item=>JSON.stringify([item.documentId,item.documentLineId??null])));
+  if(documents.size!==entries.length)return deny('VERIFIED_ALLOCATION_DOCUMENT_REUSED');
+  const wholeDocuments=new Set(entries.filter(item=>item.documentLineId===undefined).map(item=>item.documentId));
+  if(entries.some(item=>item.documentLineId!==undefined&&wholeDocuments.has(item.documentId)))
+   return deny('VERIFIED_ALLOCATION_DOCUMENT_REUSED');
+ }
  if(evidence.decisions&&(!Array.isArray(evidence.decisions)||
     evidence.decisions.some(item=>!evidence.sourceIds.includes(item?.documentId)||item.persistentReservationVerified!==true)))
   return deny('VERIFIED_OFFSET_DOCUMENT_REQUIRED');
@@ -25,6 +33,12 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
     !Array.isArray(item?.sourceDocumentIds)||!item.sourceDocumentIds.length||
     !item.sourceDocumentIds.every(doc=>evidence.sourceIds.includes(doc)))))
   return deny('VERIFIED_HISTORICAL_EXPORT_DOCUMENT_REQUIRED');
+ if(evidence.guaranteeClaims!==undefined&&(!Array.isArray(evidence.guaranteeClaims)||
+    !Array.isArray(evidence.guaranteeReportDocuments)||
+    evidence.guaranteeReportDocuments.some(d=>!evidence.sourceIds.includes(d?.id))||
+    evidence.guaranteeClaims.some(claim=>!Array.isArray(claim?.guarantees)||
+      claim.guarantees.some(g=>!evidence.sourceIds.includes(g?.id)))))
+  return deny('VERIFIED_GROUP_SECURITY_DOCUMENT_REQUIRED');
  const sources=new Map([...annual,...experiment].map(r=>[r.id,r]));
  const calculations=new Map(calculationRows.map(r=>[r.id,r]));
  const used=new Set(),exportDocuments=new Set(),paymentDocuments=new Set(),materials=new Set(),confirmations=new Set(),priorReports=new Set();
@@ -114,5 +128,5 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
  }
  return {status:'BOUND',recycling,security,sourceIds:evidence.sourceIds,attachments:evidence.attachments,
   allocationControl:evidence.allocationControl,decisions:evidence.decisions??[],priorExports:evidence.priorExports??[],
-  prepaymentKeys:paymentDocuments};
+  prepaymentKeys:paymentDocuments,guaranteeClaims:evidence.guaranteeClaims,guaranteeReportDocuments:evidence.guaranteeReportDocuments};
 }
