@@ -2,6 +2,9 @@ import catalog from '../../../rop-2414.json' with {type:'json'};
 import rates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
 import experimentList from '../data/pp750-list.staging.json' with {type:'json'};
 import {build1990App2Draft} from './pp1990-report.mjs';
+import {attachWorkingEvidence} from './pp1990-journal-evidence.mjs';
+import {addMoney,readMoney,subtractMoney} from './exact-money.mjs';
+import {build742Draft} from './pp742-report.mjs';
 import {build741Draft} from './pp741-report.mjs';
 import {build750Draft} from './pp750-report.mjs';
 import {calculateBlock2Bundle} from './block2-bundle.mjs';
@@ -59,7 +62,7 @@ function requiredText(kg,percent){
  return String(n/100n)+(n%100n?'.'+String(n%100n).padStart(2,'0').replace(/0$/,''):'');
 }
 
-export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],asOf=new Date().toISOString().slice(0,10)}){
+export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],verifiedEvidence,asOf=new Date().toISOString().slice(0,10)}){
  const issues=[],records=[],reports={},reportSources={},releaseQuotes={};
  const fail=(reason,operationId=null)=>issues.push({reason,operationId});
  const empty={profile,records,record:{grossKg:'0',exportKg:'0'},
@@ -165,9 +168,14 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  if(issues.length)return result;
  const profileReady=!!reportOrganization(profile,organizationId);
  const context={organizationId,year,organization:profile,serverEvidenceVerified:true,attachments:[]};
+ const approved=attachWorkingEvidence({evidence:verifiedEvidence,organizationId,year,annual,experiment,calculationRows});
+ if(approved.status==='BLOCKED'){fail(approved.reason,approved.rowId);return result;}
+ const verifiedContext={...context,attachments:approved.attachments};
  const submissionDate=(year+1)+'-04-15';
  function add(form,input,rows){
-  reports[form]=input;reportSources[form]=[...new Set(rows.flatMap(r=>r.sourceRefs))];
+  reports[form]=input;
+  reportSources[form]=[...new Set([...rows.flatMap(r=>r.sourceRefs),
+   ...(form==='PP1990_APP2'?[]:approved.sourceIds)])];
  }
  if(profileReady)for(const rows of releases.values()){
   const releaseDate=rows[0].releaseDate;
@@ -185,34 +193,95 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   if(releases.size===1)add('PP1990_APP2',input,rows);
  }
  if(!calculationRows.length)return result;
+ let experimentMassReport,experimentRecyclingReport;
+ if(profileReady&&experiment.length){
+  experimentMassReport=build750Draft({...verifiedContext,appendix:2,rows:experiment});
+  if(experimentMassReport.status==='BLOCKED'){fail(experimentMassReport.reason,experimentMassReport.rowId);return result;}
+  const rows=experiment.map(r=>approved.recycling.get(r.id)).filter(Boolean);
+  if(rows.length){
+   experimentRecyclingReport=build750Draft({...verifiedContext,appendix:3,rows,massReport:experimentMassReport});
+   if(experimentRecyclingReport.status==='BLOCKED'){fail(experimentRecyclingReport.reason,experimentRecyclingReport.rowId);return result;}
+   for(const table of experimentRecyclingReport.tables)for(const r of table.rows){
+    const row=calculationRows.find(c=>c.id===r.sourceRefs[0]);
+    row.experimentAmounts.creditedKg=r.cells.find(cell=>cell.key==='creditedKg').value;
+   }
+  }
+ }else if(experiment.some(r=>approved.recycling.has(r.id))){
+  fail('REPORT_ORGANIZATION_REQUIRED');return result;
+ }
  const bundle=calculateBlock2Bundle({organizationId,year,rows:calculationRows,
-  serverEvidenceVerified:true,decisions:[]},rates);
+  serverEvidenceVerified:true,decisions:approved.decisions,priorExports:approved.priorExports??[],
+  allocationControl:approved.allocationControl},rates);
  if(bundle.status==='BLOCKED'){fail(bundle.reason,bundle.rowId);return result;}
- calculation.feeKopecks=bundle.results.settlement.totalPayableKopecks;
- calculation.moneyRoundingReviewRequired=bundle.results.settlement.moneyRoundingReviewRequired;
- calculation.paymentBalance=reconcile1990Payments({organizationId,year,
-  settlement:bundle.results.settlement,payments:confirmedPayments});
+ const settlement=bundle.results.settlement;
+ calculation.feeKopecks=settlement.totalPayableKopecks;
+ calculation.moneyRoundingReviewRequired=settlement.moneyRoundingReviewRequired;
+ let required=[0n,1n],credited=[0n,1n],prepaid=[0n,1n];
+ const decimal=value=>{
+  const [whole,fraction='']=value.split('.');
+  return readMoney({numerator:whole+fraction,denominator:String(10n**BigInt(fraction.length))});
+ };
+ calculation.positions=settlement.details.map(detail=>{
+  const row=calculationRows.find(r=>r.id===detail.id);
+  const position=records.find(r=>r.id===detail.id);
+  const actual=[...annual,...experiment].find(r=>r.id===detail.id);
+  const exp=row.experimentAmounts;
+  const norm=exp?decimal(exp.requiredKg):readMoney(detail.requiredKgExact);
+  const credit=exp?decimal(exp.creditedKg):readMoney(detail.creditedKgExact);
+  const payment=exp?decimal(exp.prepaidKg):[0n,1n];
+  required=addMoney(required,norm);credited=addMoney(credited,credit);prepaid=addMoney(prepaid,payment);
+  const rate=lookupRate(rates,year,row.group,row.tyreEvidence);
+  const mass=fraction=>({numerator:String(fraction[0]),denominator:String(fraction[1])});
+  return {id:position.id,name:position.name,group:row.group,origin:position.origin,formId:row.formId,
+   sourceIds:position.sourceRefs,evidenceIds:approved.sourceIds,year,normPercent:position.normPercent,
+   grossKg:position.grossKg,exportKg:actual.exportKg,requiredKg:mass(norm),creditedKg:mass(credit),
+   prepaidKg:mass(payment),remainingKg:mass(subtractMoney(subtractMoney(norm,credit),payment)),
+   baseRubPerTonne:rate.baseRubPerTonne,coefficient:rate.coefficient,rateRevision:rate.revision,
+   accrued:detail.grossFeeKopecks??detail.gross,nextYearCandidateKg:detail.nextYearCandidateKgExact??null};
+ });
+ const display=([n,d])=>Number(n)/Number(d);
+ calculation.requiredKg=display(required);
+ calculation.requiredKgExact=String(display(required));
+ calculation.requiredMass={numerator:String(required[0]),denominator:String(required[1])};
+ calculation.recycledKg=String(display(credited));
+ calculation.remainingKg=String(display(subtractMoney(subtractMoney(required,credited),prepaid)));
+ calculation.settlementForms=settlement.forms;
+ result.record.exportKg=String([...annual,...experiment].reduce((sum,r)=>sum+BigInt(r.exportKg),0n));
+ if(confirmedPayments.some(p=>approved.prepaymentKeys?.has(p.transactionId)||approved.prepaymentKeys?.has(p.documentId))){
+  fail('PREPAYMENT_REUSED_AS_ANNUAL');return result;
+ }
+ calculation.paymentBalance=reconcile1990Payments({organizationId,year,settlement,payments:confirmedPayments});
  if(calculation.paymentBalance.status==='BLOCKED')fail(calculation.paymentBalance.reason);
- if(!profileReady)return result;
+ if(!profileReady){calculation.reportWarning='REPORT_ORGANIZATION_REQUIRED';return result;}
  if(annual.length){
-  const source={...context,rows:annual};
+  const source={...verifiedContext,rows:annual};
   const massReport=build741Draft({...source,appendix:1});
   if(massReport.status==='BLOCKED')fail(massReport.reason,massReport.rowId);
   else{
    add('PP741_APP1',source,annual);
-   add('PP1990_APP1',{...context,submissionDate,massReport,calculation:bundle,
-    rows:annual.map(r=>({massRowId:r.id,calculationRowId:r.id,table:r.table===2?3:1}))},annual);
+   const mapping=annual.map(r=>({massRowId:r.id,calculationRowId:r.id,
+    table:Number(calculationRows.find(c=>c.id===r.id).formId.at(-1))}));
+   let recyclingReport;
+   if(annual.some(r=>approved.recycling.has(r.id))){
+    recyclingReport=build742Draft({...verifiedContext,appendix:1,massReport,calculation:bundle,
+     rows:annual.map((r,index)=>({id:'recycle:'+r.id,organizationId,year,group:r.group,...mapping[index],
+      sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'0',priorKg:'0',selfRecycledKg:'0',contractRecycledKg:'0',
+      ...approved.recycling.get(r.id)}))});
+    if(recyclingReport.status==='BLOCKED'){fail(recyclingReport.reason,recyclingReport.rowId);return result;}
+   }
+   add('PP1990_APP1',{...verifiedContext,submissionDate,massReport,recyclingReport,calculation:bundle,rows:mapping},annual);
   }
  }
- if(experiment.length){
-  const source={...context,rows:experiment};
-  const massReport=build750Draft({...source,appendix:2});
-  if(massReport.status==='BLOCKED')fail(massReport.reason,massReport.rowId);
-  else{
-   add('PP750_APP2',source,experiment);
-   add('PP1990_APP3',{...context,submissionDate,rateData:rates,massReport,calculation:bundle,
-    rows:experiment.map(r=>({sourceRowId:r.id,calculationRowId:r.id,table:r.table,group:r.group,tyreEvidence:r.tyreEvidence}))},experiment);
+ if(experimentMassReport){
+  add('PP750_APP2',{...verifiedContext,rows:experiment},experiment);
+  if(experimentRecyclingReport){
+   add('PP750_APP3',{...verifiedContext,massReport:experimentMassReport,
+    rows:experiment.map(r=>approved.recycling.get(r.id)).filter(Boolean)},experiment);
   }
+  add('PP1990_APP3',{...verifiedContext,submissionDate,rateData:rates,massReport:experimentMassReport,
+   recyclingReport:experimentRecyclingReport,calculation:bundle,
+   rows:experiment.map(r=>({sourceRowId:r.id,calculationRowId:r.id,table:r.table,group:r.group,tyreEvidence:r.tyreEvidence,
+    securityDocument:approved.security.get(r.id)}))},experiment);
  }
  return result;
 }

@@ -86,3 +86,69 @@ test('group 5 uses the ordinary coefficient only outside the special OKPD list',
  assert.equal(special.calculation.feeKopecks,null);
  assert.equal(special.calculation.issues[0].reason,'TYRE_SCOPE_UNVERIFIED');
 });
+
+function confirmedRecycling(rowId,kg){
+ const documentId='act-'+rowId;
+ return {documentId,position:{rowId,group:1,grossKg:'1000',recycling:{
+  verified:true,documentIds:[documentId],currentKg:kg,priorKg:'0',selfRecycledKg:'0',contractRecycledKg:kg,
+  registryNumber:'Р-1',actRefs:'Акт 1',contractRefs:'Договор 1',outputName:'Изделие',outputOkpd:'22.22.19',outputKg:kg}},
+  source:{id:documentId,documentId,maximumKg:kg,officialVerified:true,registryVerified:true,
+   classificationVerified:true,legalPeriodVerified:true,documentVerified:true},
+  allocation:{id:'alloc-'+rowId,evidenceId:documentId,kg,reportingYear:year,obligationId:rowId,
+   periodEligibilityVerified:true,groupEligibilityVerified:true,carryoverEligibilityVerified:true,externalPriorUseChecked:true}};
+}
+function reviewed(positions,ids,extra={}){
+ return {verified:true,organizationId,year,positions,sourceIds:ids,attachments:[],...extra};
+}
+test('confirmed export and reserved recycling flow through annual fee and evidence trail',async()=>{
+ const source=operation('p','production','13.92.11.110',goods);
+ for(const [kg,remaining,excess] of [['100','140','0'],['240','0','0'],['280','0','40']]){
+  const r=confirmedRecycling('p',kg);
+  r.position.export={kg:'200',verified:true,documentId:'export-doc',reference:'ДТ 1',exporter:'Самостоятельно'};
+  const evidence=reviewed([r.position],['p','export-doc',r.documentId],{
+   allocationControl:{evidence:[r.source],allocations:[r.allocation],serverReservationVerified:true}});
+  const output=prepare([source],{verifiedEvidence:evidence});
+  assert.equal(output.calculation.issues.length,0,JSON.stringify(output.calculation.issues));
+  assert.equal(output.record.exportKg,'200');
+  assert.equal(output.calculation.requiredKg,240);
+  assert.equal(output.calculation.remainingKg,remaining);
+  assert.equal(output.calculation.positions[0].nextYearCandidateKg.numerator,excess);
+  assert.ok(output.reportSources.PP1990_APP1.includes(r.documentId));
+  assert.equal((await report(output,'PP1990_APP1')).status,'STAGING_PREPARED_REPORT');
+  const duplicate=prepare([source],{verifiedEvidence:{...evidence,allocationControl:{
+   ...evidence.allocationControl,allocations:[r.allocation,{...r.allocation,id:'duplicate'}]}}});
+  assert.equal(duplicate.calculation.feeKopecks,null);
+ }
+});
+test('confirmed secondary-material record uses PP1901 and routes to Appendix 1 table 2',async()=>{
+ const source=operation('p','production','13.92.11.110',goods);
+ const secondary={name:'Вторичное сырьё',code:'13.10',kg:'500',share:'0.5',documentId:'decision',
+  input:{organizationId,year,productKey:'p',section:1,origin:'production_rf',baseMassGrams:'1000000',normPercent:30,
+   materials:[{id:'m1',kind:'primary',usedGrams:'500000',verified:true},
+    {id:'m2',kind:'secondary',origin:'RF',alreadyCredited:false,usedGrams:'500000',verified:true}],
+   confirmation:{verified:true,kind:'ROP_1991',reference:'Решение',organizationId,productKey:'p',year,
+    confirmedBaseGrams:'1000000',eligibleGrams:'500000',totalGrams:'1000000',date:'2026-11-25'}}};
+ const output=prepare([source],{verifiedEvidence:reviewed([{rowId:'p',group:1,grossKg:'1000',secondary}],
+  ['p','decision','m1','m2'])});
+ assert.equal(output.calculation.issues.length,0,JSON.stringify(output.calculation.issues));
+ assert.equal(output.calculation.requiredKg,150);
+ const result=await report(output,'PP1990_APP1');
+ assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);
+ assert.equal(result.draft.tables[1].rows.length,1);
+});
+test('experiment supports confirmed prepayment and reserved recycling without double payment',async()=>{
+ const x=operation('x','nonEaeu','6103490001',experiment);
+ const r=confirmedRecycling('x','100');
+ r.position.prepayment={kg:'50',reference:'Платёж до выпуска',verified:true,documentId:'payment',transactionId:'transaction'};
+ const evidence=reviewed([r.position],['x',r.documentId,'payment'],{allocationControl:{evidence:[r.source],
+  allocations:[r.allocation],serverReservationVerified:true}});
+ const output=prepare([x],{verifiedEvidence:evidence});
+ assert.equal(output.calculation.issues.length,0,JSON.stringify(output.calculation.issues));
+ assert.equal(output.calculation.remainingKg,'150');
+ for(const formId of ['PP750_APP3','PP1990_APP3']){
+  const result=await report(output,formId);
+  assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);
+ }
+ const reused=prepare([x],{verifiedEvidence:evidence,confirmedPayments:[{transactionId:'transaction'}]});
+ assert.equal(reused.calculation.issues[0].reason,'PREPAYMENT_REUSED_AS_ANNUAL');
+});
