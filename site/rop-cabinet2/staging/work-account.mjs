@@ -6,19 +6,20 @@ import {year} from './scenario.mjs';
 export const activities=['production','packaging','eaeu','nonEaeu'];
 export const flags=['export','secondary','recycling'];
 const operationTypes=[...activities,...flags,'payment'];
-const goodsByCode=new Map();
+const goodsByCode=new Map(),packagingByCode=new Map();
 for(const row of catalog.data){
- if(row.section!==1||!row.okpd)continue;
- goodsByCode.set(row.okpd,goodsByCode.has(row.okpd)?null:row);
+ if(![1,2].includes(row.section)||!row.okpd)continue;
+ const byCode=row.section===1?goodsByCode:packagingByCode;
+ byCode.set(row.okpd,byCode.has(row.okpd)?null:row);
 }
-export function findProductionGoods(query){
+export function findProductionGoods(query,type,reportYear=year){
  const term=query.trim().toLocaleLowerCase('ru');
  if(term.length<2||term.length>150)return [];
  const results=[];
- for(const [code,row] of goodsByCode){
+ for(const [code,row] of type==='packaging'?packagingByCode:goodsByCode){
   if(!row||!(code.startsWith(term)||row.name.toLocaleLowerCase('ru').includes(term)))continue;
   const group=catalog.groups[row.group];
-  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:group.norms[year]});
+  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:row.section===2?(reportYear===2026?75:100):group.norms[reportYear]});
   if(results.length===30)break;
  }
  return results;
@@ -44,8 +45,8 @@ export function normalizeOperation(input,profile,reportYear=year){
  const date=new Date(input.date);
  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date)return null;
  const code=input.code.trim();
- const match=input.type==='production'?goodsByCode.get(code):null;
- if(input.type==='production'&&!match)return null;
+ const match=input.type==='production'?goodsByCode.get(code):input.type==='packaging'?packagingByCode.get(code):null;
+ if(['production','packaging'].includes(input.type)&&!match&&!(input.type==='packaging'&&!code))return null;
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
   name:match?.name??input.name.trim(),date:input.date,reportYear};
 }

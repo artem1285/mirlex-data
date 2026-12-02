@@ -184,6 +184,15 @@ if(selected.includes('chromium')){
     buffer:Buffer.from('%PDF-1.4\n% test primary document\n%%EOF')});
    await area.getByRole('button',{name:'Сохранить документ'}).click();
    await area.locator('summary').getByText('Накладная.pdf',{exact:true}).waitFor();
+   await area.locator('summary').getByText('Договоры',{exact:true}).click();
+   await area.getByRole('button',{name:'Добавить договор'}).click();
+   for(const [name,value] of Object.entries({number:'Д-26-01',date:'2026-01-10',start:'2026-01-10',end:'2026-12-29',
+    partyName:'ООО Переработка',partyInn:'1234567890'}))
+    await area.locator('input[name="'+name+'"]').fill(value);
+   await area.locator('select[name=documentId]').selectOption({label:'Накладная.pdf'});
+   await area.getByRole('button',{name:'Сохранить договор'}).click();
+   await page.getByText('Версия договора сохранена.').waitFor();
+
    await area.getByRole('button',{name:'Журнал',exact:true}).click();
 
    await area.getByRole('button',{name:'Добавить',exact:false}).click();
@@ -191,6 +200,7 @@ if(selected.includes('chromium')){
     date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',quantity:'1000',reference:'Накладная № 42'
    }))await area.locator('input[name="'+name+'"]').fill(value);
    await area.locator('select[name=documentId]').selectOption({label:'Накладная.pdf'});
+   await area.locator('select[name=contract]').selectOption({label:'Д-26-01 · ООО Переработка · версия 1'});
    await area.getByRole('button',{name:'Сохранить операцию'}).click();
    await area.getByText('2026-03-01 · Накладная № 42').waitFor();
    await area.getByRole('button',{name:'Изменить',exact:true}).click();

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createMirlexAuth} from './mirlex-auth.mjs';
 
 const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3000';
 async function session(){
@@ -241,10 +242,109 @@ test('working act checks the MIRLEX TSV against existing form validation and doe
   licenseDetailsOrNotRequired:'Лицензия',ownInfrastructure:true};
  const send=body=>client('/api/act',{method:'POST',body:JSON.stringify(body)});
  assert.equal((await send({action:'preview',act,tableText:'wrong'})).status,422);
- const checked=await send({action:'preview',act,tableText:header+'\n'+row});
+ const payload={act:{...act,registryNumber:'test-762'},tableText:header+'\n'+row};
+ const checked=await send({action:'preview',...payload});
  assert.equal(checked.status,200,await checked.clone().text());
  const result=await checked.json();
  assert.equal(result.creditedMass,null);
+ if(process.env.MIRLEX_EXPECT_SYNTHETIC_REGISTRY==='1'){
+  assert.equal(result.registry.kind,'synthetic');
+  assert.equal(result.registry.status,'STAGING_EVIDENCE_MATCH');
+  const unmatched=await send({action:'preview',...payload,act:{...payload.act,registryNumber:'wrong'}});
+  assert.equal((await unmatched.json()).registry.status,'REVIEW_REQUIRED');
+ }
+ const revised={...payload,action:'save-intake',confirmationDigest:result.confirmationDigest};
+ const saved=await send(revised);
+ assert.equal(saved.status,201,await saved.clone().text());
+ assert.equal((await saved.json()).creditedMass,null);
+ assert.equal((await send(revised)).status,200);
+ const {drafts}=await (await client('/api/act-intake')).json();
+ assert.equal(drafts.length,1);
+ assert.equal(drafts[0].snapshot.status,'TECHNICAL_INTAKE');
+ assert.deepEqual((await (await (await session())('/api/act-intake')).json()).drafts,[]);
  assert.equal(result.act.sites[0].rows[0].acceptedKg,'100');
  assert.equal((await send({action:'confirm',act,confirmationDigest:result.confirmationDigest})).status,422);
+});
+
+test('contracts retain original, counterparty and exact linked revision across edits',async()=>{
+ const client=await session(),other=await session();
+ const put=(using,path,edit)=>using(path,{method:'PUT',body:JSON.stringify(edit)});
+ for(const using of [client,other]){
+  const original=await state(using,'work');
+  const saved=await put(using,'/api/state',{name:'ООО Учёт',grossKg:'0',version:original.state.version,
+   profileDetails:{activities:['production'],flags:[]}});
+  assert.equal(saved.status,200);
+ }
+ const path='/api/contract';
+ const data={number:'У-762/26',date:'2026-01-10',start:'2026-01-10',end:'2026-12-29',
+  partyName:'ООО Переработка',partyInn:'1234567890',version:0};
+ assert.equal((await put(client,path,{...data,partyInn:'not-an-inn'})).status,422);
+ const creation=await put(client,path,data);
+ assert.equal(creation.status,201,await creation.clone().text());
+ const {id}=await creation.json();
+ const raw=Buffer.from('%PDF-1.4\n% synthetic contract\n%%EOF').toString('base64');
+ const uploaded=await client('/api/document',{method:'POST',body:JSON.stringify({file:raw,fileName:'Договор.pdf',mimeType:'application/pdf'})});
+ const {original:{documentId}}=await uploaded.json();
+ const attached=await put(client,path,{...data,id,version:1,documentId});
+ assert.equal(attached.status,200,await attached.clone().text());
+ assert.equal((await attached.json()).snapshot.reviewStatus,'TECHNICAL_CHECK_PASSED');
+ assert.equal((await put(client,path,{...data,id,version:1})).status,409);
+ assert.equal((await other(path+'?id='+id)).status,404);
+ const current=await state(client,'work');
+ const op={type:'production',date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',
+  quantity:'1000',reference:'Накладная № 42',version:current.state.version,contractId:id,contractVersion:2};
+ assert.equal((await put(client,'/api/operation',{...op,date:'2026-01-01'})).status,422);
+ const recorded=await put(client,'/api/operation',op);
+ assert.equal(recorded.status,200,await recorded.clone().text());
+ assert.deepEqual((await recorded.json()).state.operations[0].contract,{id,version:2});
+ assert.equal((await put(client,path,{...data,id,version:2,documentId,number:'У-762/26-испр'})).status,200);
+ const history=await (await client(path+'?id='+id)).json();
+ assert.deepEqual(history.history.map(row=>row.version),[3,2,1]);
+ assert.equal(history.history[1].snapshot.original.id,documentId);
+ assert.equal((await state(client,'work')).state.operations[0].contract.version,2);
+});
+
+test('MIRLEX adapter uses existing login and membership contracts and fails closed',async()=>{
+ const id='22222222-2222-4222-8222-222222222222',foreign='33333333-3333-4333-8333-333333333333';
+ const token='x'.repeat(64);
+ let revoked=false,member=id;
+ const transport=async(url,options)=>{
+  if(url.pathname==='/api/test/auth/login')return Response.json({session_token:token});
+  assert.equal(options.headers.authorization,'Bearer '+token);
+  assert.equal(options.redirect,'error');
+  if(url.pathname==='/api/test/auth/logout'){revoked=true;return Response.json({});}
+  assert.equal(url.pathname,'/api/test/organizations');
+  return revoked?new Response(null,{status:401}):Response.json({organizations:[{id:member}]});
+ };
+ const auth=createMirlexAuth('https://auth.mirlex.test',[id],transport);
+ assert.equal(await auth.resolve('invalid'),null);
+ assert.equal(await auth.login({email:'tester@example.org',password:'synthetic only'}),token);
+ assert.equal((await auth.resolve(token)).organizationId,'mirlex:'+id);
+ member=foreign;
+ assert.equal(await auth.resolve(token),null);
+ member=id;
+ await auth.logout(token);
+ assert.equal(await auth.resolve(token),null);
+});
+
+test('PP741 annual draft includes classified domestic product and packaging in the same organization',async()=>{
+ const client=await session();
+ const put=(path,payload)=>client(path,{method:'PUT',body:JSON.stringify(payload)});
+ const profileDetails={inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Тестовый офис',
+  preparerName:'Эколог',legalForm:'ООО',registrationDocument:'Лист записи',okved:'16.24',
+  okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог',activities:['production','packaging'],flags:[]};
+ const initial=await state(client,'work');
+ let saved=await put('/api/state',{name:'ООО Две линии',grossKg:'0',version:initial.state.version,profileDetails});
+ assert.equal(saved.status,200);
+ for(const [type,code,quantity] of [['production','13.92.11.110','1000'],['packaging','16.24.11.110','200']]){
+  const {state:{version}}=await saved.json();
+  saved=await put('/api/operation',{type,code,quantity,date:'2026-03-01',name:'Выпуск',reference:type==='packaging'?'УПД № 2':'УПД № 1',version});
+  assert.equal(saved.status,200,await saved.clone().text());
+ }
+ const report=await client('/api/report?form=PP741_APP1',{method:'POST'});
+ assert.equal(report.status,201,await report.clone().text());
+ const {prepared:{draft}}=await report.json();
+ const rows=draft.tables[0].rows;
+ assert.deepEqual(rows.map(row=>[row.group,row.cells.find(cell=>cell.key==='grossKg').value]),[[1,'1000'],[17,'200']]);
+ assert.equal(draft.canFileWithAuthority,false);
 });

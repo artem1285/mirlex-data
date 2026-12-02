@@ -1,3 +1,4 @@
+import {createMirlexAuth} from './mirlex-auth.mjs';
 import {httpsStagingUrl} from './t123.mjs';
 import http from 'node:http';
 import {parseArgs} from 'node:util';
@@ -5,6 +6,8 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {demoAct,loadDemoActEvidence} from './act-example.mjs';
+import {checkRegistryEvidence} from '../core/recycler-evidence.mjs';
+import {snapshotDigest} from '../core/draft-revisions.mjs';
 import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
@@ -36,6 +39,29 @@ await pool.query(`create table if not exists mirlex2_operation_history (
  snapshot jsonb not null, created_at timestamptz not null default now(),
  primary key (organization_id,operation_id,version)
 )`);
+await pool.query(`create table if not exists mirlex2_contract_revision (
+ organization_id text not null, contract_id uuid not null, version integer not null,
+ snapshot jsonb not null, created_at timestamptz not null default now(),
+ primary key (organization_id,contract_id,version)
+)`);
+await pool.query(`create table if not exists mirlex2_act_intake (
+ organization_id text not null, act_id text not null, version integer not null,
+ digest text not null, snapshot jsonb not null, created_at timestamptz not null default now(),
+ primary key (organization_id,act_id,version), unique (organization_id,act_id,digest)
+)`);
+const registryPath=process.env.MIRLEX_CABINET2_REGISTRY_FILE;
+async function matchStoredRegistry(act){
+ if(!registryPath)return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_REQUIRED'};
+ try{
+  const {kind,asOf,records}=JSON.parse(await readFile(registryPath,'utf8'));
+  if(!['synthetic','official'].includes(kind)||!Array.isArray(records))
+   return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_INVALID'};
+  const matches=records.filter(record=>record.inn===act.executorInn&&record.registryNumber===act.registryNumber);
+  if(matches.length!==1)return {status:'REVIEW_REQUIRED',reason:'REGISTRY_RECORD_REQUIRED',kind};
+  return {...checkRegistryEvidence({act,record:matches[0],
+   asOf:kind==='synthetic'?asOf:new Date().toISOString().slice(0,10)}),kind};
+ }catch{return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_UNAVAILABLE'};}
+}
 const assets=new Map(await Promise.all([
  ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
@@ -45,6 +71,20 @@ const profileFields={
  okato:/^[0-9]{8,11}$/,oktmo:/^(?:[0-9]{8}|[0-9]{11})$/,phone:/^[+0-9 ()-]{5,30}$/,preparerPosition:/^.{1,150}$/u,
  address:/^.{1,250}$/u,preparerName:/^.{1,150}$/u
 };
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const dateValue=value=>{
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const date=new Date(value);
+ return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
+};
+function contractSnapshot(input){
+ const text=(key,maximum)=>typeof input?.[key]==='string'&&input[key].trim().length>0&&input[key].trim().length<=maximum;
+ if(!text('number',80)||!text('partyName',150)||!text('partyInn',12)||
+    !/^(?:\d{10}|\d{12})$/.test(input.partyInn.trim())||!dateValue(input.date)||
+    !dateValue(input.start)||!dateValue(input.end)||input.start>input.end)return null;
+ return {number:input.number.trim(),partyName:input.partyName.trim(),partyInn:input.partyInn.trim(),
+  date:input.date,start:input.start,end:input.end};
+}
 const sessionId=/^[a-f0-9-]{36}$/;
 const reply=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const blocked=(reason,status=400)=>Object.assign(Error(reason),{status});
@@ -68,6 +108,10 @@ if(Boolean(publicUrl)!==Boolean(tildaUrl))throw Error('PUBLIC_STAGING_AND_TILDA_
 if(publicUrl)httpsStagingUrl(publicUrl);
 const frameAncestors=tildaUrl?httpsStagingUrl(tildaUrl,{originOnly:true}).origin:"'none'";
 const cookieProtection=publicUrl?'Secure; SameSite=None; Partitioned':'SameSite=Lax';
+const authOrigin=process.env.MIRLEX_CABINET2_AUTH_ORIGIN;
+const authOrganizations=process.env.MIRLEX_CABINET2_AUTH_ORGANIZATIONS;
+if(Boolean(authOrigin)!==Boolean(authOrganizations))throw Error('MIRLEX_AUTH_CONFIGURATION_REQUIRED');
+const mirlexAuth=authOrigin?createMirlexAuth(authOrigin,authOrganizations.split(',').map(id=>id.trim())):null;
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');
  res.setHeader('Referrer-Policy','no-referrer');
@@ -84,7 +128,11 @@ const server=http.createServer(async(req,res)=>{
    return res.end(asset.bytes);
   }
   if(!sessionId.test(browser||''))throw blocked('DEMO_SESSION_REQUIRED',401);
-  if(req.method!=='GET'&&req.headers['sec-fetch-site']==='cross-site')throw blocked('FORBIDDEN',403);
+  if(req.method!=='GET'){
+   const allowedOrigin=publicUrl?new URL(publicUrl).origin:'http://'+req.headers.host;
+   if(req.headers['sec-fetch-site']==='cross-site'||(req.headers.origin&&req.headers.origin!==allowedOrigin&&
+      req.headers.origin!=='http://'+req.headers.host))throw blocked('FORBIDDEN',403);
+  }
   const kind=url.searchParams.get('scenario')||'work';
   const working=kind==='work';
   const selectedYear=url.searchParams.get('year');
@@ -92,10 +140,29 @@ const server=http.createServer(async(req,res)=>{
   if(![2026,2027].includes(year))throw blocked('REPORT_YEAR_UNSUPPORTED',422);
   if(!working&&!Object.hasOwn(scenarios,kind))throw blocked('UNKNOWN_SCENARIO',404);
   if(working&&url.pathname==='/api/catalog'&&req.method==='GET')
-   return reply(res,200,{items:findProductionGoods(url.searchParams.get('q')??'')});
-  const organizationId=browser+':'+kind;
-  const session={authenticated:true,subjectId:browser};
-  const authorize=async scope=>scope.subjectId===browser&&scope.organizationId===organizationId&&scope.year===year;
+   return reply(res,200,{items:findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});
+  const token=req.headers.cookie?.match(/(?:^|;\s*)mirlex2_session=([^;]+)/)?.[1];
+  if(working&&mirlexAuth&&url.pathname==='/api/session'&&req.method==='POST'){
+   const data=await body(req);
+   if(data?.logout===true){
+    res.setHeader('Set-Cookie','mirlex2_session=; Path=/; Max-Age=0; HttpOnly; '+cookieProtection);
+    try{await mirlexAuth.logout(token);}catch{}
+    return reply(res,200,{authenticated:false});
+   }
+   let issued;
+   try{issued=await mirlexAuth.login(data??{});}catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}
+   if(!issued)throw blocked('MIRLEX_ACCESS_DENIED',403);
+   res.setHeader('Set-Cookie','mirlex2_session='+issued+'; Path=/; HttpOnly; '+cookieProtection);
+   return reply(res,200,{authenticated:true});
+  }
+  let identity;
+  if(working&&mirlexAuth){
+   try{identity=await mirlexAuth.resolve(token);}catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}
+   if(!identity)throw blocked('MIRLEX_LOGIN_REQUIRED',401);
+  }
+  const organizationId=identity?.organizationId??browser+':'+kind;
+  const session={authenticated:true,subjectId:identity?.subjectId??browser};
+  const authorize=async scope=>scope.subjectId===session.subjectId&&scope.organizationId===organizationId&&scope.year===year;
   const database=createReportDatabase({pool,authorize:(_client,scope)=>authorize(scope),
    verifySourceOwnership:async(client,{scope,sourceIds})=>{
     if(!await authorize(scope))return false;
@@ -147,6 +214,44 @@ const server=http.createServer(async(req,res)=>{
     return res.end(result.bytes);
    }
   }
+  const contracts=async()=> (await pool.query(`select distinct on (contract_id)
+    contract_id as id,version,snapshot from mirlex2_contract_revision
+    where organization_id=$1 order by contract_id,version desc`,[organizationId])).rows;
+  const contractVersion=async (id,version)=> (await pool.query(`select contract_id as id,version,snapshot
+    from mirlex2_contract_revision where organization_id=$1 and contract_id=$2 and version=$3`,
+   [organizationId,id,version])).rows[0];
+  if(working&&url.pathname==='/api/contract'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   if(req.method==='GET'){
+    const id=url.searchParams.get('id');
+    if(!id)return reply(res,200,{contracts:await contracts()});
+    if(!uuid.test(id))throw blocked('CONTRACT_NOT_FOUND',404);
+    const result=await pool.query(`select contract_id as id,version,snapshot,created_at
+     from mirlex2_contract_revision where organization_id=$1 and contract_id=$2 order by version desc`,[organizationId,id]);
+    if(!result.rowCount)throw blocked('CONTRACT_NOT_FOUND',404);
+    return reply(res,200,{history:result.rows});
+   }
+   if(req.method==='PUT'){
+    const edit=await body(req);
+    const snapshot=contractSnapshot(edit);
+    if(!snapshot||!Number.isSafeInteger(edit.version)||edit.version<0||edit.version>=2147483647||
+       (edit.id==null?edit.version!==0:!uuid.test(edit.id)||edit.version===0))throw blocked('INVALID_CONTRACT',422);
+    const id=edit.id??randomUUID();
+    if(edit.id!=null&&!await contractVersion(id,edit.version))throw blocked('CONTRACT_NOT_FOUND',404);
+    if(edit.documentId){
+     const result=await readActOriginal({pool,session,authorize:documentAuth,
+      request:{organizationId,year,documentId:edit.documentId,version:1}});
+     if(result.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
+     snapshot.original={id:result.original.documentId,version:1,sha256:result.original.sha256};
+    }
+    snapshot.reviewStatus=snapshot.original?'TECHNICAL_CHECK_PASSED':'ORIGINAL_REQUIRED';
+    const result=await pool.query(`insert into mirlex2_contract_revision(organization_id,contract_id,version,snapshot)
+     values ($1,$2,$3,$4::jsonb) on conflict do nothing returning contract_id as id,version,snapshot`,
+     [organizationId,id,edit.version+1,JSON.stringify(snapshot)]);
+    if(!result.rowCount)throw blocked('STATE_CONFLICT',409);
+    return reply(res,edit.version===0?201:200,result.rows[0]);
+   }
+  }
   if(working&&url.pathname==='/api/operation-history'&&req.method==='GET'){
    const id=url.searchParams.get('id');
    if(!state.operations.some(item=>item.id===id&&operationYear(item)===year))throw blocked('OPERATION_NOT_FOUND',404);
@@ -169,6 +274,14 @@ const server=http.createServer(async(req,res)=>{
      request:{organizationId,year,documentId:edit.documentId,version:1}});
     if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
     op.documentId=doc.original.documentId;
+   }
+   if(edit.archive!==true&&edit.contractId){
+    if(!uuid.test(edit.contractId)||!Number.isSafeInteger(edit.contractVersion)||edit.contractVersion<1||edit.contractVersion>2147483647)
+     throw blocked('CONTRACT_NOT_FOUND',404);
+    const contract=await contractVersion(edit.contractId,edit.contractVersion);
+    if(!contract)throw blocked('CONTRACT_NOT_FOUND',404);
+    if(op.date<contract.snapshot.start||op.date>contract.snapshot.end)throw blocked('CONTRACT_PERIOD_CONFLICT',422);
+    op.contract={id:contract.id,version:contract.version};
    }
    const snapshot={...op,id};
    const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
@@ -219,9 +332,14 @@ const server=http.createServer(async(req,res)=>{
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,releaseChoices:releaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[])
    ])]});
+  }
+  if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
+   const {rows}=await pool.query(`select act_id as id,version,snapshot from mirlex2_act_intake
+    where organization_id=$1 order by created_at desc limit 100`,[organizationId]);
+   return reply(res,200,{drafts:rows});
   }
   if(working&&url.pathname==='/api/act-template'&&req.method==='GET'){
    res.writeHead(200,{'Content-Type':'text/tab-separated-values; charset=utf-8','Content-Disposition':'attachment; filename="mirlex-act762.tsv"'});
@@ -231,11 +349,44 @@ const server=http.createServer(async(req,res)=>{
    if(working){
     if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
     const data=await body(req,2*1024*1024);
-    if(data?.action!=='preview')throw blocked('VERIFIED_ACT_SOURCE_REQUIRED',422);
+    if(!['preview','save-intake'].includes(data?.action))throw blocked('VERIFIED_ACT_SOURCE_REQUIRED',422);
     if(!data.act||typeof data.act!=='object'||Array.isArray(data.act)||typeof data.tableText!=='string')throw blocked('INVALID_INPUT');
+    let act=data.act,contract;
+    if(data.contract){
+     if(!uuid.test(data.contract.id)||!Number.isSafeInteger(data.contract.version)||data.contract.version<1||data.contract.version>2147483647)
+      throw blocked('CONTRACT_NOT_FOUND',404);
+     contract=await contractVersion(data.contract.id,data.contract.version);
+     if(!contract)throw blocked('CONTRACT_NOT_FOUND',404);
+     const {snapshot}=contract;
+     if(act.periodStart<snapshot.start||act.periodEnd>snapshot.end||act.executorInn!==snapshot.partyInn)
+      throw blocked('CONTRACT_PARTY_OR_PERIOD_CONFLICT',422);
+     act={...act,contractNumber:snapshot.number,contractDate:snapshot.date};
+    }
     const result=await previewStoredAct762({pool,session,authorize,authorizeDocument:documentAuth,
-     request:{organizationId,year,act:data.act,tableText:data.tableText,original:data.original}});
-    return reply(res,result.status==='BLOCKED'?422:200,result);
+     request:{organizationId,year,act,tableText:data.tableText,original:data.original}});
+    if(result.status==='BLOCKED')return reply(res,422,result);
+    const linkage=contract?{id:contract.id,version:contract.version}:null;
+    const digest=snapshotDigest({shape:result.confirmationDigest,contract:linkage});
+    const registry=await matchStoredRegistry(result.act);
+    const preview={...result,contract:linkage,confirmationDigest:digest,registry};
+    if(data.action==='preview')return reply(res,200,preview);
+    if(data.confirmationDigest!==digest)throw blocked('ACT_CONFIRMATION_REQUIRED',422);
+    const actId=snapshotDigest({executorInn:result.act.executorInn.trim(),actDate:result.act.actDate,actNumber:result.act.actNumber.trim()});
+    const client=await pool.connect();
+    try{
+     await client.query('begin');
+     await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[organizationId+':intake:'+actId]);
+     const prior=await client.query('select version from mirlex2_act_intake where organization_id=$1 and act_id=$2 and digest=$3',
+      [organizationId,actId,digest]);
+     const revision=prior.rows[0]??(await client.query(`insert into mirlex2_act_intake(organization_id,act_id,version,digest,snapshot)
+      select $1,$2,coalesce(max(version),0)+1,$3,$4::jsonb from mirlex2_act_intake
+      where organization_id=$1 and act_id=$2 returning version`,
+      [organizationId,actId,digest,JSON.stringify({act:result.act,original:result.original,contract:linkage,registry,
+       status:'TECHNICAL_INTAKE',creditedMass:null,officialReportAllowed:false})])).rows[0];
+     await client.query('commit');
+     return reply(res,prior.rowCount?200:201,{status:'TECHNICAL_INTAKE',id:actId,version:revision.version,creditedMass:null});
+    }catch(error){await client.query('rollback');throw error;}
+    finally{client.release();}
    }
    const data=await body(req,3*1024*1024);
    if(!data||typeof data.actNumber!=='string'||!data.actNumber.trim()||data.actNumber.length>80)
