@@ -1,7 +1,7 @@
 name: Cabinet 2 staging tests
 on:
   push:
-    branches: [cabinet2-development]
+    branches: [cabinet2-development, codex/cabinet2-browser-integration]
     paths:
       - 'site/rop-cabinet2/**'
       - '.github/workflows/cabinet2-staging-tests.yml'
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   test:
-    if: github.ref == 'refs/heads/cabinet2-development'
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +27,7 @@ jobs:
         run: node --test core/*.test.mjs ui/*.test.mjs
 
   postgres-integration:
-    if: github.ref == 'refs/heads/cabinet2-development'
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -67,7 +67,7 @@ jobs:
           node site/rop-cabinet2/server/act-original-storage.integration.mjs
 
   browser-acceptance:
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.event.pull_request.head.ref == 'codex/cabinet2-browser-integration'
+    if: github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -82,7 +82,7 @@ jobs:
         working-directory: site/rop-cabinet2/staging
         env:
           MIRLEX_BROWSER_ENGINES: chromium
-          MIRLEX_LAYOUT_WIDTHS: '320,390,768,1366,1920'
+          MIRLEX_LAYOUT_WIDTHS: '320,480,640,960,1200,1920'
           MIRLEX_STAGING_TEST_URL: http://127.0.0.1:3039
           MIRLEX_STAGING_PORT: '3039'
           MIRLEX_STAGING_PUBLIC_URL: https://127.0.0.1:3040/cabinet2/
@@ -103,3 +103,4 @@ jobs:
           done
           node --test browser-workflow.test.mjs
           node --test browser-layout.test.mjs
+          node --test working-fee-browser.test.mjs
