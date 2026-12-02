@@ -72,3 +72,26 @@ BASH
 ```
 
 После запуска выполните поиск по ИНН в тестовом кабинете. При сбое фильтр `sudo journalctl -u mirlex-cabinet2-staging.service -n 100 --grep='DaData:'` покажет код причины без ключа, ИНН и ответа провайдера. `KEY_MISSING` означает отсутствие ключа в окружении, `KEY_REJECTED` — отказ DaData в доступе, `PROVIDER_LIMIT` — ограничение провайдера, `PROVIDER_TIMEOUT` и `PROVIDER_REQUEST_FAILED` — сбой связи. Для отката подключения удалите только `60-dadata.conf` и `dadata.env`, перечитайте конфигурацию и перезапустите тот же сервис.
+
+## Закрытая автоматизированная приёмка
+
+Инструмент запускается отдельным процессом на loopback и не публикуется через nginx или Tilda. Он берёт текущий SHA checkout, запускает копию именно этого SHA с новой PostgreSQL через существующий `run-local.sh`, затем удаляет контейнер базы. Операции, исходные файлы и отчёты создаются только в этой копии. Приёмка использует Docker, Node.js/npm, tar, Chromium и Playwright. Используйте существующую административную сессию с доступом к checkout и Docker. Установите Playwright в отдельный каталог, если он ещё не установлен.
+
+Пример первого запуска на AdminVPS из административной сессии. Пароль страницы хранить в закрытом файле, передавать владельцу только по защищённому каналу.
+
+```bash
+cd /opt/mirlex-cabinet2-staging
+umask 077
+mkdir -p "$HOME/.mirlex-acceptance"
+test -s "$HOME/.mirlex-acceptance/password" || openssl rand -hex 32 > "$HOME/.mirlex-acceptance/password"
+export PATH="/opt/mirlex-node/bin:$PATH"
+npm install --prefix "$HOME/.mirlex-acceptance" --ignore-scripts --no-audit --no-fund playwright@1.58.2
+MIRLEX_ACCEPTANCE_PASSWORD_FILE="$HOME/.mirlex-acceptance/password" \
+MIRLEX_PLAYWRIGHT_PACKAGE="$HOME/.mirlex-acceptance/node_modules/playwright/index.mjs" \
+MIRLEX_CHROMIUM_BINARY=/usr/bin/chromium \
+node site/rop-cabinet2/staging/acceptance/run-installed.mjs
+```
+
+Используйте существующий SSH-доступ с переадресацией `ssh -L 3310:127.0.0.1:3310 <уже-настроенный-AdminVPS>`. Откройте `http://localhost:3310`, войдите как `acceptance` с паролем из файла и нажмите «Запустить проверку». Страница показывает результат по блокам и скриншоты. Повторный запуск доступен после завершения. Хранится последний отчёт до перезапуска инструмента.
+
+DaData проверяется реальным запросом к запущенному backend без изменения данных. Для проверки MIRLEX Auth можно задать `MIRLEX_ACCEPTANCE_AUTH_FILE` с путём к закрытому JSON-файлу с полями `origin`, `organizationId`, `email`, `password`. Указывайте только заранее выделенную испытательную организацию и её испытательную учётную запись. Внешний вход проверяет принадлежность к этой организации без чтения учёта. Недоступные внешние проверки отмечаются `BLOCKED`.

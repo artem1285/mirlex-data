@@ -74,6 +74,10 @@ for(const engine of selected){
     await desktop.setViewportSize(viewport);
     for(const [key,title] of sections){
      await visit(desktop,key,title);
+     if(engine==='chromium'&&captures&&width!==390){
+      await mkdir(captures,{recursive:true});
+      await desktop.screenshot({path:join(captures,(formats.get(width)??'width-'+width)+'-'+key+'.png'),fullPage:true});
+     }
      await checkFit(desktop,width);
      if(key==='organization'){
       const fields=desktop.locator('.mx-organization-fields');
@@ -86,10 +90,7 @@ for(const engine of selected){
       await checkFit(desktop,width);
       await desktop.getByRole('button',{name:'Ручной ввод',exact:true}).click();
      }
-     if(engine==='chromium'&&captures&&formats.has(width)&&width!==390){
-      await mkdir(captures,{recursive:true});
-      await desktop.screenshot({path:join(captures,formats.get(width)+'-'+key+'.png'),fullPage:true});
-     }
+
     }
    }
    const nav=desktop.getByRole('navigation',{name:'Разделы кабинета',exact:true});
