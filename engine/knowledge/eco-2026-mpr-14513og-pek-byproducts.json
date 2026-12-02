@@ -1,0 +1,50 @@
+{
+  "id": "ECO-2026-MPR-14513OG-PEK-BYPRODUCTS",
+  "checked_at": "2026-12-02",
+  "priority": "YELLOW",
+  "priority_is_not_legal_status": true,
+  "legal_status": "OFFICIAL_MINISTRY_CLARIFICATION_NOT_NPA",
+  "engine_status": "VERIFIED_PUBLISHED_FULL_TEXT_RESEARCH_ONLY",
+  "document": "Письмо Минприроды России от 22.10.2026 № 25-78/14513-ОГ «О рассмотрении обращения»",
+  "document_date": "2026-10-22",
+  "topic": "Сведения о побочных продуктах производства в программе ПЭК",
+  "affected": "Юридические лица и ИП, эксплуатирующие объекты НВОС I–III категорий",
+  "summary": "Раздел «Сведения о побочных продуктах производства» предусмотрен п. 2 требований приказа Минприроды № 109 и п. 3 ст. 67 Федерального закона № 7-ФЗ. Если побочные продукты не образуются, Минприроды допускает прямо указать их отсутствие в разделе.",
+  "legal_basis": [
+    {
+      "act": "Федеральный закон от 10.01.2002 № 7-ФЗ",
+      "provisions": [
+        "статья 67 пункты 2, 3"
+      ]
+    },
+    {
+      "act": "Приказ Минприроды от 18.02.2022 № 109",
+      "edition": "12.05.2025",
+      "provisions": [
+        "пункт 2",
+        "пункт 6(1)",
+        "пункт 9(4)"
+      ],
+      "valid_until": "2028-09-01"
+    }
+  ],
+  "practical_action": "Проверить наличие раздела о побочных продуктах в программе ПЭК каждого объекта I–III категорий; при отсутствии продукции внести явное утверждение об отсутствии; при наличии — проверить данные по п. 6(1), а также порядок учёта по п. 9(4).",
+  "suggested_wording": "Побочные продукты производства в результате осуществления хозяйственной и (или) иной деятельности на объекте не образуются.",
+  "caveat": "Письмо не является нормативным правовым актом; не приравнивать отходы к побочным продуктам автоматически.",
+  "sources": {
+    "published_full_text": "https://www.garant.ru/products/ipo/prime/doc/415245133/",
+    "alternate_full_text": "https://base.garant.ru/415345133/",
+    "regulation_current_edition": "https://www.consultant.ru/document/cons_doc_LAW_410263/92efb17106ba9648561280f2df5caf9099fee4e2/",
+    "regulator_overview": "https://rpn.gov.ru/regions/54/for_users/otchety-prirodopolzovatelya/eco-control/",
+    "official_ministry_original": null
+  },
+  "verification": {
+    "published_full_text_directly_read": true,
+    "regulation_current_edition_checked": true,
+    "official_ministry_original_directly_read": false,
+    "expert_deployment_allowed": false
+  },
+  "dedup_key": "MPR-2026-10-22-25-78-14513-OG-PEK-BYPRODUCTS",
+  "engine_knowledge": "engine/knowledge/eco-2026-mpr-14513og-pek-byproducts.json",
+  "hard_radar_modified": false
+}
