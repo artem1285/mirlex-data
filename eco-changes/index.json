@@ -756,6 +756,12 @@
       "path": "eco-changes/registry/ECO-2026-PP-1616-GEE-TECHNOLOGIES.json",
       "status": "RESEARCH_ONLY_OFFICIAL_PRIMARY_DIRECT_READ_PENDING",
       "engine_knowledge": "engine/knowledge/eco-2026-pp-1616-gee-technologies.json"
+    },
+    {
+      "id": "ECO-2026-MPR-14513OG-PEK-BYPRODUCTS",
+      "path": "eco-changes/registry/ECO-2026-MPR-14513OG-PEK-BYPRODUCTS.json",
+      "status": "VERIFIED_PUBLISHED_FULL_TEXT_RESEARCH_ONLY",
+      "engine_knowledge": "engine/knowledge/eco-2026-mpr-14513og-pek-byproducts.json"
     }
   ],
   "index_repair_note": "Index synchronized with existing eco-changes registry and signals; status does not imply legal verification or expert activation."
