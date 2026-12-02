@@ -22,4 +22,8 @@ if [[ ${MIRLEX_STAGING_SCHEMA:-} == cabinet2_staging ]]; then
   docker exec "$cabinet_db" psql -U postgres -d mirlex_cabinet2_test -v ON_ERROR_STOP=1 -c "CREATE SCHEMA cabinet2_staging" >/dev/null
 fi
 cabinet_address=$(docker port "$cabinet_db" 5432/tcp)
-MIRLEX_STAGING_DATABASE_URL="postgres://postgres:$cabinet_password@$cabinet_address/mirlex_cabinet2_test" node server.mjs "$@"
+cabinet_url="postgres://postgres:$cabinet_password@$cabinet_address/mirlex_cabinet2_test"
+if [[ -n ${MIRLEX_STAGING_DATABASE_URL_FILE:-} ]]; then
+  (umask 077; printf "export MIRLEX_STAGING_DATABASE_URL=%q\n" "$cabinet_url" > "$MIRLEX_STAGING_DATABASE_URL_FILE")
+fi
+MIRLEX_STAGING_DATABASE_URL="$cabinet_url" node server.mjs "$@"
