@@ -179,10 +179,18 @@ if(selected.includes('chromium')){
    for(const flag of ['export','secondary','recycling'])await area.locator('input[value="'+flag+'"]').check();
    await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
    await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await area.getByRole('button',{name:'Загрузка документов'}).click();
+   await area.locator('input[type=file]').setInputFiles({name:'Накладная.pdf',mimeType:'application/pdf',
+    buffer:Buffer.from('%PDF-1.4\n% test primary document\n%%EOF')});
+   await area.getByRole('button',{name:'Сохранить документ'}).click();
+   await area.locator('summary').getByText('Накладная.pdf',{exact:true}).waitFor();
+   await area.getByRole('button',{name:'Журнал',exact:true}).click();
+
    await area.getByRole('button',{name:'Добавить',exact:false}).click();
    for(const [name,value] of Object.entries({
     date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',quantity:'1000',reference:'Накладная № 42'
    }))await area.locator('input[name="'+name+'"]').fill(value);
+   await area.locator('select[name=documentId]').selectOption({label:'Накладная.pdf'});
    await area.getByRole('button',{name:'Сохранить операцию'}).click();
    await area.getByText('2026-03-01 · Накладная № 42').waitFor();
    await area.getByRole('button',{name:'Изменить',exact:true}).click();
@@ -201,6 +209,19 @@ if(selected.includes('chromium')){
    await visit(page,'organization','Организация');
    assert.equal(await area.locator('input[name="name"]').inputValue(),'ООО Проверка учёта');
    assert.equal(await area.locator('input[value="export"]').isChecked(),true);
+   await visit(page,'accounting','РОП-Учёт');
+   const search=area.getByRole('searchbox');
+   await search.fill('несуществующий');
+   await area.getByText('Операций по выбранным условиям нет.').waitFor();
+   await search.fill('Накладная');
+   await area.getByRole('link',{name:'Накладная.pdf'}).waitFor();
+   await area.getByRole('button',{name:'Архивировать',exact:true}).click();
+   await area.getByRole('button',{name:'Подтвердить архивирование'}).click();
+   await area.getByText('Операций по выбранным условиям нет.').waitFor();
+   await area.getByRole('checkbox',{name:'Показать архивные операции'}).check();
+   await area.getByRole('button',{name:'История изменений'}).click();
+   await area.getByRole('cell',{name:'Архив',exact:true}).waitFor();
+   assert.equal(await area.getByRole('row').count(),4);
   }finally{await browser.close();}
  });
 }

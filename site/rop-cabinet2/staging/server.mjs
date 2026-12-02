@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {demoAct,loadDemoActEvidence} from './act-example.mjs';
+import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
@@ -199,8 +200,20 @@ const server=http.createServer(async(req,res)=>{
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    return reply(res,200,{state,profile,record,records,calculation,totals,history,year,documents,forms:Object.keys(reports)});
   }
+  if(working&&url.pathname==='/api/act-template'&&req.method==='GET'){
+   res.writeHead(200,{'Content-Type':'text/tab-separated-values; charset=utf-8','Content-Disposition':'attachment; filename="mirlex-act762.tsv"'});
+   return res.end(ACT762_TSV_HEADER+'\n');
+  }
   if(url.pathname==='/api/act'&&req.method==='POST'){
-   if(working)throw blocked('VERIFIED_ACT_SOURCE_REQUIRED',422);
+   if(working){
+    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+    const data=await body(req,2*1024*1024);
+    if(data?.action!=='preview')throw blocked('VERIFIED_ACT_SOURCE_REQUIRED',422);
+    if(!data.act||typeof data.act!=='object'||Array.isArray(data.act)||typeof data.tableText!=='string')throw blocked('INVALID_INPUT');
+    const result=await previewStoredAct762({pool,session,authorize,authorizeDocument:documentAuth,
+     request:{organizationId,year,act:data.act,tableText:data.tableText,original:data.original}});
+    return reply(res,result.status==='BLOCKED'?422:200,result);
+   }
    const data=await body(req,3*1024*1024);
    if(!data||typeof data.actNumber!=='string'||!data.actNumber.trim()||data.actNumber.length>80)
     throw blocked('INVALID_INPUT');

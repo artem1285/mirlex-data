@@ -280,6 +280,61 @@ function selectField(name,items,value=''){
  return select;
 }
 const fileUrl=(item,preview=false)=>endpoint('document',{id:item.id,version:item.version,...(preview?{preview:1}:{})},'work');
+function workingAct(){
+ if(!current.state.visited)return [node('p','Сначала сохраните сведения об организации.')];
+ const {profile,documents}=current;
+ const own=node('input');
+ own.type='checkbox';
+ const partyFields=(prefix,title,defaults={})=>node('fieldset',null,node('legend',title),
+  ...Object.entries({Identity:'Наименование',Inn:'ИНН',Ogrn:'ОГРН',Okved:'ОКВЭД',Okato:'ОКАТО',
+   RegisteredAddress:'Адрес',Representative:'Представитель',Authority:'Основание полномочий'}).map(([key,label])=>
+    field(label,prefix+key,defaults[key]??'')));
+ const customer=partyFields('customer','Заказчик',{Identity:profile.name,Inn:profile.inn,Ogrn:profile.ogrn,
+  Okved:profile.okved,Okato:profile.okato,RegisteredAddress:profile.address,Representative:profile.preparerName});
+ customer.append(node('label','Роль заказчика',selectField('customerRole',
+  profile.roles.length===2?[['both','Производитель и импортёр']]:profile.roles.map(role=>[role,role==='producer'?'Производитель':'Импортёр']),
+  profile.roles.length===2?'both':profile.roles[0])),
+ field('Номер договора','contractNumber',''),field('Дата договора','contractDate','','date'));
+ own.addEventListener('change',()=>{customer.hidden=own.checked;customer.disabled=own.checked;});
+ const tableFile=node('input');
+ Object.assign(tableFile,{type:'file',accept:'.tsv,text/tab-separated-values',required:true});
+ const original=selectField('original',[['','Оригинал не выбран'],...documents.map(d=>[d.id,d.name])]);
+ const statusBox=node('div');
+ statusBox.setAttribute('role','status');
+ const submit=node('button','Проверить структуру акта');
+ submit.type='submit';
+ const form=node('form',null,field('Номер акта','actNumber',''),field('Дата акта','actDate','','date'),
+  field('Место составления','place',''),field('Начало периода','periodStart','','date'),field('Окончание периода','periodEnd','','date'),
+  partyFields('executor','Исполнитель'),field('Лицензия или основание отсутствия','licenseDetailsOrNotRequired',''),
+  node('label',null,own,'Утилизация на собственной инфраструктуре'),customer,
+  node('label','Строки по шаблону MIRLEX (TSV)',tableFile),node('label','Сохранённый оригинал',original),submit,statusBox);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const file=tableFile.files[0];
+  if(!file||file.size>1024*1024){statusBox.textContent='Выберите TSV размером до 1 МБ.';return;}
+  submit.disabled=true;
+  try{
+   const act=Object.fromEntries(new FormData(form));
+   delete act.original;
+   act.ownInfrastructure=own.checked;
+   const source=documents.find(d=>d.id===original.value);
+   const response=await fetch(endpoint('act',{},'work'),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action:'preview',act,tableText:new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()),
+     ...(source?{original:{documentId:source.id,version:source.version}}:{})})});
+   const result=await response.json();
+   if(!response.ok){
+    statusBox.replaceChildren(node('p','Акт не прошёл проверку.'),...(result.issues??[]).map(issue=>node('p',issue.path+' · '+issue.message)));
+    if(!result.issues)statusBox.append(node('p',stateErrors[result.reason]??result.reason));
+    return;
+   }
+   statusBox.replaceChildren(node('p','Структура проверена. Зачёт и подтверждение требуют проверки договора, реестра и источников массы.'),
+    table(['Площадка','Наименование','Принято, кг','Продукция','Выпущено, кг'],result.act.sites.flatMap(site=>
+     site.rows.map(row=>[site.siteAddress,row.inputName,row.acceptedKg,row.productName,row.productKg]))));
+  }catch(error){statusBox.textContent=error instanceof TypeError?'Не удалось прочитать TSV в UTF-8 или получить ответ сервера.':error.message;}
+  finally{submit.disabled=false;}
+ });
+ return [link('Скачать шаблон строк TSV',endpoint('act-template',{},'work')),form];
+}
 function primaryDocuments(){
  const file=node('input');
  Object.assign(file,{type:'file',required:true,accept:'.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg'});
@@ -459,6 +514,7 @@ function workingAccounting({profile,state,records},children){
  draw();
  children.push(editor,list);
  if(accountSection!=='Журнал')children.push(node('p','Записи сохраняются в журнале. Вычеты и зачёт требуют подтверждённых документов.'));
+ if(accountSection==='Утилизация'&&profile.flags.includes('recycling'))children.push(node('details',null,node('summary','Проверка акта № 762'),...workingAct()));
  return children;
 }
 function accounting({record,calculation}){
@@ -581,7 +637,7 @@ function reporting({forms,history,year}){
   return [...children,kind==='experiment'?node('p','Календарь эксперимента № 750 пока не подключён.'):calendar(year)];
  }
  if(reportSection==='Документы'){
-  children.push(kind==='work'?node('p','Рабочая проверка актов требует подключения договора, реестра и первичных документов.'):styled('article','mx-card',null,actDocuments()));
+  children.push(kind==='work'?node('details',null,node('summary','Проверка акта № 762'),...workingAct()):styled('article','mx-card',null,actDocuments()));
  }else{
   const agencies=pills('Ведомства',['Все','Росприроднадзор','Минпромторг'],agency,value=>{agency=value;});
   agencies.classList.add('mx-agencies');
@@ -663,6 +719,7 @@ function renderHelp(){
   for(const item of entries){
    const article=node('details',null,node('summary',item.question),
     node('p',item.answer??'Утверждённый текст ответа пока недоступен.'));
+   if(item.editorial)article.append(node('p','Редакционный материал MIRLEX. Требуется приёмка владельцем.'));
    if(item.steps)article.append(node('h4','Что необходимо сделать'),node('ol',null,...item.steps.map(step=>node('li',step))));
    if(item.documents)article.append(node('h4','Какие документы использовать'),node('p',item.documents));
    if(item.mistake)article.append(node('h4','Типичная ошибка'),node('p',item.mistake));
@@ -679,7 +736,7 @@ helpTitle.id='help-title';
 const closeHelp=button('Закрыть',()=>help.close());
 help.replaceChildren(styled('div','mx-line',null,helpTitle,closeHelp),node('p','Найдите решение для вашей ситуации'),
  node('label','Поиск по материалам',search),filters,
- node('p','Восстановлено 8 вопросов и 3 текста ответов.'),results);
+ node('p',materials.length+' вопроса · '+materials.filter(item=>item.answer).length+' ответов'),results);
 helpToggle.addEventListener('click',()=>{
  renderHelp();
  help.showModal();

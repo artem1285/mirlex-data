@@ -222,3 +222,29 @@ test('working journal preserves archive history and isolates original documents'
  assert.equal(history[1].snapshot.documentId,documentId);
  assert.equal((await send(client,opPath,'PUT',{id:entry.id,archive:true,version:snapshot.state.version})).status,409);
 });
+
+test('working act checks the MIRLEX TSV against existing form validation and does not credit mass',async()=>{
+ const client=await session();
+ const original=await (await client('/api/state')).json();
+ const update=await client('/api/state',{method:'PUT',body:JSON.stringify({name:'ООО Учёт',grossKg:'0',version:original.state.version,
+  profileDetails:{activities:['production'],flags:['recycling']}})});
+ assert.equal(update.status,200);
+ const catalog=await (await client('/api/catalog?q=13.92.11.110')).json();
+ assert.equal(catalog.items[0].norm,30);
+ assert.equal(catalog.items[0].group,1);
+ const header=(await (await client('/api/act-template')).text()).trim();
+ const row=['site','Адрес площадки','1:2:3:4','12345678','row','waste','Отход','43412004514','4','1','100',
+  'Продукт','20.16.51.110','ТУ','90','','',''].join('\t');
+ const act={actNumber:'1',place:'Площадка',actDate:'2026-03-01',periodStart:'2026-02-01',periodEnd:'2026-02-28',
+  executorIdentity:'ООО Учёт',executorInn:'1234567890',executorOgrn:'1234567890123',executorOkved:'38.32',executorOkato:'12345678',
+  executorRegisteredAddress:'Адрес',executorRepresentative:'Представитель',executorAuthority:'Устав',
+  licenseDetailsOrNotRequired:'Лицензия',ownInfrastructure:true};
+ const send=body=>client('/api/act',{method:'POST',body:JSON.stringify(body)});
+ assert.equal((await send({action:'preview',act,tableText:'wrong'})).status,422);
+ const checked=await send({action:'preview',act,tableText:header+'\n'+row});
+ assert.equal(checked.status,200,await checked.clone().text());
+ const result=await checked.json();
+ assert.equal(result.creditedMass,null);
+ assert.equal(result.act.sites[0].rows[0].acceptedKg,'100');
+ assert.equal((await send({action:'confirm',act,confirmationDigest:result.confirmationDigest})).status,422);
+});
