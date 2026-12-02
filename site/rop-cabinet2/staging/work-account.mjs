@@ -1,6 +1,6 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
-import {prepareWorkingFee} from '../core/pp1990-working-journal.mjs';
+import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
 import {year} from './scenario.mjs';
 
 export const activities=['production','packaging','eaeu','nonEaeu'];
@@ -19,7 +19,7 @@ export function findProductionGoods(query,type,reportYear=year){
  for(const [code,row] of type==='packaging'?packagingByCode:goodsByCode){
   if(!row||!(code.startsWith(term)||row.name.toLocaleLowerCase('ru').includes(term)))continue;
   const group=catalog.groups[row.group];
-  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:row.section===2?(reportYear===2026?75:100):group.norms[reportYear]});
+  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:workingNormPercent(row.group,reportYear)});
   if(results.length===30)break;
  }
  return results;

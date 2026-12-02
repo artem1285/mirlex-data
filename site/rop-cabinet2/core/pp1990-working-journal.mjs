@@ -16,6 +16,10 @@ import {lookupRate} from './rate-core.mjs';
 
 const origin={production:'production_rf',packaging:'production_rf',eaeu:'import_eaeu',nonEaeu:'import_non_eaeu'};
 const packagingNorm={2026:75,2027:100};
+export function workingNormPercent(groupId,year){
+ const group=catalog.groups[groupId];
+ return group?.type==='product'?group.norms?.[year]:group?packagingNorm[year]:undefined;
+}
 const normName=name=>name.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
 const byCode=new Map();
 for(const row of catalog.data.filter(r=>r.section!==3&&r.okpd)){
@@ -121,7 +125,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    line.listed=goods[0];
   }
   const group=catalog.groups[legal.group];
-  const normPercent=group.type==='product'?group.norms?.[year]:packagingNorm[year];
+  const normPercent=workingNormPercent(legal.group,year);
   const legalOkpd=legal.legalOkpd??legal.okpd;
   const tyreEvidence=legal.group===5&&legalOkpd&&!rates.group_5_special.okpd2.includes(legalOkpd)?
    {verified:true,specialRuleApplies:false}:legal.group===5?line.confirmed?.tyreEvidence:undefined;
