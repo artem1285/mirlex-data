@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-11-24",
+  "updated_on": "2026-12-03",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -999,6 +999,14 @@
       "source_radar": "Жёсткий радар",
       "status": "OFFICIAL_RPN_PRIMARY_NEWS_RESEARCH_ONLY_JUDICIAL_TEXT_PENDING",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-03-wasteops001-accounting-tko-federal-operator-letter.json",
+      "cards": 1,
+      "status": "RESEARCH_ONLY",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ]
     }
   ],
   "permanent_id_policy": {
