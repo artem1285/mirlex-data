@@ -206,3 +206,81 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal((await other.request.get(base+oldRoute)).status(),422);
  }finally{await browser.close();await pool.end();}
 });
+
+test('Non-EAEU importer uploads an Excel original, calculates the fee and downloads a saved draft in Chromium',{timeout},async()=>{
+ const {draftXlsx}=await import('../core/draft-xlsx.mjs');
+ const {readFile}=await import('node:fs/promises');
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const page=await browser.newPage({acceptDownloads:true});
+  page.setDefaultTimeout(7500);
+  await page.goto(base);
+  const area=page.locator('#workspace');
+  const nav=page.getByRole('navigation',{name:'Разделы кабинета',exact:true});
+  const go=section=>nav.locator('[data-section="'+section+'"]').click();
+  const status=page.locator('#status');
+  const organization='ООО Испытательный импортёр';
+  const product='Брюки мужские или для мальчиков трикотажные или вязаные';
+  const reference='ДТ 10000000/201126/0000042';
+  const operation={name:product,code:'6103490001',date:'2026-11-20',quantity:'1000',reference};
+  const profile={name:organization,inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',
+   address:'Адрес испытания',preparerName:'Эколог',legalForm:'ООО',registrationDocument:'Лист записи',
+   okved:'46.90',okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог'};
+  await area.getByRole('button',{name:'Ручной ввод',exact:true}).click();
+  for(const [key,value] of Object.entries(profile))await area.locator('form [name="'+key+'"]').fill(value);
+  await area.locator('[name=activities][value=nonEaeu]').check();
+  await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await area.getByRole('button',{name:'Загрузка документов'}).click();
+  const original='declaration-42.xlsx';
+  const workbook=draftXlsx([{name:'Декларация',rows:[Object.values(operation)]}]);
+  await area.getByLabel('Первичный документ').setInputFiles({name:original,
+   mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook});
+  await area.getByRole('button',{name:'Сохранить документ'}).click();
+  await area.getByText(original,{exact:true}).waitFor();
+  await area.getByRole('button',{name:'Журнал',exact:true}).click();
+  await area.getByRole('button',{name:'＋ Добавить'}).click();
+  const editor=area.locator('form');
+  assert.equal(await editor.locator('[name=type]').inputValue(),'nonEaeu');
+  for(const [key,value] of Object.entries(operation))await editor.locator('[name="'+key+'"]').fill(value);
+  await editor.getByLabel('Сохранённый оригинал').selectOption({label:original});
+  await editor.getByRole('button',{name:'Сохранить операцию'}).click();
+  await area.getByText(operation.date+' · '+reference,{exact:true}).waitFor();
+  await page.reload();
+  await go('accounting');
+  const entry=area.locator('article').filter({hasText:reference});
+  await entry.getByRole('link',{name:original}).waitFor();
+  const originalDownload=page.waitForEvent('download');
+  await entry.getByRole('link',{name:original}).click();
+  assert.deepEqual(await readFile(await (await originalDownload).path()),workbook);
+  await go('calculation');
+  await area.getByRole('button',{name:'Экосбор',exact:true}).click();
+  const breakdown=area.locator('details').filter({hasText:'Исходные операции и расчёт по позициям'});
+  await breakdown.locator('summary').click();
+  await breakdown.getByRole('row').filter({hasText:reference}).waitFor();
+  const fee=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0}).format(6075);
+  await area.getByText(fee,{exact:true}).first().waitFor();
+  await area.getByRole('button',{name:'Перейти к отчётности'}).click();
+  const reports=area.locator('details.mx-report').filter({hasText:'Документы эксперимента'});
+  await reports.locator('summary').click();
+  const annual='Годовой расчёт экосбора по эксперименту';
+  const response=page.waitForResponse(r=>r.url().includes('form=PP1990_APP3')&&r.request().method()==='POST');
+  await reports.locator('.mx-row').filter({hasText:annual}).getByRole('button',{name:'Подготовить черновик'}).click();
+  const saved=await response;
+  assert.equal(saved.status(),201,await saved.text());
+  assert.equal((await saved.json()).canFileWithAuthority,false);
+  await status.getByText('Сохранена версия 1.',{exact:true}).waitFor();
+  const row=area.getByRole('row').filter({hasText:annual});
+  for(const format of ['HTML','XLSX']){
+   const pending=page.waitForEvent('download');
+   await row.getByRole('link',{name:format,exact:true}).click();
+   const file=await pending;
+   assert.match(file.suggestedFilename(),new RegExp('PP1990_APP3.*\\.'+format.toLowerCase()+'$'));
+   const contents=await readFile(await file.path());
+   assert.ok(contents.includes(Buffer.from(organization)));
+   assert.ok(contents.includes(Buffer.from('НЕ ДЛЯ ПОДАЧИ')),format+' draft notice');
+   assert.ok(contents.includes(Buffer.from('6075')),format+' fee');
+   if(format==='XLSX')assert.equal(contents.readUInt32LE(0),0x04034b50);
+  }
+ }finally{await browser.close();}
+});
