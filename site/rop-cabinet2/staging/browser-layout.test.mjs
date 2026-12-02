@@ -289,7 +289,7 @@ if(selected.includes('chromium')){
 }
 
 if(selected.includes('chromium')){
- test('F001–F005: import outside EAEU saves profile, operation and journal across reload',{timeout:60000},async()=>{
+ test('F001–F010: organization validation and journal persistence for a non-EAEU importer',{timeout:60000},async()=>{
   const browser=await chromium.launch(launchOptions('chromium'));
   try{
    const page=await browser.newPage();
@@ -301,6 +301,32 @@ if(selected.includes('chromium')){
    await nav.locator('[data-section=accounting]').click();
    await area.getByText(/Сначала сохраните организацию.*ИНН.*Вид деятельности/).waitFor();
    await nav.locator('[data-section=organization]').click();
+   const inn=area.locator('input[name=inn]');
+   await inn.focus();
+   await inn.press('Tab');
+   assert.equal(await area.locator('#organization-error-inn').isVisible(),false);
+   await inn.pressSequentially('1234567890123');
+   assert.equal(await inn.inputValue(),'123456789012');
+   await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+   await page.evaluate(()=>navigator.clipboard.writeText('01999999921234567890'));
+   await inn.press('Control+A');
+   await inn.press('Control+V');
+   await area.locator('#organization-error-inn').getByText(/не более 12/).waitFor();
+   assert.equal(await inn.inputValue(),'123456789012');
+   const rejection=await page.evaluate(async()=>{
+    const url='./api/state?scenario=training';
+    const before=await (await fetch(url)).json();
+    const response=await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({name:'ООО Ошибочные данные',grossKg:'0',version:before.state.version,
+      profileDetails:{inn:'0199999992123',ogrn:'1260199999994',okved:'46.A90',
+       kpp:'0199AB001',address:'Синтетический адрес',preparerName:'Эколог',activities:['nonEaeu']}})});
+    const after=await (await fetch(url)).json();
+    return {status:response.status,body:await response.json(),before:before.state,after:after.state};
+   });
+   assert.equal(rejection.status,422);
+   assert.equal(rejection.body.reason,'INVALID_PROFILE');
+   assert.deepEqual(Object.keys(rejection.body.fields).sort(),['inn','ogrn','okved']);
+   assert.deepEqual(rejection.after,rejection.before);
    for(const [name,value] of Object.entries({name:'ООО Приёмка импорта',inn:'0199999992',kpp:'0199ab001',
     ogrn:'1260199999994',okved:'46.90',address:'Синтетический адрес',preparerName:'Эколог'}))
     await area.locator('input[name='+name+']').fill(value);
