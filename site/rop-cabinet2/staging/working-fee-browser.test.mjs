@@ -48,7 +48,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   const last=await entry('nonEaeu','6103490001','Брюки мужские или для мальчиков трикотажные или вязаные','2026-12-20','ДТ № 38');
   assert.equal(last.calculation.requiredKg,2700);
   assert.equal(last.calculation.issues.length,0);
-  const payment=await entry('payment','','Платёж без подтверждения','2026-12-01','Платёж № 1','5000');
+  const payment=await entry('payment','','Платёж без подтверждения','2026-12-01','Платёж № 1','5000.25');
   assert.equal(payment.calculation.feeKopecks,last.calculation.feeKopecks);
   assert.equal(payment.calculation.paymentBalance.remainingKopecks,last.calculation.feeKopecks);
   assert.equal((await pool.query('select current_database() as name')).rows[0].name,'mirlex_cabinet2_test');
@@ -62,11 +62,11 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
    [organizationId,{[operation.id]:'v1',[receipt]:'v1'},{confirmedPayments:[{
     organizationId,reportYear:2026,operationId:operation.id,reference:operation.reference,
     paymentDate:operation.date,documentId:receipt,transactionId:'bank-transaction-1',formId:'APP1_T1',
-    purpose:'annual_fee',verified:true,accountingReconciled:true,kopecks:'500000'
+    purpose:'annual_fee',verified:true,accountingReconciled:true,kopecks:'500025'
    }]}]);
   const afterReceipt=await (await page.request.get(base+'/api/state?scenario=work')).json();
   assert.equal(afterReceipt.calculation.feeKopecks,last.calculation.feeKopecks);
-  assert.equal(afterReceipt.calculation.paymentBalance.remainingKopecks,String(BigInt(last.calculation.feeKopecks)-500000n));
+  assert.equal(afterReceipt.calculation.paymentBalance.remainingKopecks,String(BigInt(last.calculation.feeKopecks)-500025n));
   const planned=payment.state.operations.find(row=>row.reference==='ДТ № 38');
   const securityId='verified-guarantee-1';
   await pool.query('insert into mirlex2_pp1990_750_source values ($1,2026,$2,$3,true),($1,2026,$4,$3,true)',
@@ -75,13 +75,16 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
    [organizationId,{[planned.id]:'v1',[securityId]:'v1'},{organization:afterReceipt.profile,
     journalBindings:{[planned.id]:workingJournalBinding(planned)},noticeDate:'2026-12-19',shipment:{id:planned.id,organizationId,verified:true,origin:'import_non_eaeu',
      releaseDate:planned.date,kind:'goods',productListed:true,classificationVerified:true,declarationReference:planned.reference},
-    fee:{organizationId,shipmentId:planned.id,verified:true,calculationReference:'Расчёт поставки № 38',kopecks:'335400'},
+    fee:{organizationId,shipmentId:planned.id,verified:true,calculationReference:'Расчёт поставки № 38',kopecks:'607500'},
     security:{organizationId,shipmentId:planned.id,originalVerified:true,documentId:securityId,
-     kind:'bank_guarantee',number:'№ 11',issuedOn:'2026-12-18',expiresOn:'2027-10-15',kopecks:'335400',
+     kind:'bank_guarantee',number:'№ 11',issuedOn:'2026-12-18',expiresOn:'2027-10-15',kopecks:'607500',
      bankEligibilityVerified:true}
    }]);
   await page.reload();
   const navigation=page.getByRole('navigation',{name:'Разделы кабинета',exact:true});
+  await navigation.locator('[data-section="calculation"]').click();
+  await workspace.getByRole('button',{name:'Экосбор',exact:true}).click();
+  await workspace.getByText('Остаток к уплате после подтверждённых платежей',{exact:true}).waitFor();
   await navigation.locator('[data-section="reports"]').click();
   const prepare=async(name,card,formId)=>{
    const details=workspace.locator('details').filter({has:page.locator('summary').getByText(card,{exact:true})});
@@ -112,6 +115,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.match(artifact.suggestedFilename(),/PP1990_APP1.*html/);
   const oldRoute='/api/report?scenario=work&form=PP1990_APP1&version=1&format=html';
   const original=await (await page.request.get(base+oldRoute)).text();
+  await workspace.getByRole('row').filter({hasText:'Расчёт экологического сбора'})
+   .getByRole('link',{name:'Предпросмотр'}).waitFor();
   const preview=await page.request.get(base+oldRoute.replace('format=html','format=preview'));
   assert.ok(preview.headers()['content-disposition'].startsWith('inline'));
   assert.match(preview.headers()['content-security-policy'],/sandbox/);
@@ -129,6 +134,15 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal(correction.revision.version,2);
   assert.equal(correction.revision.previousDigest,annual.revision.digest);
   assert.equal(await (await page.request.get(base+oldRoute)).text(),original);
+  await navigation.locator('[data-section="accounting"]').click();
+  await workspace.locator('article').filter({hasText:'ДТ № 38'}).getByRole('button',{name:'Изменить'}).click();
+  await workspace.locator('form [name="quantity"]').fill('1100');
+  const releaseChange=page.waitForResponse(r=>r.url().includes('/api/operation')&&r.request().method()==='PUT');
+  await workspace.getByRole('button',{name:'Сохранить операцию'}).click();
+  const releaseState=await (await releaseChange).json();
+  assert.equal(releaseState.calculation.requiredKg,changed.calculation.requiredKg);
+  assert.ok(!releaseState.forms.includes('PP750_INTENT_NOTICE'));
+  assert.equal((await page.request.get(base+'/api/report?scenario=work&form=PP750_INTENT_NOTICE&version=1&format=html')).status(),200);
   const other=await browser.newPage();
   await other.goto(base);
   assert.equal((await other.request.get(base+oldRoute)).status(),422);

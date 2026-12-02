@@ -3,6 +3,17 @@ import {addMoney,subtractMoney,readMoney,moneyJson,displayMoney} from './exact-m
 const deny=reason=>({status:'BLOCKED',reason});
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9._:-]{1,160}$/.test(value);
 
+export function paymentKopecksFromJournal(value){
+ if(typeof value!=='string'||!/^\d{1,8}(?:\.\d{1,2})?$/.test(value))return null;
+ const [rubles,fraction='']=value.split('.');
+ const amount=BigInt(rubles)*100n+BigInt(fraction.padEnd(2,'0'));
+ return amount>0n?amount:null;
+}
+
+export function formatJournalRubles(kopecks){
+ return String(kopecks/100n)+(kopecks%100n?'.'+String(kopecks%100n).padStart(2,'0'):'');
+}
+
 // Only independently confirmed annual payments reach this adapter. The
 // statutory amount and the cash balance remain separate. Pre-release
 // payments already included as mass in Appendix 3 cannot be used here.

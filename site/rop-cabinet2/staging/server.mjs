@@ -207,11 +207,11 @@ const server=http.createServer(async(req,res)=>{
    pool,organizationId,year,operations:state.operations
   })):scenarioContext(organizationId,kind,state);
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals}=await context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes}=await context();
    const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
-   const approved=reviewed?await reviewed.available():{};
+   const approved=reviewed?await reviewed.available(releaseQuotes):{};
    return reply(res,200,{state,profile,record,records,calculation,totals,history,year,documents,forms:[...new Set([
     ...Object.keys(reports),...Object.keys(approved)
    ])]});
@@ -257,7 +257,7 @@ const server=http.createServer(async(req,res)=>{
   if(reviewed&&url.pathname==='/api/report'&&isReviewedWorkingForm(formId)){
    const request={organizationId,year,reportId:formId,formId};
    if(req.method==='POST'){
-    const sourceIds=(await reviewed.available())[formId];
+    const sourceIds=(await reviewed.available((await context()).releaseQuotes))[formId];
     if(!sourceIds)throw blocked('FORM_OUTSIDE_SCENARIO',422);
     const saved=await reviewed.save({...request,sourceIds});
     return reply(res,saved.status==='DOCUMENT_SAVED'?201:422,saved);

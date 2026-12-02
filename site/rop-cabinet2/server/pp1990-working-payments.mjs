@@ -1,3 +1,5 @@
+import {paymentKopecksFromJournal} from '../core/pp1990-payment-balance.mjs';
+
 // Accessed only by the report backend using its authenticated journal scope.
 // User-entered operation fields are used to reconcile, never to verify a bank transfer.
 export async function loadWorkingPayments({pool,organizationId,year,operations}){
@@ -15,7 +17,7 @@ export async function loadWorkingPayments({pool,organizationId,year,operations})
  for(const snapshot of rows)for(const payment of snapshot.payments){
   const operation=journals.get(payment?.operationId);
   if(!operation||payment.reference!==operation.reference||
-     !/^\d{1,12}$/.test(operation.quantity)||payment.kopecks!==String(BigInt(operation.quantity)*100n)||
+     payment.kopecks!==paymentKopecksFromJournal(operation.quantity)?.toString()||
      payment.paymentDate!==operation.date||!snapshot.source_ids.includes(operation.id)||
      typeof payment.documentId!=='string'||payment.documentId===operation.id||
      !snapshot.source_ids.includes(payment.documentId)||

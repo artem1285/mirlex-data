@@ -1,6 +1,7 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import rates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
 import experimentList from '../data/pp750-list.staging.json' with {type:'json'};
+import {build1990App2Draft} from './pp1990-report.mjs';
 import {build741Draft} from './pp741-report.mjs';
 import {build750Draft} from './pp750-report.mjs';
 import {calculateBlock2Bundle} from './block2-bundle.mjs';
@@ -59,11 +60,11 @@ function requiredText(kg,percent){
 }
 
 export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],asOf=new Date().toISOString().slice(0,10)}){
- const issues=[],records=[],reports={},reportSources={};
+ const issues=[],records=[],reports={},reportSources={},releaseQuotes={};
  const fail=(reason,operationId=null)=>issues.push({reason,operationId});
  const empty={profile,records,record:{grossKg:'0',exportKg:'0'},
   calculation:{requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
-  reports,reportSources};
+  reports,reportSources,releaseQuotes};
  if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
  const seenIds=new Set(),seenLines=new Set(),lines=[];
  for(const entry of operations){
@@ -165,13 +166,20 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  function add(form,input,rows){
   reports[form]=input;reportSources[form]=[...new Set(rows.flatMap(r=>r.sourceRefs))];
  }
- if(profileReady&&releases.size===1){
-  const [rows]=releases.values(),releaseDate=rows[0].releaseDate;
+ if(profileReady)for(const rows of releases.values()){
+  const releaseDate=rows[0].releaseDate;
   const massReport=build741Draft({...context,appendix:2,rows,releaseDate});
-  if(massReport.status!=='BLOCKED'){
-   add('PP1990_APP2',{...context,submissionDate:asOf,massReport,rateData:rates,
-    rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,preReleasePaymentRouteVerified:true}))},rows);
-  }
+  if(massReport.status==='BLOCKED')continue;
+  const input={...context,submissionDate:asOf,massReport,rateData:rates,
+   rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,preReleasePaymentRouteVerified:true}))};
+  const quote=build1990App2Draft(input);
+  if(quote.status==='BLOCKED'){fail(quote.reason,quote.rowId);continue;}
+  const kopecks=quote.tables.reduce((sum,t)=>{
+   const [rubles,fraction='']=t.summary.payableRub.split('.');
+   return sum+BigInt(rubles)*100n+BigInt(fraction.padEnd(2,'0'));
+  },0n).toString();
+  for(const row of rows)releaseQuotes[row.id]=kopecks;
+  if(releases.size===1)add('PP1990_APP2',input,rows);
  }
  if(!calculationRows.length)return result;
  const bundle=calculateBlock2Bundle({organizationId,year,rows:calculationRows,

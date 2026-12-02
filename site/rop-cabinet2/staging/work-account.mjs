@@ -1,4 +1,5 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
+import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
 import {prepareWorkingFee} from '../core/pp1990-working-journal.mjs';
 import {year} from './scenario.mjs';
 
@@ -30,11 +31,13 @@ export function normalizeOperation(input,profile){
  if(!input||!operationTypes.includes(input.type)||
     (activities.includes(input.type)&&!profile.activities.includes(input.type))||
     (flags.includes(input.type)&&!profile.flags.includes(input.type))||
-    typeof input.quantity!=='string'||!/^[1-9][0-9]{0,7}$/.test(input.quantity)||
+    (input.type==='payment'?paymentKopecksFromJournal(input.quantity)===null:
+     typeof input.quantity!=='string'||!/^[1-9][0-9]{0,7}$/.test(input.quantity))||
     typeof input.reference!=='string'||!input.reference.trim()||input.reference.trim().length>150||
     typeof input.code!=='string'||input.code.trim().length>25||
     typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>150||
-    typeof input.date!=='string'||!new RegExp('^'+year+'-[0-9]{2}-[0-9]{2}$').test(input.date))return null;
+    typeof input.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(input.date)||
+    !(input.type==='payment'?[year,year+1]:[year]).includes(Number(input.date.slice(0,4))))return null;
  const date=new Date(input.date);
  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date)return null;
  const code=input.code.trim();
@@ -53,6 +56,11 @@ export function workContext(organizationId,state,confirmedPayments=[]){
   roles:[...(selected.some(x=>x==='production'||x==='packaging')?['producer']:[]),
    ...(selected.some(x=>x==='eaeu'||x==='nonEaeu')?['importer']:[])]};
  const totals={};
- for(const entry of operations)totals[entry.type]=String(BigInt(totals[entry.type]??'0')+BigInt(entry.quantity));
+ let payments=0n;
+ for(const entry of operations){
+  if(entry.type==='payment')payments+=paymentKopecksFromJournal(entry.quantity)??0n;
+  else totals[entry.type]=String(BigInt(totals[entry.type]??'0')+BigInt(entry.quantity));
+ }
+ if(payments)totals.payment=formatJournalRubles(payments);
  return {...prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments}),totals};
 }

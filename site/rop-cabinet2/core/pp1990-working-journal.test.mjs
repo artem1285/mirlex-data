@@ -66,3 +66,14 @@ test('confirmed cash remains separate from the statutory fee, with no cross-form
  assert.equal(reconcile1990Payments({...context,payments:[payment,{...payment,formId:'APP3_T1'}]}).status,'BLOCKED');
  assert.equal(reconcile1990Payments({...context,payments:[{...payment,purpose:'pre_release'}]}).status,'BLOCKED');
 });
+
+test('rounding is applied after aggregation of the same annual classification',async()=>{
+ const entries=['a','b'].map(id=>operation(id,'production','13.92.11.110',goods,'2026-03-01',id,'1'));
+ const input=prepare(entries);
+ assert.equal(input.calculation.requiredKgExact,'0.6');
+ const filed=await report(input,'PP1990_APP1');
+ assert.equal(filed.status,'STAGING_PREPARED_REPORT',filed.reason);
+ const row=filed.draft.tables[0].rows[0];
+ assert.equal(row.cells.find(c=>c.key==='feeMassKg').value,'1');
+ assert.equal(row.cells.find(c=>c.key==='feeRub').value,'20.25');
+});
