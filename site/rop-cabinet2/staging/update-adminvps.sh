@@ -17,18 +17,20 @@ if [[ ${1:-} == --check ]]; then dry=true; shift; fi
 [[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] ||
  die 'Использование: mirlex-cab2-update [--check] <полный SHA PR № 6>'
 target=$1
-[[ $EUID != 0 ]] || die 'Запустите от владельца checkout без sudo. Скрипт запросит sudo для операций с сервисом.'
-export PATH="${node%/*}:/usr/bin:/bin"
+if $dry; then export GIT_OPTIONAL_LOCKS=0; fi
+
+export PATH="${node%/*}:/usr/sbin:/usr/bin:/sbin:/bin"
 unset PGHOST PGHOSTADDR PGPORT PGUSER PGPASSWORD PGSERVICE PGSERVICEFILE PGDATABASE PGOPTIONS
 umask 077
 cd "$root"
+[[ -O $root && -O $root/.git ]] || die 'Запустите от владельца checkout и .git (на стенде — root).'
 [[ $(git rev-parse --show-toplevel) == "$root" ]] || die 'Неверный каталог checkout.'
 origin=$(git config --get remote.origin.url)
 case "$origin" in
  https://github.com/artem1285/mirlex-data|https://github.com/artem1285/mirlex-data.git|git@github.com:artem1285/mirlex-data.git|ssh://git@github.com/artem1285/mirlex-data.git) ;;
  *) die 'origin не указывает на artem1285/mirlex-data.' ;;
 esac
-for cmd in psql pg_dump pg_restore curl ss systemctl sudo flock; do
+for cmd in psql pg_dump pg_restore curl ss systemctl flock; do
  command -v "$cmd" >/dev/null || die "Отсутствует $cmd."
 done
 [[ -x $node ]] || die 'Отсутствует Node.js стенда.'
@@ -48,7 +50,28 @@ backup=
 restart_required=false
 dependency_install=false
 inspect=()
-as_service() { sudo -u "$service_user" -- "$@"; }
+if ((EUID == 0)); then
+ command -v runuser >/dev/null || die 'Отсутствует runuser.'
+else
+ command -v sudo >/dev/null || die 'Отсутствует sudo.'
+fi
+as_service() {
+ if ((EUID == 0)); then runuser -u "$service_user" -- "$@"; else sudo -u "$service_user" -- "$@"; fi
+}
+restart_service() {
+ # A stopped transient unit can be garbage-collected. Keep one restart job.
+ if ((EUID == 0)); then systemctl restart "$unit" 9>&-; else sudo systemctl restart "$unit" 9>&-; fi
+}
+db() {
+ # Explicit environment survives sudo and excludes inherited PG configuration.
+ local client=$1
+ shift
+ as_service env -i PATH="$PATH" PGOPTIONS="-c search_path=$schema" "$client" --dbname="$db_connection" "$@"
+}
+switch_version() (
+ umask 022
+ git -c core.hooksPath=/dev/null switch --quiet --detach "$1"
+)
 runtime() {
  local pid
  pid=$(systemctl show "$unit" -p MainPID --value)
@@ -81,7 +104,7 @@ health() {
 verify_start() {
  local sha=$1 attempt
  for attempt in {1..15}; do
-  if [[ $(git rev-parse HEAD) == "$sha" ]] && health 2>/dev/null && runtime >/dev/null; then return 0; fi
+  if [[ $(git rev-parse HEAD) == "$sha" ]] && health 2>/dev/null && [[ $(runtime) == "$db_connection" ]]; then return 0; fi
   sleep 1
  done
  return 1
@@ -97,21 +120,21 @@ permissions() {
 dependencies_ok() {
  as_service "$node" -e 'require(process.argv[1])' "$root/$stage/node_modules/pg" >/dev/null 2>&1
 }
-install_dependencies() {
+install_dependencies() (
+ umask 022
  [[ -x ${node%/*}/npm ]] || return 1
  "${node%/*}/npm" ci --prefix "$root/$stage" --ignore-scripts --no-audit --no-fund >&2
-}
+)
 finish() {
  local code=$?
  trap - EXIT INT TERM
  if [[ -n $scratch ]]; then rm -rf -- "$scratch"; fi
  if ((code != 0)) && $restart_required; then
   printf 'Обновление не прошло. Возвращаю %s.\n' "$previous" >&2
-  if sudo systemctl stop "$unit" 9>&- &&
-     git -c core.hooksPath=/dev/null switch --quiet --detach "$previous" &&
+  if switch_version "$previous" &&
      { ! $dependency_install || install_dependencies; } &&
      permissions && dependencies_ok &&
-     sudo systemctl start "$unit" 9>&- && verify_start "$previous"; then
+     restart_service && verify_start "$previous"; then
    printf 'Откат выполнен. SHA %s, healthz OK.\n' "$previous" >&2
   else
    printf 'Автоматический откат не подтверждён. Проверьте тестовый сервис, прежний SHA %s.\n' "$previous" >&2
@@ -123,14 +146,26 @@ finish() {
 trap finish EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-PGDATABASE=$(runtime) || die 'Запущенный сервис не соответствует Node.js, схеме или параметрам локального запуска.'
-export PGDATABASE PGOPTIONS="-c search_path=$schema"
+db_connection=$(runtime) || die 'Запущенный сервис не соответствует Node.js, схеме или параметрам локального запуска.'
 health || die 'Исходный healthz не прошёл или порт слушает не только 127.0.0.1.'
 permissions || die 'У пользователя сервиса нет доступа к файлам приложения.'
-[[ $(psql -XAt -v ON_ERROR_STOP=1 -c "select current_database() || ':' || current_schema()") == "$database:$schema" ]] ||
- die 'Подключение сервиса ведёт в другую базу или схему.'
-[[ $(psql -XAt -v ON_ERROR_STOP=1 -c "select count(*) from pg_tables where schemaname='public' and tablename like 'mirlex2_%'") == 0 ]] ||
- die 'В public обнаружены таблицы кабинета. Сначала определите источник данных.'
+# Require the service's local socket and role, without password or caller credentials.
+MIRLEX_UPDATE_DB_URL="$db_connection" "$node" - "$database" "$service_user" <<'JS' ||
+const [database,role]=process.argv.slice(2);
+try {
+ // Match node-postgres support for a username with the socket in ?host=.
+ const url=new URL(process.env.MIRLEX_UPDATE_DB_URL.replace(/^(postgres(?:ql)?:\/\/[^/?#]*@)\//,'$1localhost/'));
+ const socket=url.searchParams.get('host')||decodeURIComponent(url.hostname);
+ const user=url.searchParams.get('user')||decodeURIComponent(url.username);
+ if(!['postgresql:','postgres:'].includes(url.protocol)||url.password||
+    url.pathname!=='/'+database||(user&&user!==role)||
+    !socket?.startsWith('/')||[...url.searchParams.keys()].some(key=>!['host','user','port'].includes(key))||
+    new Set(url.searchParams.keys()).size!==[...url.searchParams.keys()].length)process.exit(1);
+}catch{process.exit(1);}
+JS
+ die 'Требуется подключение сервиса через локальный сокет PostgreSQL без пароля.'
+[[ $(db psql -w -XAt -v ON_ERROR_STOP=1 -c "select current_database() || ':' || current_user || ':' || current_schema() || ':' || array_to_string(current_schemas(false), ',') || ':' || (inet_server_addr() is null)::text") == "$database:$service_user:$schema:$schema:true" ]] ||
+ die 'Peer-подключение пользователя сервиса не подтвердило локальную базу и изолированную схему.'
 tip=$(git ls-remote --exit-code origin "$branch" | cut -f1)
 [[ $tip =~ ^[0-9a-f]{40}$ ]] || die 'Интеграционная ветка PR № 6 недоступна.'
 if ! git cat-file -e "$tip^{commit}" 2>/dev/null; then
@@ -188,16 +223,15 @@ $dry && { printf 'Предварительная проверка пройден
 { [[ $previous != "$target" ]] || $dependency_install; } || { printf 'Этот SHA уже установлен. Healthz OK.\n'; exit 0; }
 [[ -z $(git status --porcelain --untracked-files=all) && $(git rev-parse HEAD) == "$previous" ]] ||
  die 'Checkout изменился во время проверки.'
-restart_required=true
-sudo systemctl stop "$unit" 9>&-
 if (("${#changed_migrations[@]}" > 0)); then
  backup=$(mktemp -d /var/tmp/mirlex-cabinet2-backup.XXXXXXXX)
  printf '%s\n' "$previous" > "$backup/commit"
- pg_dump --format=custom --schema="$schema" --file="$backup/staging.dump"
+ db pg_dump -w --format=custom --schema="$schema" > "$backup/staging.dump"
  pg_restore --list "$backup/staging.dump" > "$backup/staging.toc"
  [[ -s $backup/staging.dump && -s $backup/staging.toc ]] || die 'Резервная копия не прошла проверку.'
 fi
-git -c core.hooksPath=/dev/null switch --quiet --detach "$target"
+restart_required=true
+switch_version "$target"
 if $dependency_install; then install_dependencies || die 'Установка зависимостей не прошла.'; fi
 permissions && dependencies_ok || die 'Проверьте доступ пользователя сервиса к файлам и зависимостям.'
 if (("${#changed_migrations[@]}" > 0)); then
@@ -205,9 +239,9 @@ if (("${#changed_migrations[@]}" > 0)); then
  # covers the complete upgrade when these wrappers are removed.
  {
   for file in "${changed_migrations[@]}"; do sed -E '/^[[:space:]]*(BEGIN|COMMIT);[[:space:]]*$/Id' "$file"; done
- } | psql -X -v ON_ERROR_STOP=1 --single-transaction --file=- >/dev/null
+ } | db psql -w -v ON_ERROR_STOP=1 --single-transaction --file=- >/dev/null
 fi
-sudo systemctl start "$unit" 9>&-
+restart_service
 verify_start "$target" || die 'Новая версия не прошла проверку healthz, Node.js или SHA.'
 restart_required=false
 printf 'Обновлено: %s. Healthz OK.\n' "$target"
