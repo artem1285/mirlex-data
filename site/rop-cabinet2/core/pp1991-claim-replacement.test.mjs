@@ -15,3 +15,7 @@ test('different organization blocked',()=>{const r=preview({...base,currentClaim
 test('empty replacement cannot be committed as a claim batch',()=>assert.equal(preview({...base,currentClaims:[]}).reason,'INVALID_CONTEXT'));
 test('missing decision is blocked',()=>assert.equal(preview({...base,decisions:[]}).stage,'DECISION_VERSION'));
 test('no official approval inferred',()=>{const r=preview(base);assert.equal(r.officialConfirmation,false);assert.equal(r.publicationAllowed,false);assert.equal(r.requiresPersistentTransaction,true);});
+
+test('cannot release a claim reserved against another decision',()=>{const r=preview({...base,previousClaims:[{...claim('old','90'),decisionId:'other-decision'}]});assert.equal(r.status,'BLOCKED');assert.equal(r.reason,'REPLACED_CLAIM_DECISION_MISMATCH');});
+test('cannot release a claim from another decision revision',()=>{const r=preview({...base,previousClaims:[{...claim('old','90'),revisionId:'stale'}]});assert.equal(r.reason,'REPLACED_CLAIM_DECISION_MISMATCH');});
+test('rejects ambiguous selected decision before releasing old reservations',()=>{const r=preview({...base,decisions:[decision,{...decision,decisionId:'different'}]});assert.equal(r.reason,'AMBIGUOUS_SELECTED_DECISION');});
