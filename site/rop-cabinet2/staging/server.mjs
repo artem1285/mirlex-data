@@ -1,3 +1,4 @@
+import {trainingFiles,trainingRegistry} from './training-files.mjs';
 import {createMirlexAuth} from './mirlex-auth.mjs';
 import {httpsStagingUrl} from './t123.mjs';
 import http from 'node:http';
@@ -30,13 +31,13 @@ await pool.query(await readFile(new URL('../server/report-revisions.sql',import.
 await pool.query(await readFile(new URL('../server/act-originals.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('./work-schema.sql',import.meta.url),'utf8'));
 const registryPath=process.env.MIRLEX_CABINET2_REGISTRY_FILE;
-async function matchStoredRegistry(act,authenticated){
- if(!registryPath)return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_REQUIRED'};
+async function matchStoredRegistry(act,training){
+ if(!training&&!registryPath)return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_REQUIRED'};
  try{
-  const {kind,asOf,records}=JSON.parse(await readFile(registryPath,'utf8'));
+  const {kind,asOf,records}=training?trainingRegistry:JSON.parse(await readFile(registryPath,'utf8'));
   if(!['synthetic','official'].includes(kind)||!Array.isArray(records))
    return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_INVALID'};
-  if(authenticated&&kind==='synthetic')return {status:'REVIEW_REQUIRED',reason:'OFFICIAL_EVIDENCE_REQUIRED'};
+  if(!training&&kind==='synthetic')return {status:'REVIEW_REQUIRED',reason:'OFFICIAL_EVIDENCE_REQUIRED'};
   const matches=records.filter(record=>record.inn===act.executorInn&&record.registryNumber===act.registryNumber);
   if(matches.length!==1)return {status:'REVIEW_REQUIRED',reason:'REGISTRY_RECORD_REQUIRED',kind};
   return {...checkRegistryEvidence({act,record:matches[0],
@@ -75,10 +76,12 @@ async function body(req,limit=4096){
  try{return JSON.parse(raw);}catch{throw blocked('INVALID_INPUT');}
 }
 
-function sendReport(res,output){
+function sendReport(res,output,preview=false){
  if(output.status!=='STAGING_EXPORT_PACKAGE')return reply(res,422,output);
+ const inline=preview&&output.mime==='text/html;charset=utf-8';
+ if(inline)res.setHeader('Content-Security-Policy',"sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
  res.writeHead(200,{'Content-Type':output.mime,'Cache-Control':'no-store',
-  'Content-Disposition':'attachment; filename="'+output.fileName+'"'});
+  'Content-Disposition':(inline?'inline':'attachment')+'; filename="'+output.fileName+'"'});
  return res.end(Buffer.from(output.content,output.encoding));
 }
 
@@ -119,6 +122,13 @@ const server=http.createServer(async(req,res)=>{
   }
   const kind=url.searchParams.get('scenario')||'work';
   const training=kind==='training';
+  if(training&&url.pathname==='/api/training-file'&&req.method==='GET'){
+   const name=url.searchParams.get('file');
+   const file=trainingFiles.get(name);
+   if(!file)throw blocked('NOT_FOUND',404);
+   res.writeHead(200,{'Content-Type':file.mime,'Cache-Control':'no-store','Content-Disposition':'attachment; filename="'+name+'"'});
+   return res.end(file.content);
+  }
   const working=kind==='work'||training;
   if(!working&&!Object.hasOwn(scenarios,kind))throw blocked('UNKNOWN_SCENARIO',404);
   if(working&&url.pathname==='/api/catalog'&&req.method==='GET')
@@ -338,7 +348,7 @@ const server=http.createServer(async(req,res)=>{
     if(result.status==='BLOCKED')return reply(res,422,result);
     const linkage=contract?{id:contract.id,version:contract.version}:null;
     const digest=snapshotDigest({shape:result.confirmationDigest,contract:linkage});
-    const registry=await matchStoredRegistry(result.act,Boolean(identity));
+    const registry=await matchStoredRegistry(result.act,training);
     const preview={...result,contract:linkage,confirmationDigest:digest,registry};
     if(data.action==='preview')return reply(res,200,preview);
     if(data.confirmationDigest!==digest)throw blocked('ACT_CONFIRMATION_REQUIRED',422);
@@ -380,7 +390,7 @@ const server=http.createServer(async(req,res)=>{
   const actId=url.searchParams.get('act');
   if(url.pathname==='/api/act'&&req.method==='GET'&&/^act762-[a-f0-9]{64}$/.test(actId)){
    return sendReport(res,await exportSavedReport({session,request:{organizationId,year,reportId:actId,
-    version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},authorize,readSavedRevision:database.readSavedRevision}));
+    version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},authorize,readSavedRevision:database.readSavedRevision}),url.searchParams.get('preview')==='1');
   }
   const formId=url.searchParams.get('form');
   if(url.pathname==='/api/report'&&Object.hasOwn(availableForms,formId)){
@@ -397,7 +407,7 @@ const server=http.createServer(async(req,res)=>{
     const version=Number(url.searchParams.get('version'));
     const output=await exportSavedReport({session,request:{...reportRequest,version,format:url.searchParams.get('format')},
      authorize,readSavedRevision:database.readSavedRevision});
-    return sendReport(res,output);
+    return sendReport(res,output,url.searchParams.get('preview')==='1');
    }
   }
   throw blocked('NOT_FOUND',404);

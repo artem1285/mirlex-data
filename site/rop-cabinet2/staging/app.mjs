@@ -3,6 +3,7 @@ const root=document.querySelector('#mirlex-cabinet2');
 const workspace=root.querySelector('#workspace');
 const status=root.querySelector('#status');
 const selector=root.querySelector('#scenario');
+if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
 const sections=[...root.querySelectorAll('[data-section]')];
 const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации'};
 const stateErrors={STATE_CONFLICT:'Данные изменились. Обновите страницу перед сохранением.',
@@ -389,6 +390,7 @@ function contractDocuments(){
 function workingAct(){
  if(!current.state.visited)return [node('p','Сначала сохраните сведения об организации.')];
  const {profile,documents}=current;
+ const scenario=kind;
  const linkedContract=contractSelector('linkedContract');
  const own=node('input');
  own.type='checkbox';
@@ -434,7 +436,7 @@ function workingAct(){
    const source=documents.find(d=>d.id===original.value);
    const payload={act,contract,tableText:new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()),
     ...(source?{original:{documentId:source.id,version:source.version}}:{})};
-   const response=await fetch(endpoint('act',{}),{method:'POST',headers:{'Content-Type':'application/json'},
+   const response=await fetch(endpoint('act',{},scenario),{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({action:'preview',...payload})});
    const result=await response.json();
    if(!response.ok){
@@ -445,7 +447,7 @@ function workingAct(){
    const save=button('Сохранить технический черновик',async()=>{
     save.disabled=true;
     try{
-     const saved=await request(endpoint('act',{}),'POST',{...payload,action:'save-intake',confirmationDigest:result.confirmationDigest});
+     const saved=await request(endpoint('act',{},scenario),'POST',{...payload,action:'save-intake',confirmationDigest:result.confirmationDigest});
      statusBox.append(node('p','Сохранена версия '+saved.version+'. Масса к зачёту не принята.'));
     }catch(error){statusBox.append(node('p',error.message));}
     finally{save.disabled=false;}
@@ -462,13 +464,13 @@ function workingAct(){
  const drafts=node('div');
  const show=button('Версии технических черновиков',async()=>{
   try{
-   const result=await request(endpoint('act-intake',{}));
+   const result=await request(endpoint('act-intake',{},scenario));
    drafts.replaceChildren(result.drafts.length?table(['Акт','Дата','Версия','Статус'],result.drafts.map(item=>
     [item.snapshot.act.actNumber,item.snapshot.act.actDate,String(item.version),'Технический черновик'])):
     node('p','Технические черновики ещё не сохранены.'));
   }catch(error){showError(error);}
  });
- return [link('Скачать шаблон строк TSV',endpoint('act-template',{})),form,show,drafts];
+ return [link('Скачать шаблон строк TSV',endpoint('act-template',{},scenario)),form,show,drafts];
 }
 function primaryDocuments(){
  const file=node('input');
@@ -506,7 +508,8 @@ function primaryDocuments(){
   }
   list.append(styled('article','mx-card',null,details));
  }
- return [form,list];
+ return current.training?[node('p','Файлы для испытания'),
+  styled('div','mx-pills',null,...[['production.pdf','Накладная PDF'],['contract.pdf','Договор PDF'],['act.tsv','Строки акта TSV']].map(([file,label])=>link(label,endpoint('training-file',{file})))),form,list]:[form,list];
 }
 async function saveOperation(data){
  const token=++loading;
@@ -798,11 +801,13 @@ function reporting({forms,history,year}){
  }
  const historical=history.filter(item=>item.report_id.startsWith('act762-')===(reportSection==='Документы')).map(item=>{
   const isAct=item.report_id.startsWith('act762-');
-  const file=format=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:item.report_id,version:item.version,format});
+  const file=(format,preview=false)=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:item.report_id,version:item.version,format,...(preview?{preview:1}:{})});
+  const preview=link('Предпросмотр',file('html',true));
+  Object.assign(preview,{target:'_blank',rel:'noopener noreferrer'});
   return [isAct?'Акт утилизации № 762':formNames[item.report_id],String(item.version),
-   link('HTML',file('html')),link('XLSX',file('xlsx'))];
+   preview,link('HTML',file('html')),link('XLSX',file('xlsx'))];
  });
- if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Печать','Таблица'],historical));
+ if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Просмотр','Печать','Таблица'],historical));
  return children;
 }
 function render(){
@@ -823,6 +828,10 @@ root.querySelector('#feedback').addEventListener('click',()=>{
 for(const control of sections)control.addEventListener('click',()=>navigate(control.dataset.section));
 selector.addEventListener('change',()=>{
  kind=selector.value;
+ const url=new URL(location.href);
+ if(kind==='training')url.searchParams.set('scenario','training');
+ else url.searchParams.delete('scenario');
+ history.replaceState(null,'',url);
  current=null;
  workspace.replaceChildren();
  status.textContent='Загрузка данных…';

@@ -91,9 +91,10 @@ export function workContext(organizationId,state){
  const forms={};
  // The scoped operation and its user-declared reference are sufficient for an internal draft.
  // They do not authenticate the primary document or authorize deductions or filing.
- if(rows.length&&reportOrganization(profile,organizationId)&&
+ const reportProfile={...profile,roles:[...new Set([...profile.roles,...(rows.length?['producer']:[])])]};
+ if(rows.length&&reportOrganization(reportProfile,organizationId)&&
     !unsupported){
-  forms.PP741_APP1={organizationId,organization:profile,year,attachments:[],serverEvidenceVerified:true,
+  forms.PP741_APP1={organizationId,organization:reportProfile,year,attachments:[],serverEvidenceVerified:true,
    rows:rows.map(row=>({...row,organizationId,year,table:1,origin:'production_rf',
     sourceVerified:true,classificationVerified:true,annual741RouteVerified:true,
     exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
