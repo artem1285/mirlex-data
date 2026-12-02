@@ -4,11 +4,17 @@ const validMass = x => typeof x === 'string' && /^\d{1,24}$/.test(x) && BigInt(x
 const fail = reason => ({status:'BLOCKED',reason,officialConfirmation:false,publicationAllowed:false});
 function index(rows, organizationId, year, procedure) {
  const entries = new Map();
+ const physicalLines = new Map();
  for (const row of rows) {
   if (!row || row.organizationId !== organizationId || row.year !== year || row.procedure !== procedure || !validId(row.claimId) || !validId(row.sourceId) || !validId(row.lineId) || !validMass(row.grams) || row.evidenceVerified !== true) return {error:'INVALID_CLAIM'};
   const key = row.claimId.trim();
   if (entries.has(key)) return {error:'DUPLICATE_CLAIM'};
-  entries.set(key, {sourceId:row.sourceId.trim(),lineId:row.lineId.trim(),grams:BigInt(row.grams)});
+  const sourceId=row.sourceId.trim(), lineId=row.lineId.trim();
+  if (!sourceId || !lineId) return {error:'INVALID_CLAIM'};
+  const physicalKey=JSON.stringify([sourceId,lineId]);
+  if (physicalLines.has(physicalKey)) return {error:'DUPLICATE_SOURCE_LINE'};
+  physicalLines.set(physicalKey,key);
+  entries.set(key, {sourceId,lineId,grams:BigInt(row.grams)});
  }
  return {entries};
 }
