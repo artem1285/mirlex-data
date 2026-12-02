@@ -50,7 +50,7 @@ function classify(entry){
  const groupsForName=new Set(confirmed.map(r=>r.group));
  const direct=candidates.filter(r=>r.tnRules.some(rule=>rule.codeDigits===entry.code&&!rule.isFrom));
  const row=groupsForName.size===1?confirmed[0]:direct.length===1&&candidates.length===1?direct[0]:null;
- return row?{...row,table:1,code:entry.code,tnved:entry.code,tnName:row.name,okpd:null}:null;
+ return row?{...row,table:1,code:entry.code,tnved:entry.code,tnName:row.name,legalOkpd:row.okpd,okpd:null}:null;
 }
 const zeroMass={exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
  selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0'};
@@ -101,12 +101,15 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   }
   const group=catalog.groups[legal.group];
   const normPercent=group.type==='product'?group.norms?.[year]:packagingNorm[year];
-  const rate=lookupRate(rates,year,legal.group,undefined);
+  const legalOkpd=legal.legalOkpd??legal.okpd;
+  const tyreEvidence=legal.group===5&&legalOkpd&&!rates.group_5_special.okpd2.includes(legalOkpd)?
+   {verified:true,specialRuleApplies:false}:undefined;
+  const rate=lookupRate(rates,year,legal.group,tyreEvidence);
   if(rate.status!=='STAGING_RATE'||!Number.isInteger(normPercent)){fail(rate.reason??'NORM_REQUIRED',entry.id);continue;}
   const fields={...zeroMass,id:entry.id,organizationId,year,table:legal.table,group:legal.group,origin:line.origin,
    name:legal.table===2?group.name:legal.name,code:legal.code,okpd:legal.okpd??null,tnved:legal.tnved??null,
    tnName:legal.tnName,materialLetter:legal.materialLetter,materialCode:legal.materialCode,
-   normPercent,grossKg:'0',sourceRefs:[],shipments:[],releaseDate:entry.date,
+   normPercent,tyreEvidence,grossKg:'0',sourceRefs:[],shipments:[],releaseDate:entry.date,
    sourceVerified:true,classificationVerified:true,annual741RouteVerified:true};
   const shipment=line.origin==='import_non_eaeu'?{
    id:entry.id,organizationId,verified:true,kg:entry.quantity,origin:line.origin,releaseDate:entry.date,
@@ -136,7 +139,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const shipment=experimentShipment??row.shipments[0];
   const eventDate=shipment?.releaseDate??row.releaseDate;
   const formId=experimentShipment?'APP3_T'+row.table:row.table===2?'APP1_T3':'APP1_T1';
-  const base={id:row.id,organizationId,year,group:row.group,productKey:row.id,formId,formRouteVerified:true,
+  const base={id:row.id,organizationId,year,group:row.group,productKey:row.id,formId,tyreEvidence:row.tyreEvidence,formRouteVerified:true,
    originEvidence:{verified:true,organizationId,year,productKey:row.id,origin:row.origin,eventDate,
     shipment,transitionVerified:row.origin==='import_non_eaeu',packagingAggregationVerified:true}};
   totalGross+=BigInt(row.grossKg);requiredHundredths+=BigInt(row.grossKg)*BigInt(row.normPercent);
@@ -171,7 +174,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const massReport=build741Draft({...context,appendix:2,rows,releaseDate});
   if(massReport.status==='BLOCKED')continue;
   const input={...context,submissionDate:asOf,massReport,rateData:rates,
-   rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,preReleasePaymentRouteVerified:true}))};
+   rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,tyreEvidence:row.tyreEvidence,preReleasePaymentRouteVerified:true}))};
   const quote=build1990App2Draft(input);
   if(quote.status==='BLOCKED'){fail(quote.reason,quote.rowId);continue;}
   const kopecks=quote.tables.reduce((sum,t)=>{
@@ -208,7 +211,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   else{
    add('PP750_APP2',source,experiment);
    add('PP1990_APP3',{...context,submissionDate,rateData:rates,massReport,calculation:bundle,
-    rows:experiment.map(r=>({sourceRowId:r.id,calculationRowId:r.id,table:r.table,group:r.group}))},experiment);
+    rows:experiment.map(r=>({sourceRowId:r.id,calculationRowId:r.id,table:r.table,group:r.group,tyreEvidence:r.tyreEvidence}))},experiment);
   }
  }
  return result;

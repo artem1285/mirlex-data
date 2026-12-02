@@ -77,3 +77,12 @@ test('rounding is applied after aggregation of the same annual classification',a
  assert.equal(row.cells.find(c=>c.key==='feeMassKg').value,'1');
  assert.equal(row.cells.find(c=>c.key==='feeRub').value,'20.25');
 });
+
+test('group 5 uses the ordinary coefficient only outside the special OKPD list',()=>{
+ const ordinary=prepare([operation('bike','production','22.11.12.120','Шины пневматические для велосипедов')]);
+ assert.equal(ordinary.calculation.feeKopecks,'556750');
+ const special=prepare([operation('car','production','22.11.11.000',
+  'Шины и покрышки пневматические для легковых автомобилей новые')]);
+ assert.equal(special.calculation.feeKopecks,null);
+ assert.equal(special.calculation.issues[0].reason,'TYRE_SCOPE_UNVERIFIED');
+});
