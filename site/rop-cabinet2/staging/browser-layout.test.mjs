@@ -345,3 +345,68 @@ if(selected.includes('chromium')){
   }finally{await browser.close();}
  });
 }
+
+if(selected.includes('chromium')){
+ test('Organization lookup and manual entry share the same saved profile',{timeout:60000},async()=>{
+  const browser=await chromium.launch(launchOptions('chromium'));
+  try{
+   const page=await browser.newPage();
+   await page.goto(base);
+   await page.locator('#scenario').selectOption('training');
+   const area=page.locator('#workspace');
+   const input=name=>area.locator('input[name='+name+']');
+   const toggle=area.getByText('Найти организацию по ИНН или наименованию',{exact:true});
+   const lookup=area.getByRole('searchbox',{name:'ИНН или наименование для поиска'});
+   const details={name:'ООО Подсказка',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',
+    address:'Адрес API',legalForm:'ООО',okved:'46.90',okpo:'00123456',okato:'12345678',oktmo:'12345678'};
+   const sent=[];
+   await page.route('**/api/organization-lookup?*',async route=>{
+    const params=route.request().postDataJSON();
+    sent.push(params);
+    await route.fulfill({json:{items:[params.query===details.inn?details:{name:details.name,inn:details.inn,kpp:details.kpp}]}});
+   });
+   await input('name').fill('ООО Введено вручную');
+   await input('preparerName').fill('Эколог');
+   await toggle.click();
+   await lookup.fill('Подсказка');
+   await lookup.press('Enter');
+   await area.getByRole('button',{name:/ООО Подсказка · ИНН/}).click();
+   await area.getByRole('button',{name:'Оставить введённые данные'}).click();
+   assert.equal(await input('name').inputValue(),'ООО Введено вручную');
+   await toggle.click();
+   assert.equal(await input('preparerName').inputValue(),'Эколог');
+   await toggle.click();
+   await area.getByRole('button',{name:/ООО Подсказка · ИНН/}).click();
+   await area.getByRole('button',{name:'Заменить реквизиты'}).click();
+   assert.deepEqual(sent.slice(0,2).map(item=>item.query),['Подсказка','0199999992']);
+   for(const [key,value] of Object.entries(details))assert.equal(await input(key).inputValue(),value);
+   await input('address').fill('Адрес уточнён вручную');
+   await area.locator('input[value=nonEaeu]').check();
+   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   const saved=await page.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
+   assert.equal(saved.profile.address,'Адрес уточнён вручную');
+   assert.equal(saved.profile.okpo,'00123456');
+   assert.deepEqual(saved.profile.activities,['nonEaeu']);
+
+   const manual=await browser.newPage();
+   await manual.goto(base);
+   await manual.locator('#scenario').selectOption('training');
+   const manualArea=manual.locator('#workspace');
+   await manual.route('**/api/organization-lookup?*',route=>route.fulfill({status:503,json:{reason:'ORGANIZATION_LOOKUP_UNAVAILABLE'}}));
+   await manualArea.getByText('Найти организацию по ИНН или наименованию',{exact:true}).click();
+   const manualSearch=manualArea.getByRole('searchbox');
+   await manualSearch.fill('0199999992');
+   await manualSearch.press('Enter');
+   await manualArea.getByText(/Поиск сейчас недоступен/).waitFor();
+   for(const [key,value] of Object.entries({...details,name:'ООО Ручной ввод',preparerName:'Эколог'}))
+    await manualArea.locator('input[name='+key+']').fill(value);
+   await manualArea.locator('input[value=production]').check();
+   await manualArea.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+   await manualArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   const manualSaved=await manual.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
+   assert.equal(manualSaved.profile.name,'ООО Ручной ввод');
+   assert.equal(manualSaved.profile.okpo,'00123456');
+  }finally{await browser.close();}
+ });
+}

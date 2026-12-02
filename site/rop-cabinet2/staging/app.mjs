@@ -139,7 +139,7 @@ function organizationFormValidation(form){
   input.maxLength=rule.max;
   input.required=Boolean(rule.required);
   input.removeAttribute('pattern');
-  if(['inn','ogrn','okato','oktmo','okved','phone'].includes(key))input.inputMode=key==='okved'?'decimal':key==='phone'?'tel':'numeric';
+  if(['inn','ogrn','okpo','okato','oktmo','okved','phone'].includes(key))input.inputMode=key==='okved'?'decimal':key==='phone'?'tel':'numeric';
   if(key==='kpp'){input.inputMode='text';input.autocapitalize='characters';}
   input.after(message);
   targets.set(key,{input,message});
@@ -205,6 +205,93 @@ function organizationFormValidation(form){
   if(first)targets.get(first).input.focus();
  };
 }
+function organizationSearch(form){
+ const search=node('input');
+ Object.assign(search,{type:'search',maxLength:150,autocomplete:'off'});
+ const results=node('ul');
+ results.className='mx-organization-results';
+ const message=node('p','Реквизиты можно заполнить самостоятельно в этой же форме.');
+ message.setAttribute('role','status');
+ const confirmation=node('div');
+ const panel=node('details',null,node('summary','Найти организацию по ИНН или наименованию'),
+  node('label','ИНН или наименование для поиска',search),button('Найти',()=>void searchNow()),message,results,confirmation);
+ let serial=0,timer;
+ const lookup=async(query,kpp)=>{
+  const response=await fetch(endpoint('organization-lookup'),{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,...(kpp?{kpp}:{})})
+  });
+  const result=await response.json();
+  if(!response.ok)throw Error('Поиск сейчас недоступен. Заполните реквизиты вручную.');
+  return result.items;
+ };
+ const apply=item=>{
+  const entries=Object.entries(item).filter(([key,value])=>Object.hasOwn(organizationFields,key)&&
+   typeof value==='string'&&value&&form.elements.namedItem(key));
+  const conflicts=entries.filter(([key,value])=>{
+   const previous=form.elements.namedItem(key).value.trim();
+   return previous&&previous!==value;
+  });
+  const write=()=>{
+   for(const [key,value] of entries){
+    const input=form.elements.namedItem(key);
+    input.value=value;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   confirmation.replaceChildren();
+   results.replaceChildren();
+   message.textContent='Реквизиты подставлены. Проверьте их, при необходимости отредактируйте и сохраните карточку.';
+  };
+  if(!conflicts.length){write();return;}
+  confirmation.replaceChildren(node('p','Заменить заполненные поля: '+conflicts.map(([key])=>organizationFields[key].label).join(', ')+'?'),
+   button('Заменить реквизиты',write),button('Оставить введённые данные',()=>confirmation.replaceChildren()));
+ };
+ async function searchNow(){
+  clearTimeout(timer);
+  const token=++serial;
+  const query=search.value.trim();
+  confirmation.replaceChildren();
+  results.replaceChildren();
+  if(query.length<3){message.textContent='Введите не менее трёх символов.';return;}
+  message.textContent='Ищем организацию…';
+  try{
+   const items=await lookup(query);
+   if(token!==serial||!panel.open||!form.isConnected)return;
+   message.textContent=items.length?'Выберите организацию из списка.':'Организации не найдены. Проверьте запрос или заполните реквизиты вручную.';
+   for(const item of items){
+    const label=[item.name,'ИНН '+item.inn,item.kpp?'КПП '+item.kpp:'',item.address].filter(Boolean).join(' · ');
+    results.append(node('li',null,button(label,async()=>{
+     const selection=++serial;
+     confirmation.replaceChildren();
+     let chosen=item;
+     if(query!==item.inn){
+      try{
+       const candidates=await lookup(item.inn,item.kpp);
+       const match=candidates.find(candidate=>item.ogrn&&candidate.ogrn===item.ogrn&&
+        (!item.kpp||candidate.kpp===item.kpp))??(item.kpp||candidates.length===1?candidates[0]:null);
+       if(match)chosen={...item,...match};
+      }catch{message.textContent='Дополнительные реквизиты недоступны. Проверьте карточку вручную.';}
+     }
+     if(selection===serial&&panel.open&&form.isConnected)apply(chosen);
+    })));
+   }
+  }catch(error){if(token===serial)message.textContent=error.message;}
+ }
+ search.addEventListener('input',()=>{
+  clearTimeout(timer);
+  ++serial;
+  results.replaceChildren();
+  confirmation.replaceChildren();
+  timer=setTimeout(()=>void searchNow(),300);
+ });
+ search.addEventListener('keydown',event=>{
+  if(event.key==='Enter'){event.preventDefault();void searchNow();}
+ });
+ panel.addEventListener('toggle',()=>{
+  if(!panel.open){clearTimeout(timer);++serial;}
+
+ });
+ return panel;
+}
 function edit(label,name,value,next,type,extra=[]){
  const form=node('form',null,field(label,name,value,type),...extra);
  const submit=node('button',next==='accounting'?'Сохранить и перейти к учёту':'Сохранить и перейти к расчёту');
@@ -212,6 +299,7 @@ function edit(label,name,value,next,type,extra=[]){
  submit.type='submit';
  form.append(submit);
  const showFields=isWorking()&&name==='name'?organizationFormValidation(form):null;
+ if(showFields)form.prepend(organizationSearch(form));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -353,7 +441,7 @@ function options(title,hint,choices,selected,name){
 function organization({profile}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
  const extra=isWorking()?[['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
-  ['okved','ОКВЭД'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['preparerPosition','Должность составителя']]
+  ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['preparerPosition','Должность составителя']]
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
  return [

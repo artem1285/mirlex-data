@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMirlexAuth} from './mirlex-auth.mjs';
+import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 
 const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3000';
 async function session(){
@@ -371,4 +372,26 @@ test('working requisites enforce FNS checks on the server and keep string values
  })});
  assert.equal(response.status,200,await response.clone().text());
  assert.equal((await response.json()).profile.type,'ip');
+});
+
+test('DaData uses documented server methods and returns only form data',async()=>{
+ const requests=[];
+ const find=createOrganizationLookup('synthetic-key',async(url,options)=>{
+  requests.push([url,options.headers.Authorization,JSON.parse(options.body)]);
+  return Response.json({suggestions:[{value:'ООО Приёмка',data:{type:'LEGAL',inn:'0199999992',kpp:'0199AB001',
+   name:{full_with_opf:'ООО Приёмка'},address:{unrestricted_value:'Тестовый адрес'},ogrn:'1260199999993',
+   okved:'46.90',okpo:'00123456',okato:'12345678',oktmo:'12345678',opf:{short:'ООО'},unused:{access:'fake'}}}]});
+ });
+ const result=await find({query:'Приёмка'});
+ assert.equal(result.status,200);
+ assert.equal(result.items[0].okpo,'00123456');
+ assert.equal(result.items[0].legalForm,'ООО');
+ assert.equal(result.items[0].unused,undefined);
+ assert.ok(requests[0][0].endsWith('/suggest/party'));
+ assert.equal((await find({query:'0199999992',kpp:'0199AB001'})).status,200);
+ assert.ok(requests[1][0].endsWith('/findById/party'));
+ assert.equal(requests[1][1],'Token synthetic-key');
+ assert.equal(requests[1][2].kpp,'0199AB001');
+ assert.equal((await createOrganizationLookup('')({query:'Приёмка'})).status,503);
+ assert.equal((await createOrganizationLookup('synthetic-key',async()=>new Response(null,{status:401}))({query:'Приёмка'})).status,503);
 });

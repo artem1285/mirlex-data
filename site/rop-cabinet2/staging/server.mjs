@@ -1,3 +1,4 @@
+import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
 import {trainingFiles,trainingRegistry} from './training-files.mjs';
 import {createMirlexAuth} from './mirlex-auth.mjs';
@@ -53,10 +54,11 @@ async function matchStoredRegistry(act,training){
 const assets=new Map(await Promise.all([
  ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
+const organizationLookup=createOrganizationLookup(process.env.DADATA_API_KEY);
 const profileFields={
  inn:/^(?:[0-9]{10}|[0-9]{12})$/,kpp:/^(?:[0-9]{9})?$/,ogrn:/^(?:[0-9]{13}|[0-9]{15})$/,
  legalForm:/^.{1,60}$/u,registrationDocument:/^.{1,150}$/u,okved:/^[0-9.]{2,12}$/,
- okato:/^[0-9]{8,11}$/,oktmo:/^(?:[0-9]{8}|[0-9]{11})$/,phone:/^[+0-9 ()-]{5,30}$/,preparerPosition:/^.{1,150}$/u,
+ okpo:/^(?:[0-9]{8}|[0-9]{10})$/,okato:/^[0-9]{8,11}$/,oktmo:/^(?:[0-9]{8}|[0-9]{11})$/,phone:/^[+0-9 ()-]{5,30}$/,preparerPosition:/^.{1,150}$/u,
  address:/^.{1,250}$/u,preparerName:/^.{1,150}$/u
 };
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -160,6 +162,10 @@ const server=http.createServer(async(req,res)=>{
   if(!training&&working&&mirlexAuth){
    try{identity=await mirlexAuth.resolve(token);}catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}
    if(!identity)throw blocked('MIRLEX_LOGIN_REQUIRED',401);
+  }
+  if(working&&url.pathname==='/api/organization-lookup'&&req.method==='POST'){
+   const {status,...result}=await organizationLookup(await body(req));
+   return reply(res,status,result);
   }
   const organizationId=identity?.organizationId??browser+':'+kind;
   const session={authenticated:true,subjectId:identity?.subjectId??browser};

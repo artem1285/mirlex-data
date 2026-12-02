@@ -24,6 +24,7 @@ export const organizationFields={
  legalForm:{label:'Организационно-правовая форма',max:60},
  registrationDocument:{label:'Регистрационный документ',max:150},
  okved:{label:'ОКВЭД',max:8,chars:/[^0-9.]/g},
+ okpo:{label:'ОКПО',max:10,chars:/[^0-9]/g},
  okato:{label:'ОКАТО',max:11,chars:/[^0-9]/g},
  oktmo:{label:'ОКТМО',max:11,chars:/[^0-9]/g},
  phone:{label:'Телефон',max:30,chars:/[^+0-9 ()-]/g},
@@ -57,6 +58,7 @@ export function organizationErrors(profile){
   if(key==='ogrn'&&!isOrganizationOgrn(value,ip))
    errors[key]=ip?'Проверьте ОГРНИП. Нужны 15 цифр, первая 3 и верная контрольная цифра.':
     'Проверьте ОГРН. Нужны 13 цифр, первая 1 или 5 и верная контрольная цифра.';
+  if(key==='okpo'&&!(ip?/^\d{10}$/:/^\d{8}$/).test(value))errors[key]=ip?'Введите 10 цифр ОКПО ИП.':'Введите 8 цифр ОКПО организации.';
   if(key==='phone'&&!/^\d{7,15}$/.test(value.replace(/[^0-9]/g,'')))errors[key]=patterns.phone[1];
   if(key==='preparerName'&&(!/\p{L}/u.test(value)||value.replace(field.chars,'')!==value))
    errors[key]='Введите имя буквами. Допустимы пробел, дефис, точка и апостроф.';

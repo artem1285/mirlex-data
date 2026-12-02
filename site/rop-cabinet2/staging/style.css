@@ -130,3 +130,6 @@
 }
 #mirlex-cabinet2 input[aria-invalid="true"] {outline:2px solid #a61b29;outline-offset:1px}
 #mirlex-cabinet2 small[id^="organization-error-"] {display:block;color:#a61b29}
+#mirlex-cabinet2 .mx-organization-results {list-style:none;padding:0;max-height:18rem;overflow:auto}
+#mirlex-cabinet2 .mx-organization-results:empty {display:none}
+#mirlex-cabinet2 .mx-organization-results button {width:100%;text-align:left;margin-bottom:.25rem}
