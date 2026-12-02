@@ -14,6 +14,18 @@ for(const row of catalog.data){
  if(row.section!==1||!row.okpd)continue;
  goodsByCode.set(row.okpd,goodsByCode.has(row.okpd)?null:row);
 }
+export function findProductionGoods(query){
+ const term=query.trim().toLocaleLowerCase('ru');
+ if(term.length<2||term.length>150)return [];
+ const results=[];
+ for(const [code,row] of goodsByCode){
+  if(!row||!(code.startsWith(term)||row.name.toLocaleLowerCase('ru').includes(term)))continue;
+  const group=catalog.groups[row.group];
+  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:group.norms[year]});
+  if(results.length===30)break;
+ }
+ return results;
+}
 export function validateSelections(values,allowed){
  return Array.isArray(values)&&new Set(values).size===values.length&&values.every(value=>allowed.includes(value));
 }
@@ -37,7 +49,8 @@ export function normalizeOperation(input,profile){
 }
 
 export function workContext(organizationId,state){
- const {profileDetails:details,operations}=state;
+ const {profileDetails:details}=state;
+ const operations=state.operations.filter(entry=>!entry.archived);
  const selected=details.activities??[];
  const profile={id:organizationId,type:details.inn?.length===12?'ip':'legal',name:state.name,
   ...details,activities:selected,flags:details.flags??[],
@@ -56,6 +69,8 @@ export function workContext(organizationId,state){
   goods.set(entry.code,row);
  }
  const rows=[...goods.values()];
+ const totals={};
+ for(const entry of operations)totals[entry.type]=String(BigInt(totals[entry.type]??'0')+BigInt(entry.quantity));
  const unsupported=operations.some(entry=>['packaging','eaeu','nonEaeu'].includes(entry.type));
  let gross=0n,required=0n,fee=[0n,1n],feeUnavailable=unsupported;
  for(const row of rows){
@@ -82,7 +97,7 @@ export function workContext(organizationId,state){
     exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
     selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0'}))};
  }
- return {profile,records:rows,record:{grossKg:String(gross),exportKg:'0'},
+ return {profile,totals,records:rows,record:{grossKg:String(gross),exportKg:'0'},
   calculation:{requiredKg:Number(required)/100,recycledKg:'0',feeKopecks:feeUnavailable?null:String(displayMoney(fee)),
    sourceRevision:rates.revision},reports:forms};
 }

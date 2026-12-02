@@ -179,3 +179,46 @@ test('working organization drives journal, calculation and immutable PP741 draft
  assert.equal((await client(report,{method:'POST'})).status,422);
  assert.equal((await client(report+'&version=2&format=xlsx')).status,200);
 });
+
+test('working journal preserves archive history and isolates original documents',async()=>{
+ const client=await session(),other=await session();
+ const statePath='/api/state';
+ const opPath='/api/operation';
+ const docPath='/api/document';
+ const send=(using,path,method,payload)=>using(path,{method,body:JSON.stringify(payload)});
+ for(const using of [client,other]){
+  const original=await (await using(statePath)).json();
+  assert.equal(original.profile.name,'');
+  const profile=await send(using,statePath,'PUT',{name:'ООО Учёт',grossKg:'0',version:original.state.version,
+   profileDetails:{activities:['production'],flags:[]}});
+  assert.equal(profile.status,200);
+ }
+ const original=await (await client(statePath)).json();
+ const bytes=Buffer.from('%PDF-1.4\n% primary document test\n%%EOF');
+ const file={file:bytes.toString('base64'),fileName:'Накладная.pdf',mimeType:'application/pdf'};
+ assert.equal((await send(client,docPath,'POST',{...file,file:'bm90IGEgcGRm'})).status,422);
+ const uploaded=await send(client,docPath,'POST',file);
+ assert.equal(uploaded.status,201,await uploaded.clone().text());
+ const {original:{documentId}}=await uploaded.json();
+ const filePath=docPath+'?id='+documentId+'&version=1';
+ const download=await client(filePath);
+ assert.equal(download.status,200);
+ assert.match(download.headers.get('content-disposition'),/^attachment/);
+ assert.deepEqual(Buffer.from(await download.arrayBuffer()),bytes);
+ assert.equal((await other(filePath)).status,404);
+ const saved=await send(client,opPath,'PUT',{type:'production',date:'2026-02-02',name:'Одеяла',code:'13.92.11.110',
+  quantity:'800',reference:'Накладная № 8',documentId,version:original.state.version});
+ assert.equal(saved.status,200);
+ const snapshot=await saved.json(),entry=snapshot.state.operations[0];
+ assert.equal(entry.documentId,documentId);
+ assert.equal(snapshot.calculation.requiredKg,240);
+ const path='/api/operation-history?id='+entry.id;
+ assert.equal((await other(path)).status,404);
+ const archive=await send(client,opPath,'PUT',{id:entry.id,archive:true,version:snapshot.state.version});
+ assert.equal(archive.status,200);
+ assert.equal((await archive.json()).calculation.requiredKg,0);
+ const {history}=await (await client(path)).json();
+ assert.deepEqual(history.map(row=>Boolean(row.snapshot.archived)),[true,false]);
+ assert.equal(history[1].snapshot.documentId,documentId);
+ assert.equal((await send(client,opPath,'PUT',{id:entry.id,archive:true,version:snapshot.state.version})).status,409);
+});

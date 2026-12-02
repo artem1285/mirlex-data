@@ -6,9 +6,10 @@ import {createRequire} from 'node:module';
 import {readFile} from 'node:fs/promises';
 import {demoAct,loadDemoActEvidence} from './act-example.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
+import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
 import {savePreparedReport,exportSavedReport} from '../server/report-workflow.mjs';
-import {activities,flags,normalizeOperation,validateSelections,workContext} from './work-account.mjs';
+import {activities,flags,findProductionGoods,normalizeOperation,validateSelections,workContext} from './work-account.mjs';
 import {availableForms,scenarioContext,scenarios,year} from './scenario.mjs';
 
 const require=createRequire(import.meta.url);
@@ -24,6 +25,11 @@ await pool.query(`create table if not exists mirlex2_demo_scenario (
 )`);
 await pool.query("alter table mirlex2_demo_scenario add column if not exists profile_details jsonb not null default '{}'::jsonb");
 await pool.query("alter table mirlex2_demo_scenario add column if not exists operations jsonb not null default '[]'::jsonb");
+await pool.query(`create table if not exists mirlex2_operation_history (
+ organization_id text not null, operation_id uuid not null, version integer not null,
+ snapshot jsonb not null, created_at timestamptz not null default now(),
+ primary key (organization_id,operation_id,version)
+)`);
 const assets=new Map(await Promise.all([
  ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
@@ -72,9 +78,11 @@ const server=http.createServer(async(req,res)=>{
   }
   if(!sessionId.test(browser||''))throw blocked('DEMO_SESSION_REQUIRED',401);
   if(req.method!=='GET'&&req.headers['sec-fetch-site']==='cross-site')throw blocked('FORBIDDEN',403);
-  const kind=url.searchParams.get('scenario')||'producer';
+  const kind=url.searchParams.get('scenario')||'work';
   const working=kind==='work';
   if(!working&&!Object.hasOwn(scenarios,kind))throw blocked('UNKNOWN_SCENARIO',404);
+  if(working&&url.pathname==='/api/catalog'&&req.method==='GET')
+   return reply(res,200,{items:findProductionGoods(url.searchParams.get('q')??'')});
   const organizationId=browser+':'+kind;
   const session={authenticated:true,subjectId:browser};
   const authorize=async scope=>scope.subjectId===browser&&scope.organizationId===organizationId&&scope.year===year;
@@ -100,18 +108,62 @@ const server=http.createServer(async(req,res)=>{
   await pool.query('insert into mirlex2_demo_scenario(organization_id,name,gross_kg) values($1,$2,$3) on conflict do nothing',[organizationId,example.name,example.grossKg]);
   const loadState=async()=> (await pool.query('select operations,profile_details as "profileDetails",name,gross_kg as "grossKg",version,visited from mirlex2_demo_scenario where organization_id=$1',[organizationId])).rows[0];
   let state=await loadState();
+  const documentAuth=(_client,scope)=>authorize(scope);
+  if(working&&url.pathname==='/api/document'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   if(req.method==='POST'){
+    const data=await body(req,3*1024*1024);
+    if(typeof data?.file!=='string'||!data.file.length||data.file.length>4*Math.ceil(2*1024*1024/3)||
+       !/^[A-Za-z0-9+/]+={0,2}$/.test(data.file))throw blocked('INVALID_INPUT');
+    const bytes=Buffer.from(data.file,'base64');
+    if(bytes.length>2*1024*1024)throw blocked('INPUT_TOO_LARGE',413);
+    const result=await storeActOriginal({pool,session,authorize:documentAuth,bytes,
+     request:{organizationId,year,fileName:data.fileName,mimeType:data.mimeType}});
+    return reply(res,result.status==='BLOCKED'?422:201,result);
+   }
+   if(req.method==='GET'){
+    const result=await readActOriginal({pool,session,authorize:documentAuth,
+     request:{organizationId,year,documentId:url.searchParams.get('id'),version:Number(url.searchParams.get('version'))}});
+    if(result.status!=='STAGING_ORIGINAL_READ')throw blocked(result.reason,404);
+    const {fileName,mimeType}=result.original;
+    const inline=url.searchParams.get('preview')==='1'&&['image/png','image/jpeg'].includes(mimeType);
+    const encoded=encodeURIComponent(fileName).replace(/['()*]/g,char=>'%'+char.charCodeAt(0).toString(16));
+    res.writeHead(200,{'Content-Type':mimeType,'Cache-Control':'no-store',
+     'Content-Disposition':(inline?'inline':'attachment')+"; filename*=UTF-8''"+encoded});
+    return res.end(result.bytes);
+   }
+  }
+  if(working&&url.pathname==='/api/operation-history'&&req.method==='GET'){
+   const id=url.searchParams.get('id');
+   if(!state.operations.some(item=>item.id===id))throw blocked('OPERATION_NOT_FOUND',404);
+   const {rows}=await pool.query('select version,snapshot,created_at from mirlex2_operation_history where organization_id=$1 and operation_id=$2 order by version desc',[organizationId,id]);
+   return reply(res,200,{history:rows});
+  }
   if(working&&url.pathname==='/api/operation'&&req.method==='PUT'){
    const edit=await body(req);
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    if(edit?.version!==state.version)throw blocked('STATE_CONFLICT',409);
-   const op=normalizeOperation(edit,workContext(organizationId,state).profile);
+   const existing=state.operations.find(item=>item.id===edit.id);
+   if(edit.id!=null&&!existing)throw blocked('OPERATION_NOT_FOUND',404);
+   if(existing?.archived)throw blocked('OPERATION_ARCHIVED',422);
+   if(edit.archive===true&&!existing)throw blocked('OPERATION_NOT_FOUND',404);
+   const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,workContext(organizationId,state).profile);
    if(!op)throw blocked('INVALID_OPERATION',422);
-   const id=edit.id??randomUUID();
-   if(edit.id!=null&&!state.operations.some(item=>item.id===id))throw blocked('OPERATION_NOT_FOUND',404);
-   const operations=edit.id==null?[...state.operations,{...op,id}]:state.operations.map(item=>item.id===id?{...op,id}:item);
+   const id=existing?.id??randomUUID();
+   if(edit.archive!==true&&edit.documentId){
+    const doc=await readActOriginal({pool,session,authorize:documentAuth,
+     request:{organizationId,year,documentId:edit.documentId,version:1}});
+    if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
+    op.documentId=doc.original.documentId;
+   }
+   const snapshot={...op,id};
+   const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
    if(operations.length>1000)throw blocked('OPERATIONS_LIMIT',422);
-   const result=await pool.query('update mirlex2_demo_scenario set operations=$2::jsonb,version=version+1 where organization_id=$1 and version=$3',
-    [organizationId,JSON.stringify(operations),edit.version]);
+   const result=await pool.query(`with updated as (
+    update mirlex2_demo_scenario set operations=$2::jsonb,version=version+1 where organization_id=$1 and version=$3 returning version
+   ) insert into mirlex2_operation_history(organization_id,operation_id,version,snapshot)
+     select $1,$4,version,$5::jsonb from updated`,
+    [organizationId,JSON.stringify(operations),edit.version,id,JSON.stringify(snapshot)]);
    if(result.rowCount!==1)throw blocked('STATE_CONFLICT',409);
    state=await loadState();
   }
@@ -131,8 +183,8 @@ const server=http.createServer(async(req,res)=>{
          ['legalForm','registrationDocument','okved','okato','oktmo','phone','preparerPosition'].includes(key)));
       })))throw blocked('INVALID_PROFILE');
    if(working&&!details?.activities?.length)throw blocked('ACTIVITY_REQUIRED',422);
-   if(working&&state.operations.some(item=>activities.includes(item.type)&&!details.activities.includes(item.type)||
-      flags.includes(item.type)&&!details.flags?.includes(item.type)))throw blocked('ACTIVITY_IN_USE',422);
+   if(working&&state.operations.some(item=>!item.archived&&(activities.includes(item.type)&&!details.activities.includes(item.type)||
+      flags.includes(item.type)&&!details.flags?.includes(item.type))))throw blocked('ACTIVITY_IN_USE',422);
    const result=await pool.query('update mirlex2_demo_scenario set name=$2,gross_kg=$3,version=version+1,visited=true,profile_details=profile_details || $5::jsonb where organization_id=$1 and version=$4',
     [organizationId,edit.name.trim(),working?'0':edit.grossKg,edit.version,
      JSON.stringify(Object.fromEntries(Object.entries(details??{}).map(([key,value])=>[key,typeof value==='string'?value.trim():value]))) ]);
@@ -141,9 +193,11 @@ const server=http.createServer(async(req,res)=>{
   }
   const context=()=>working?workContext(organizationId,state):scenarioContext(organizationId,kind,state);
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports}=context();
+   const {profile,record,records,calculation,reports,totals}=context();
    const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);
-   return reply(res,200,{state,profile,record,records,calculation,history,year,forms:Object.keys(reports)});
+   const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
+    from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
+   return reply(res,200,{state,profile,record,records,calculation,totals,history,year,documents,forms:Object.keys(reports)});
   }
   if(url.pathname==='/api/act'&&req.method==='POST'){
    if(working)throw blocked('VERIFIED_ACT_SOURCE_REQUIRED',422);
