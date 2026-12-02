@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-12-03",
+  "status": "RESEARCH_ONLY",
+  "records": [
+    {
+      "id": "IND-WASTEOPS-001",
+      "type": "additional_evidence",
+      "date": "2026-12-03",
+      "industry": "waste generators, MSW regional operators, hazardous I-II waste federal operator",
+      "source": {
+        "issuer": "Минприроды России",
+        "document_date": "2026-11-19",
+        "publication_date": "2026-11-27",
+        "number": "25-78/15956-ОГ",
+        "url": "https://www.garant.ru/products/ipo/prime/doc/415245141/",
+        "force": "NON_NORMATIVE_LETTER",
+        "original_ministry_url": null
+      },
+      "law": {
+        "name": "Федеральный закон от 24.06.1998 №89-ФЗ ст.19; приказ Минприроды от 16.04.2026 №227 пункты 4,8,13 и приложения 1-4",
+        "effective": "2026-09-01",
+        "published_order": "https://www.garant.ru/products/ipo/prime/doc/414210508/",
+        "official_primary_order_directly_read": false
+      },
+      "physical_chain": "generation of MSW / I-II class wastes -> accumulation -> contract with regional MSW / federal I-II operator -> transfer -> waste accounting register -> summarized forms -> reporting",
+      "confirmed_facts": [
+        "The ministry says MSW handed to the regional operator and class I-II wastes handed to the federal operator remain reflected in waste-generation inventory (Appendix 1) and summarized waste accounting (Appendix 2).",
+        "For such transfers under the stated operator contracts, the ministry says not to populate columns 6-10 of the transferred-waste Appendix 3.",
+        "Letter explicitly states ministry explanations are not binding legal acts."
+      ],
+      "limits": [
+        "Full letter read from Garant; original ministry letter not independently retrieved.",
+        "Verify exact wording and applicable editions of Order 227 before changing active reporting forms.",
+        "Do not generalize Appendix 3 exemption to other waste types, contracts, or operators."
+      ],
+      "risk": "Omission of MSW or I-II waste from generation inventory, or double-counting transfers to special operators",
+      "red_flag": "Waste accounting excludes all MSW and I-II hazardous waste because operators collect it, or mechanically duplicates operator transfers across forms",
+      "diagnostic_questions": [
+        "Отражены ли ТКО и отходы I–II классов в перечне образующихся отходов и обобщённых данных учёта?",
+        "Кому именно передаются эти отходы, на основании каких договоров и как подтверждается статус оператора?",
+        "Какие сведения вносятся в приложения №2 и №3 приказа №227 и нет ли двойного отражения массы?"
+      ],
+      "mirlex_checks": [
+        "Cross-check generated mass with operator contracts and transfer confirmations",
+        "Reconcile Appendix 1, Appendix 2 and Appendix 3 columns 6-10 for operator-contract exceptions",
+        "Check current Order 227 wording and effective date before customer recommendation",
+        "Do not turn ministry letter into binding rule"
+      ],
+      "related_ids": [
+        "IND-WASTEOPS-001",
+        "IND-TKO-001"
+      ],
+      "services": [
+        "Waste accounting compliance review",
+        "1C-to-waste-ledger reconciliation"
+      ],
+      "site": "MIRLEX /services Отходы",
+      "assistant": "ECO_EXPERT profile; ROP_EXPERT only justified referrals",
+      "score_components": {
+        "rarity": 14,
+        "risk": 19,
+        "repeatability": 20,
+        "diagnostic": 19,
+        "novelty": 8
+      },
+      "score_total": 80,
+      "hypotheses": [
+        {
+          "status": "HYPOTHESIS_UNVERIFIED",
+          "text": "Waste accounting systems may erroneously omit MSW or duplicate operator transfers when migrating to Order 227."
+        }
+      ],
+      "legal_validity_gate": "RESEARCH_ONLY pending primary law validation, full live retrieval and expert regression"
+    }
+  ]
+}
