@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {preview1991ClaimReplacement as preview} from './pp1991-claim-replacement.mjs';
+const organizationId='org',year=2026,procedure='ROP_SECONDARY';
+const claim=(claimId,grams='40',sourceId='s',lineId='1')=>({organizationId,year,procedure,claimId,grams,sourceId,lineId,decisionId:'d',revisionId:'r',evidenceVerified:true});
+const decision={organizationId,year,procedure,decisionId:'d',revisionId:'r',state:'CONFIRMED',grams:'100',evidenceVerified:true};
+const source=(sourceId='s',lineId='1',grams='100')=>({organizationId,year,sourceId,lineId,grams,evidenceVerified:true});
+const base={organizationId,year,procedure,previousRevision:'old',currentRevision:'new',previousClaims:[claim('old','90')],currentClaims:[claim('new','50')],otherClaims:[],decisions:[decision],selectedRevision:'r',sourceLines:[source()]};
+test('replacement releases old reservation without double counting',()=>{const r=preview(base);assert.equal(r.status,'STAGING');assert.equal(r.deltaGrams,'-40');assert.equal(r.decisionRemainingGrams,'50');});
+test('other live claims still consume capacity',()=>{const r=preview({...base,otherClaims:[claim('other','60')]});assert.equal(r.status,'BLOCKED');assert.equal(r.reason,'DECISION_MASS_EXCEEDED');});
+test('physical source capacity still enforced across procedures',()=>{const r=preview({...base,otherClaims:[{...claim('other','60'),procedure:'MANDATORY_SHARE'}]});assert.equal(r.reason,'SOURCE_MASS_OVERCLAIMED');});
+test('previous revision cannot be also present in live reservations',()=>{const r=preview({...base,otherClaims:[claim('old','90')]});assert.equal(r.reason,'OVERLAPPING_LIVE_CLAIM');});
+test('replacement requires verified new evidence',()=>{const r=preview({...base,currentClaims:[{...claim('new'),evidenceVerified:false}]});assert.equal(r.stage,'REVISION');});
+test('different organization blocked',()=>{const r=preview({...base,currentClaims:[{...claim('new'),organizationId:'foreign'}]});assert.equal(r.status,'BLOCKED');});
+test('empty replacement cannot be committed as a claim batch',()=>assert.equal(preview({...base,currentClaims:[]}).reason,'INVALID_CONTEXT'));
+test('missing decision is blocked',()=>assert.equal(preview({...base,decisions:[]}).stage,'DECISION_VERSION'));
+test('no official approval inferred',()=>{const r=preview(base);assert.equal(r.officialConfirmation,false);assert.equal(r.publicationAllowed,false);assert.equal(r.requiresPersistentTransaction,true);});
