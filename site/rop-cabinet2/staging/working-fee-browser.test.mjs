@@ -68,7 +68,9 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
     paymentDate:operation.date,documentId:receipt,transactionId:'bank-transaction-1',formId:'APP1_T1',
     purpose:'annual_fee',verified:true,accountingReconciled:true,kopecks:'500025'
    }]}]);
-  const afterReceipt=await (await page.request.get(base+'/api/state?scenario=work')).json();
+  const receiptResponse=await page.request.get(base+'/api/state?scenario=work');
+  assert.equal(receiptResponse.status(),200,`State after confirmed receipt: ${(await receiptResponse.text()).slice(0,1200)}`);
+  const afterReceipt=await receiptResponse.json();
   assert.equal(afterReceipt.calculation.feeKopecks,last.calculation.feeKopecks);
   assert.equal(afterReceipt.calculation.paymentBalance.remainingKopecks,String(BigInt(last.calculation.feeKopecks)-500025n));
   const planned=payment.state.operations.find(row=>row.reference==='ДТ № 38');
