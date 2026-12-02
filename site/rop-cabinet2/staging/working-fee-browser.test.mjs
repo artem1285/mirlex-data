@@ -207,7 +207,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal(await workspace.getByRole('combobox',{name:'Отчётный год'}).inputValue(),'2027');
   const other=await browser.newPage();
   await other.goto(base);
-  assert.equal((await other.request.get(base+oldRoute)).status(),422);
+  assert.equal((await other.request.get(base+oldRoute)).status(),401,'A separate browser session without the original session cookie must be denied');
  }finally{await browser.close();await pool.end();}
 });
 
