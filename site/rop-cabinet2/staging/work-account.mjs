@@ -1,9 +1,5 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
-import rates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
-import {annualPreview} from '../core/annual-preview.mjs';
-import {deriveAnnualMass} from '../core/annual-mass.mjs';
-import {displayMoney,addMoney,readMoney} from '../core/exact-money.mjs';
-import {reportOrganization} from '../core/report-organization.mjs';
+import {prepareWorkingFee} from '../core/pp1990-working-journal.mjs';
 import {year} from './scenario.mjs';
 
 export const activities=['production','packaging','eaeu','nonEaeu'];
@@ -48,7 +44,7 @@ export function normalizeOperation(input,profile){
   name:match?.name??input.name.trim(),date:input.date};
 }
 
-export function workContext(organizationId,state){
+export function workContext(organizationId,state,confirmedPayments=[]){
  const {profileDetails:details}=state;
  const operations=state.operations.filter(entry=>!entry.archived);
  const selected=details.activities??[];
@@ -56,48 +52,7 @@ export function workContext(organizationId,state){
   ...details,activities:selected,flags:details.flags??[],
   roles:[...(selected.some(x=>x==='production'||x==='packaging')?['producer']:[]),
    ...(selected.some(x=>x==='eaeu'||x==='nonEaeu')?['importer']:[])]};
- const goods=new Map();
- for(const entry of operations){
-  if(entry.type!=='production')continue;
-  const match=goodsByCode.get(entry.code);
-  if(!match)continue;
-  const group=catalog.groups[match.group];
-  const row=goods.get(entry.code)??{id:entry.id,name:match.name,okpd:entry.code,group:match.group,
-   normPercent:group.norms[year],grossKg:'0',sourceRefs:[]};
-  row.grossKg=String(BigInt(row.grossKg)+BigInt(entry.quantity));
-  row.sourceRefs.push(entry.id);
-  goods.set(entry.code,row);
- }
- const rows=[...goods.values()];
  const totals={};
  for(const entry of operations)totals[entry.type]=String(BigInt(totals[entry.type]??'0')+BigInt(entry.quantity));
- const unsupported=operations.some(entry=>['packaging','eaeu','nonEaeu'].includes(entry.type));
- let gross=0n,required=0n,fee=[0n,1n],feeUnavailable=unsupported;
- for(const row of rows){
-  gross+=BigInt(row.grossKg);
-  const mass=deriveAnnualMass({organizationId,productKey:row.okpd,table:'T1',year,
-   grossKg:row.grossKg,exportKg:'0',componentsKg:'0',normPercent:row.normPercent,secondaryMode:'none',
-   scopeVerified:true,massEvidenceVerified:true,normVerified:true});
-  if(mass.status!=='STAGING_MASS'){feeUnavailable=true;continue;}
-  required+=BigInt(mass.requiredKg.numerator);
-  const preview=annualPreview({route:'PP742_APP1',year,priorYear:year-1,group:row.group,
-   requiredKgFraction:mass.requiredKg,currentKg:'0',priorKg:'0',identityVerified:true,currentMassVerified:true,
-   evidenceVerified:true,normMassVerified:true,allocationVerified:true,feeMassRoundingVerified:true},rates);
-  if(preview.status!=='STAGING_PREVIEW'){feeUnavailable=true;continue;}
-  fee=addMoney(fee,readMoney(preview.grossFeeKopecks));
- }
- const forms={};
- // The scoped operation and its user-declared reference are sufficient for an internal draft.
- // They do not authenticate the primary document or authorize deductions or filing.
- if(rows.length&&reportOrganization(profile,organizationId)&&
-    !unsupported){
-  forms.PP741_APP1={organizationId,organization:profile,year,attachments:[],serverEvidenceVerified:true,
-   rows:rows.map(row=>({...row,organizationId,year,table:1,origin:'production_rf',
-    sourceVerified:true,classificationVerified:true,annual741RouteVerified:true,
-    exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
-    selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0'}))};
- }
- return {profile,totals,records:rows,record:{grossKg:String(gross),exportKg:'0'},
-  calculation:{requiredKg:Number(required)/100,recycledKg:'0',feeKopecks:feeUnavailable?null:String(displayMoney(fee)),
-   sourceRevision:rates.revision},reports:forms};
+ return {...prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments}),totals};
 }

@@ -4,7 +4,9 @@ const workspace=root.querySelector('#workspace');
 const status=root.querySelector('#status');
 const selector=root.querySelector('#scenario');
 const sections=[...root.querySelectorAll('[data-section]')];
-const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации'};
+const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
+ PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
+ PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
 const stateErrors={STATE_CONFLICT:'Данные изменились. Обновите страницу перед сохранением.',
  EXPERIMENT_MASS_PRECISION:'Для учебной поставки укажите массу, кратную 10 кг.',
  ACTIVITY_REQUIRED:'Выберите хотя бы один вид деятельности.',
@@ -589,12 +591,12 @@ const reportCatalog=[
  ['742','Отчётность об утилизации','ПП № 742','Росприроднадзор',['PP742_APP1']],
  ['fee','Расчёт экологического сбора','ПП № 1990','Росприроднадзор',['PP1990_APP1']],
  ['1486','Подтверждение экспорта','ПП № 1486','Росприроднадзор',[]],
- ['750','Документы эксперимента','ПП № 750','Росприроднадзор',['PP750_APP2','PP750_APP3']],
+ ['750','Документы эксперимента','ПП № 750','Росприроднадзор',['PP750_APP2','PP750_APP3','PP1990_APP2','PP1990_APP3','PP750_INTENT_NOTICE','SURETY_299']],
  ['868','Сведения о товарах и упаковке','ПП № 868','Росприроднадзор',[]],
  ['capacity','Подтверждение возможности производства','ПП № 1991','Минпромторг',[]],
  ['secondary','Подтверждение использования вторсырья для РОП','ПП № 1991, 1901','Минпромторг',[]],
  ['share','Подтверждение доли вторичного сырья','ПП № 1991, 681; распоряжения № 2094-р, 2330-р','Минпромторг',[]],
- ['refund','Сверка, зачёт и возврат переплаты','ПП № 1990','Росприроднадзор',[]]
+ ['refund','Сверка, зачёт и возврат переплаты','ПП № 1990','Росприроднадзор',['PP1990_APP4','PP1990_APP6','PP1990_APP8']]
 ];
 function prepareReport(id){
  const action=button('Подготовить черновик',async()=>{
@@ -658,8 +660,10 @@ function reporting({forms,history,year}){
  const historical=history.filter(item=>item.report_id.startsWith('act762-')===(reportSection==='Документы')).map(item=>{
   const isAct=item.report_id.startsWith('act762-');
   const file=format=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:item.report_id,version:item.version,format});
+  const htmlOnly=kind==='work'&&['PP1990_APP4','PP1990_APP6','PP1990_APP8',
+   'PP750_APP3','PP750_INTENT_NOTICE','SURETY_299'].includes(item.report_id);
   return [isAct?'Акт утилизации № 762':formNames[item.report_id],String(item.version),
-   link('HTML',file('html')),link('XLSX',file('xlsx'))];
+   link('HTML',file('html')),htmlOnly?'':link('XLSX',file('xlsx'))];
  });
  if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Печать','Таблица'],historical));
  return children;

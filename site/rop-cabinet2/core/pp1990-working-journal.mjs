@@ -1,0 +1,207 @@
+import catalog from '../../../rop-2414.json' with {type:'json'};
+import rates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
+import experimentList from '../data/pp750-list.staging.json' with {type:'json'};
+import {build741Draft} from './pp741-report.mjs';
+import {build750Draft} from './pp750-report.mjs';
+import {calculateBlock2Bundle} from './block2-bundle.mjs';
+import {reportOrganization} from './report-organization.mjs';
+import {match750} from './experiment-scope.mjs';
+import {experiment750} from './experiment-core.mjs';
+import {reconcile1990Payments} from './pp1990-payment-balance.mjs';
+import {lookupRate} from './rate-core.mjs';
+
+const origin={production:'production_rf',packaging:'production_rf',eaeu:'import_eaeu',nonEaeu:'import_non_eaeu'};
+const packagingNorm={2026:75,2027:100};
+const normName=name=>name.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+const byCode=new Map();
+for(const row of catalog.data.filter(r=>r.section!==3&&r.okpd)){
+ const key=row.section+':'+row.okpd;
+ byCode.set(key,[...(byCode.get(key)??[]),row]);
+}
+function select(rows,name){
+ if(!rows.length)return null;
+ const matches=rows.filter(r=>normName(r.name)===normName(name));
+ if(matches.length===1)return matches[0];
+ return rows.length===1?rows[0]:null;
+}
+function classify(entry){
+ if(origin[entry.type]==='production_rf'){
+  const section=entry.type==='production'?1:2;
+  const row=select(byCode.get(section+':'+entry.code)??[],entry.name);
+  return row?{...row,table:1,code:row.okpd}:null;
+ }
+ const mark=entry.code.toUpperCase().match(/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/);
+ if(mark){
+  const [,letter,number]=mark,code=String(Number(number));
+  const rows=catalog.data.filter(r=>r.section===3&&
+   (r.markings?.includes(letter)||letter==='-')&&
+   (r.packagingCodes?.some(n=>Number(n)===Number(code))||
+    r.packagingRanges?.some(([lo,hi])=>Number(code)>=Number(lo)&&Number(code)<=Number(hi))));
+  const legalGroups=new Set(rows.map(r=>r.group));
+  const named=rows.filter(r=>normName(r.name)===normName(entry.name)||normName(catalog.groups[r.group].name)===normName(entry.name));
+  const row=legalGroups.size===1?rows[0]:named.length===1?named[0]:null;
+  return row?{...row,table:2,code:letter+'/'+code,materialLetter:letter==='-'?null:letter,materialCode:code}:null;
+ }
+ if(!/^\d{10}$/.test(entry.code))return null;
+ const candidates=catalog.data.filter(r=>r.section!==3&&r.tnRules?.some(rule=>entry.code.startsWith(rule.codeDigits)));
+ // A code of the form "из" and a shared code require identity beyond its prefix.
+ const confirmed=candidates.filter(r=>normName(r.name)===normName(entry.name));
+ const groupsForName=new Set(confirmed.map(r=>r.group));
+ const direct=candidates.filter(r=>r.tnRules.some(rule=>rule.codeDigits===entry.code&&!rule.isFrom));
+ const row=groupsForName.size===1?confirmed[0]:direct.length===1&&candidates.length===1?direct[0]:null;
+ return row?{...row,table:1,code:entry.code,tnved:entry.code,tnName:row.name,okpd:null}:null;
+}
+const zeroMass={exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
+ selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0'};
+function requiredText(kg,percent){
+ const n=BigInt(kg)*BigInt(percent);
+ return String(n/100n)+(n%100n?'.'+String(n%100n).padStart(2,'0').replace(/0$/,''):'');
+}
+
+export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],asOf=new Date().toISOString().slice(0,10)}){
+ const issues=[],records=[],reports={},reportSources={};
+ const fail=(reason,operationId=null)=>issues.push({reason,operationId});
+ const empty={profile,records,record:{grossKg:'0',exportKg:'0'},
+  calculation:{requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
+  reports,reportSources};
+ if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
+ const seenIds=new Set(),seenLines=new Set(),lines=[];
+ for(const entry of operations){
+  if(!Object.hasOwn(origin,entry.type))continue;
+  const legal=classify(entry),eventOrigin=origin[entry.type];
+  if(!legal){fail('CLASSIFICATION_REQUIRED',entry.id);continue;}
+  const date=new Date(entry.date);
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==entry.date||
+     !entry.date.startsWith(year+'-')||typeof entry.quantity!=='string'||!/^\d{1,12}$/.test(entry.quantity)||BigInt(entry.quantity)<=0n){
+   fail('INVALID_OPERATION_MASS_OR_PERIOD',entry.id);continue;
+  }
+  const key=JSON.stringify([eventOrigin,entry.reference.trim().toLowerCase(),legal.table,legal.group,legal.code,legal.name]);
+  if(seenIds.has(entry.id)||seenLines.has(key)){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
+  seenIds.add(entry.id);seenLines.add(key);
+  const scope=eventOrigin==='import_non_eaeu'&&legal.table===1?
+   match750(experimentList.rows,{tnved:legal.tnved,group:legal.group,identityVerified:true}):null;
+  if(scope?.status==='BLOCKED'){fail(scope.reason,entry.id);continue;}
+  lines.push({entry,legal,origin:eventOrigin,listed:scope?.status==='CANDIDATE'});
+ }
+ const shipments=new Map();
+ for(const line of lines){
+  if(line.origin!=='import_non_eaeu'||line.legal.table!==1)continue;
+  const key=JSON.stringify([line.entry.reference,line.entry.date]);
+  const values=shipments.get(key)??[];
+  values.push(line.listed);shipments.set(key,values);
+ }
+ const aggregates=new Map(),releases=new Map();
+ for(const line of lines){
+  const {entry,legal}=line;
+  if(line.origin==='import_non_eaeu'&&legal.table===2){
+   const goods=shipments.get(JSON.stringify([entry.reference,entry.date]));
+   if(!goods||new Set(goods).size!==1){fail('PACKAGING_SHIPMENT_LINK_REQUIRED',entry.id);continue;}
+   line.listed=goods[0];
+  }
+  const group=catalog.groups[legal.group];
+  const normPercent=group.type==='product'?group.norms?.[year]:packagingNorm[year];
+  const rate=lookupRate(rates,year,legal.group,undefined);
+  if(rate.status!=='STAGING_RATE'||!Number.isInteger(normPercent)){fail(rate.reason??'NORM_REQUIRED',entry.id);continue;}
+  const fields={...zeroMass,id:entry.id,organizationId,year,table:legal.table,group:legal.group,origin:line.origin,
+   name:legal.table===2?group.name:legal.name,code:legal.code,okpd:legal.okpd??null,tnved:legal.tnved??null,
+   tnName:legal.tnName,materialLetter:legal.materialLetter,materialCode:legal.materialCode,
+   normPercent,grossKg:'0',sourceRefs:[],shipments:[],releaseDate:entry.date,
+   sourceVerified:true,classificationVerified:true,annual741RouteVerified:true};
+  const shipment=line.origin==='import_non_eaeu'?{
+   id:entry.id,organizationId,verified:true,kg:entry.quantity,origin:line.origin,releaseDate:entry.date,
+   classificationVerified:true,kind:legal.table===2?'packaging_of_goods':legal.section===2?'packaging_as_goods':'goods',
+   productListed:line.listed,packagingRopListed:legal.table===2
+  }:null;
+  if(entry.date>asOf){
+   if(shipment&&experiment750(shipment).beforeRelease){
+    const key=JSON.stringify([entry.reference,entry.date]);
+    const release=releases.get(key)??[];
+    release.push({...fields,grossKg:entry.quantity,sourceRefs:[entry.id],shipment,preRelease741RouteVerified:true});
+    releases.set(key,release);
+   }
+   continue;
+  }
+  const key=JSON.stringify([line.origin,legal.table,legal.group,legal.code,legal.name]);
+  const row=aggregates.get(key)??fields;
+  aggregates.set(key,row);
+  row.grossKg=String(BigInt(row.grossKg)+BigInt(entry.quantity));
+  row.sourceRefs.push(entry.id);
+  if(shipment)row.shipments.push({...shipment,annualRowId:row.id});
+ }
+ let totalGross=0n,requiredHundredths=0n;
+ const annual=[],experiment=[],calculationRows=[];
+ for(const row of aggregates.values()){
+  const experimentShipment=row.shipments.find(s=>experiment750(s).status==='APPLICABLE');
+  const shipment=experimentShipment??row.shipments[0];
+  const eventDate=shipment?.releaseDate??row.releaseDate;
+  const formId=experimentShipment?'APP3_T'+row.table:row.table===2?'APP1_T3':'APP1_T1';
+  const base={id:row.id,organizationId,year,group:row.group,productKey:row.id,formId,formRouteVerified:true,
+   originEvidence:{verified:true,organizationId,year,productKey:row.id,origin:row.origin,eventDate,
+    shipment,transitionVerified:row.origin==='import_non_eaeu',packagingAggregationVerified:true}};
+  totalGross+=BigInt(row.grossKg);requiredHundredths+=BigInt(row.grossKg)*BigInt(row.normPercent);
+  records.push({...row,okpd:row.okpd??row.code});
+  if(experimentShipment){
+   experiment.push({...row,experimentAnnualRouteVerified:true,normVerified:true,sourceRowId:row.id,
+    prepaidKg:'0'});
+   calculationRows.push({...base,route:'PP750',shipment,annualAggregationVerified:true,
+    shipmentScopeVerified:true,massEvidenceVerified:true,experimentAmounts:{
+     requiredKg:requiredText(row.grossKg,row.normPercent),prepaidKg:'0',creditedKg:'0'}});
+  }else{
+   annual.push({...row,experimentAnnualRoute:false});
+   calculationRows.push({...base,route:'PP742_APP1',priorYear:year-1,currentKg:'0',priorKg:'0',
+    identityVerified:true,currentMassVerified:true,evidenceVerified:true,allocationVerified:true,
+    groupScopeVerified:true,massInput:{organizationId,year,productKey:row.id,table:'T'+row.table,
+     grossKg:row.grossKg,exportKg:'0',componentsKg:'0',normPercent:row.normPercent,secondaryMode:'none',
+     scopeVerified:true,massEvidenceVerified:true,normVerified:true}});
+  }
+ }
+ const requiredKgExact=requiredText(requiredHundredths,1);
+ const calculation={...empty.calculation,requiredKg:Number(requiredKgExact),requiredKgExact};
+ const result={...empty,record:{grossKg:String(totalGross),exportKg:'0'},calculation};
+ if(issues.length)return result;
+ const profileReady=!!reportOrganization(profile,organizationId);
+ const context={organizationId,year,organization:profile,serverEvidenceVerified:true,attachments:[]};
+ const submissionDate=(year+1)+'-04-15';
+ function add(form,input,rows){
+  reports[form]=input;reportSources[form]=[...new Set(rows.flatMap(r=>r.sourceRefs))];
+ }
+ if(profileReady&&releases.size===1){
+  const [rows]=releases.values(),releaseDate=rows[0].releaseDate;
+  const massReport=build741Draft({...context,appendix:2,rows,releaseDate});
+  if(massReport.status!=='BLOCKED'){
+   add('PP1990_APP2',{...context,submissionDate:asOf,massReport,rateData:rates,
+    rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,preReleasePaymentRouteVerified:true}))},rows);
+  }
+ }
+ if(!calculationRows.length)return result;
+ const bundle=calculateBlock2Bundle({organizationId,year,rows:calculationRows,
+  serverEvidenceVerified:true,decisions:[]},rates);
+ if(bundle.status==='BLOCKED'){fail(bundle.reason,bundle.rowId);return result;}
+ calculation.feeKopecks=bundle.results.settlement.totalPayableKopecks;
+ calculation.moneyRoundingReviewRequired=bundle.results.settlement.moneyRoundingReviewRequired;
+ calculation.paymentBalance=reconcile1990Payments({organizationId,year,
+  settlement:bundle.results.settlement,payments:confirmedPayments});
+ if(calculation.paymentBalance.status==='BLOCKED')fail(calculation.paymentBalance.reason);
+ if(!profileReady)return result;
+ if(annual.length){
+  const source={...context,rows:annual};
+  const massReport=build741Draft({...source,appendix:1});
+  if(massReport.status==='BLOCKED')fail(massReport.reason,massReport.rowId);
+  else{
+   add('PP741_APP1',source,annual);
+   add('PP1990_APP1',{...context,submissionDate,massReport,calculation:bundle,
+    rows:annual.map(r=>({massRowId:r.id,calculationRowId:r.id,table:r.table===2?3:1}))},annual);
+  }
+ }
+ if(experiment.length){
+  const source={...context,rows:experiment};
+  const massReport=build750Draft({...source,appendix:2});
+  if(massReport.status==='BLOCKED')fail(massReport.reason,massReport.rowId);
+  else{
+   add('PP750_APP2',source,experiment);
+   add('PP1990_APP3',{...context,submissionDate,rateData:rates,massReport,calculation:bundle,
+    rows:experiment.map(r=>({sourceRowId:r.id,calculationRowId:r.id,table:r.table,group:r.group}))},experiment);
+  }
+ }
+ return result;
+}
