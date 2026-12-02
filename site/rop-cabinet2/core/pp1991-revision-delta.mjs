@@ -1,14 +1,14 @@
 // PP1991 isolated, read-only comparison of claim revisions; never an official Minpromtorg correction.
 const validId = x => typeof x === 'string' && x.trim().length > 0;
-const validMass = x => typeof x === 'string' && /^\d{1,24}$/.test(x);
+const validMass = x => typeof x === 'string' && /^\d{1,24}$/.test(x) && BigInt(x) > 0n;
 const fail = reason => ({status:'BLOCKED',reason,officialConfirmation:false,publicationAllowed:false});
 function index(rows, organizationId, year, procedure) {
  const entries = new Map();
  for (const row of rows) {
-  if (!row || row.organizationId !== organizationId || row.year !== year || row.procedure !== procedure || !validId(row.claimId) || !validId(row.sourceId) || !validMass(row.grams) || row.evidenceVerified !== true) return {error:'INVALID_CLAIM'};
+  if (!row || row.organizationId !== organizationId || row.year !== year || row.procedure !== procedure || !validId(row.claimId) || !validId(row.sourceId) || !validId(row.lineId) || !validMass(row.grams) || row.evidenceVerified !== true) return {error:'INVALID_CLAIM'};
   const key = row.claimId.trim();
   if (entries.has(key)) return {error:'DUPLICATE_CLAIM'};
-  entries.set(key, {sourceId:row.sourceId.trim(),grams:BigInt(row.grams)});
+  entries.set(key, {sourceId:row.sourceId.trim(),lineId:row.lineId.trim(),grams:BigInt(row.grams)});
  }
  return {entries};
 }
@@ -21,8 +21,8 @@ export function preview1991ClaimRevisionDelta({organizationId,year,procedure,pre
  const changes=[];
  for(const claimId of [...new Set([...before.entries.keys(),...after.entries.keys()])].sort()) {
   const a=before.entries.get(claimId), b=after.entries.get(claimId);
-  if(a && b && a.sourceId===b.sourceId && a.grams===b.grams) continue;
-  changes.push({claimId,kind:!a?'ADDED':!b?'REMOVED':a.sourceId!==b.sourceId?'SOURCE_CHANGED':'MASS_CHANGED',previousSourceId:a?.sourceId??null,currentSourceId:b?.sourceId??null,previousGrams:(a?.grams??0n).toString(),currentGrams:(b?.grams??0n).toString(),deltaGrams:((b?.grams??0n)-(a?.grams??0n)).toString()});
+  if(a && b && a.sourceId===b.sourceId && a.lineId===b.lineId && a.grams===b.grams) continue;
+  changes.push({claimId,kind:!a?'ADDED':!b?'REMOVED':(a.sourceId!==b.sourceId || a.lineId!==b.lineId)?'SOURCE_CHANGED':'MASS_CHANGED',previousSourceId:a?.sourceId??null,currentSourceId:b?.sourceId??null,previousLineId:a?.lineId??null,currentLineId:b?.lineId??null,previousGrams:(a?.grams??0n).toString(),currentGrams:(b?.grams??0n).toString(),deltaGrams:((b?.grams??0n)-(a?.grams??0n)).toString()});
  }
  const total=entries=>[...entries.values()].reduce((sum,x)=>sum+x.grams,0n);
  const previousGrams=total(before.entries),currentGrams=total(after.entries);
