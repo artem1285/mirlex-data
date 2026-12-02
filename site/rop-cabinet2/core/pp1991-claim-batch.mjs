@@ -11,6 +11,10 @@ export function validate1991ClaimBatch({organizationId,year,procedure,decisions,
  // The source ledger accepts prior claims from both procedures; the decision gate must
  // only count claims tied to the selected decision, never claims from another decision.
  const selected=decisions.find(d=>d.revisionId.trim()===selectedRevision.trim());
+ // An active reservation on another revision of this same decision must not vanish
+ // from the quota merely because selectedRevision changed. Fail closed pending
+ // an authenticated atomic revision migration or explicit release.
+ if(priorClaims.some(c=>c&&c.procedure===procedure&&c.decisionId===selected.decisionId&&c.revisionId!==selected.revisionId))return fail('DECISION_CAPACITY','STALE_DECISION_RESERVATION');
  const ownPrior=priorClaims.filter(c=>c&&c.procedure===procedure&&c.decisionId===selected.decisionId&&c.revisionId===selected.revisionId);
  const decision=reconcile1991DecisionClaim({organizationId,year,procedure,decision:selected,claims:newClaims,previousClaims:ownPrior});
  if(decision.status!=='STAGING')return fail('DECISION_CAPACITY',decision.reason);
