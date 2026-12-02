@@ -22,6 +22,7 @@ const stateErrors={STATE_CONFLICT:'Данные изменились. Обнов
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
 let section='organization',kind=selector.value,current,loading=0,reportSection='Формы',accountSection='Журнал',calcSection='Утилизация',agency='Все';
 const openedReports=new Set();
+let workingYear=2026;
 function node(tag,text,...children){
  const element=document.createElement(tag);
  if(text!=null)element.textContent=text;
@@ -40,7 +41,7 @@ function link(label,href){
  return result;
 }
 function endpoint(path,params={},scenario=kind){
- return './api/'+path+'?'+new URLSearchParams({scenario,...params});
+ return './api/'+path+'?'+new URLSearchParams({scenario,...(scenario==='work'?{year:workingYear}:{}),...params});
 }
 async function request(path,method='GET',data){
  const response=await fetch(path,{method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
@@ -238,6 +239,17 @@ function progress(currentKg,required){
  bar.setAttribute('aria-label','Выполнение норматива утилизации');
  return bar;
 }
+function workingYearControl(year){
+ if(kind!=='work')return node('p',year+' год');
+ const select=node('select');
+ select.setAttribute('aria-label','Отчётный год');
+ for(const value of [2026,2027]){
+  const option=node('option',value+' год');option.value=String(value);select.append(option);
+ }
+ select.value=String(year);
+ select.addEventListener('change',()=>{workingYear=Number(select.value);load().catch(showError);});
+ return select;
+}
 function overview({record,calculation,year,totals},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
  const percent=required?Math.min(100,Math.round(recycled/required*100)):kind==='work'&&!Number(record.grossKg)?null:100;
@@ -245,7 +257,7 @@ function overview({record,calculation,year,totals},amount,remaining){
 
  const line=(label,value)=>styled('div','mx-line mx-row',null,node('span',label),node('strong',value));
  return [
-  styled('div','mx-line',null,node('h2','Обзор'),node('p',year+' год')),node('p','Сводные данные и ближайшие сроки'),
+  styled('div','mx-line',null,node('h2','Обзор'),workingYearControl(year)),node('p','Сводные данные и ближайшие сроки'),
   styled('div','mx-grid',null,stat('Учтено товаров',kg(kind==='work'?['production','eaeu','nonEaeu'].reduce((sum,key)=>sum+Number(totals[key]??0),0):record.grossKg)),
    stat(kind==='work'?'Вывоз по журналу':'Вывезено из России',kg(kind==='work'?totals.export??0:record.exportKg)),
    stat('Нужно утилизировать',kg(required)),stat(kind==='work'?'Утилизация по журналу':'Утилизировано',kg(kind==='work'?totals.recycling??0:recycled))),
@@ -578,7 +590,7 @@ function settlement({record,calculation,year},amount,remaining){
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Норматив утилизации'),node('p','Товары · '+year+' год')),
     node('strong',kind==='work'?'По группам':calculation.normPercent+'%')),
    styled('div','mx-line',null,node('strong','Нужно утилизировать'),node('strong',kg(calculation.requiredKg))),
-   readonly('Утилизировано, кг',calculation.recycledKg),node('p',kind==='work'?'Подтверждённая утилизация пока не подключена.':'Масса по учебному акту поступает из учёта.'),
+   readonly('Утилизировано, кг',calculation.recycledKg),node('p',kind==='work'?'Зачёт учитывает только подтверждённые акты и зарезервированную массу.':'Масса по учебному акту поступает из учёта.'),
    progress(Number(calculation.recycledKg),Number(calculation.requiredKg)),
    styled('div','mx-row',null,node('p','Осталось утилизировать'),node('strong',kg(remaining)),
     node('p',kind==='work'&&!Number(record.grossKg)?'Добавьте операцию производства или ввоза в учёте.':remaining?'Остаток учитывается при расчёте экосбора.':'✓ Норматив выполнен полностью.')),
@@ -599,6 +611,27 @@ function settlement({record,calculation,year},amount,remaining){
    kind==='work'?table(['Товар','Группа','Норматив'],current.records.map(row=>[row.name,String(row.group),row.normPercent+' %'])):
    node('p','Норматив группы № '+record.group+' на '+year+' год · '+calculation.normPercent+' %.'));
  }
+ if(kind==='work'){
+  const messages={
+   VERIFIED_JOURNAL_EVIDENCE_OUTDATED:'Подтверждение относится к прежней версии операции. В расчёте оно не учтено.',
+   VERIFIED_JOURNAL_EVIDENCE_AMBIGUOUS:'В учёте несколько активных подтверждений. Уточните применимую версию.',
+   CLASSIFICATION_REQUIRED:'Проверьте код и наименование товара или упаковки.',
+   PACKAGING_SHIPMENT_LINK_REQUIRED:'Укажите реквизиты поставки, к которой относится упаковка.',
+   DUPLICATE_OPERATION_LINE:'В журнале повторяется строка одного первичного документа.',
+   TYRE_SCOPE_UNVERIFIED:'Для применения ставки нужны подтверждённые сведения о шинах и сертификате.',
+   REPORT_ORGANIZATION_REQUIRED:'Заполните реквизиты организации для выпуска документа.',
+   OVER_ALLOCATED:'Предъявленная к зачёту масса превышает подтверждённую.'
+  };
+  const reasons=new Set([calculation.evidenceWarning,calculation.reportWarning,...(calculation.issues??[]).map(issue=>issue.reason)].filter(Boolean));
+  for(const reason of reasons)card.append(node('p',messages[reason]??'Проверьте подтверждённые данные ('+reason+').'));
+  if(calcSection==='Экосбор'&&calculation.positions?.length){
+   const ratio=x=>Number(x.numerator)/Number(x.denominator);
+   card.append(node('details',null,node('summary','Исходные операции и расчёт по позициям'),
+    table(['Позиция','Форма и группа','Масса к зачёту','Ставка, руб./т × коэффициент','Источники'],
+     calculation.positions.map(p=>[p.name,p.formId+' · '+p.group,kg(ratio(p.creditedKg)),
+      p.baseRubPerTonne+' × '+p.coefficient,p.sourceIds.map(id=>current.state.operations.find(op=>op.id===id)?.reference??id).join(', ')]))));
+  }
+ }
  return [...children,card];
 }
 const reportCatalog=[
@@ -614,16 +647,26 @@ const reportCatalog=[
  ['refund','Сверка, зачёт и возврат переплаты','ПП № 1990','Росприроднадзор',['PP1990_APP4','PP1990_APP6','PP1990_APP8']]
 ];
 function prepareReport(id){
+ const choices=id==='PP1990_APP2'&&kind==='work'?(current.releaseChoices??[]):[];
+ let release;
+ if(choices.length>1){
+  release=node('select');
+  release.setAttribute('aria-label','Поставка для довыпускного расчёта');
+  for(const choice of choices){
+   const option=node('option',choice.date+' · '+choice.reference);
+   option.value=choice.id;release.append(option);
+  }
+ }
  const action=button('Подготовить черновик',async()=>{
   action.disabled=true;
   const selected=kind;
   try{
-   const saved=await request(endpoint('report',{form:id},selected),'POST');
+   const saved=await request(endpoint('report',{form:id,...(release?{release:release.value}:{})},selected),'POST');
    if(selected===kind){await load();status.textContent='Сохранена версия '+saved.revision.version+'.';}
   }catch(error){if(selected===kind)showError(error);}
   finally{action.disabled=false;}
  });
- return styled('div','mx-line mx-row',null,node('span',formNames[id]),action);
+ return styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:[]),action);
 }
 function calendar(year){
  const title='Апрель '+(year+1);
@@ -666,7 +709,7 @@ function reporting({forms,history,year}){
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
     ...(available.length?available.map(prepareReport):[node('p',ids.length?
-     (kind==='work'?(key==='741'?'Нужны полные реквизиты и классифицированные операции общего порядка.':'Формирование по рабочим данным пока не подключено.'):'Форма недоступна для выбранного учебного сценария.'):'Формирование в этом кабинете пока не подключено.')]));
+     (kind==='work'?(key==='741'?'Нужны полные реквизиты и классифицированные операции общего порядка.':'Для формы нужны применимые операции и подтверждающие сведения.'):'Форма недоступна для выбранного учебного сценария.'):'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
    details.addEventListener('toggle',()=>{if(details.open)openedReports.add(key);else openedReports.delete(key);});
    children.push(details);
@@ -674,14 +717,15 @@ function reporting({forms,history,year}){
  }
  const historical=history.filter(item=>item.report_id.startsWith('act762-')===(reportSection==='Документы')).map(item=>{
   const isAct=item.report_id.startsWith('act762-');
-  const file=format=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:item.report_id,version:item.version,format});
+  const [form,release]=isAct?[item.report_id]:item.report_id.split(':');
+  const file=format=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:form,...(release?{release}:{}),version:item.version,format});
   const htmlOnly=kind==='work'&&['PP1990_APP4','PP1990_APP6','PP1990_APP8',
    'PP750_APP3','PP750_INTENT_NOTICE','SURETY_299'].includes(item.report_id);
   const print=link('HTML',file('html'));
   const previewable=kind==='work'&&!isAct&&(item.report_id.startsWith('PP1990_')||item.report_id.startsWith('PP750_')||htmlOnly);
   const preview=previewable?link('Предпросмотр',file('preview')):null;
   if(preview){preview.target='_blank';preview.rel='noopener';}
-  return [isAct?'Акт утилизации № 762':formNames[item.report_id],String(item.version),
+  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(current.releaseChoices?.find(c=>c.id===release)?.reference??release):''),String(item.version),
    preview?node('span',null,print,' · ',preview):print,htmlOnly?'':link('XLSX',file('xlsx'))];
  });
  if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Печать','Таблица'],historical));
@@ -694,7 +738,7 @@ function render(){
  }
  const {calculation}=current;
  const amount=calculation.feeKopecks==null?'Расчёт недоступен':rub.format(Number(calculation.feeKopecks)/100);
- const remaining=Math.max(0,Number(calculation.requiredKg)-Number(calculation.recycledKg));
+ const remaining=calculation.remainingKg==null?Math.max(0,Number(calculation.requiredKg)-Number(calculation.recycledKg)):Number(calculation.remainingKg);
  const screens={organization,overview,accounting,calculation:settlement,reports:reporting};
  workspace.replaceChildren(...screens[section](current,amount,remaining));
 }

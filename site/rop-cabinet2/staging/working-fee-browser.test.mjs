@@ -23,6 +23,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   for(const [key,value] of Object.entries(requisites))await profile.locator('[name="'+key+'"]').fill(value);
   for(const role of ['production','packaging','eaeu','nonEaeu'])
    await profile.locator('[name="activities"][value="'+role+'"]').check();
+  for(const flag of ['export','recycling'])
+   await profile.locator('[name="flags"][value="'+flag+'"]').check();
   await workspace.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
   await workspace.getByRole('heading',{name:'РОП-Учёт'}).waitFor();
   const goods='Одеяла (кроме электрических одеял)';
@@ -143,6 +145,52 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal(releaseState.calculation.requiredKg,changed.calculation.requiredKg);
   assert.ok(!releaseState.forms.includes('PP750_INTENT_NOTICE'));
   assert.equal((await page.request.get(base+'/api/report?scenario=work&form=PP750_INTENT_NOTICE&version=1&format=html')).status(),200);
+  const declaredExport=await entry('export','13.92.11.110','Вывоз одеял','2026-11-20','ДТ вывоз № 1','100');
+  const declaredAct=await entry('recycling','13.92.11.110','Утилизация одеял','2026-11-21','Акт утилизации № 1','100');
+  assert.equal(declaredExport.record.exportKg,'0');
+  assert.equal(declaredAct.calculation.recycledKg,'0');
+  const {operations}=declaredAct.state;
+  const production=operations.find(op=>op.type==='production');
+  const exported=operations.find(op=>op.type==='export');
+  const recycled=operations.find(op=>op.type==='recycling');
+  const actId='reviewed-act-1',exportId='reviewed-export-1';
+  const dependencies=[production.id,exported.id,recycled.id,actId,exportId];
+  for(const id of dependencies)
+   await pool.query('insert into mirlex2_pp1990_750_source values ($1,2026,$2,$3,true)',[organizationId,id,'v1']);
+  await pool.query("insert into mirlex2_pp1990_750_snapshot values ($1,2026,'PP1990_APP1',$2,$3,true)",[
+   organizationId,Object.fromEntries(dependencies.map(id=>[id,'v1'])),
+   {journalBindings:Object.fromEntries([production,exported,recycled].map(op=>[op.id,workingJournalBinding(op)])),
+    workingEvidence:{attachments:[],positions:[{
+     rowId:production.id,group:1,grossKg:'1500',
+     export:{verified:true,kg:'100',documentId:exportId,reference:exported.reference,exporter:'Самостоятельно'},
+     recycling:{verified:true,documentIds:[actId],currentKg:'100',priorKg:'0',selfRecycledKg:'0',contractRecycledKg:'100',
+      registryNumber:'Р-1',actRefs:recycled.reference,contractRefs:'Договор № 1',
+      outputName:'Изделие',outputOkpd:'22.22.19',outputKg:'100'}
+    }],allocationControl:{serverReservationVerified:true,evidence:[{
+     id:actId,documentId:actId,maximumKg:'100',officialVerified:true,registryVerified:true,
+     classificationVerified:true,legalPeriodVerified:true,documentVerified:true
+    }],allocations:[{id:'allocated-act-1',evidenceId:actId,kg:'100',reportingYear:2026,obligationId:production.id,
+     periodEligibilityVerified:true,groupEligibilityVerified:true,carryoverEligibilityVerified:true,externalPriorUseChecked:true}]}}}
+  ]);
+  await page.reload();
+  await navigation.locator('[data-section="calculation"]').click();
+  await workspace.getByRole('button',{name:'Экосбор',exact:true}).click();
+  await workspace.getByText('Исходные операции и расчёт по позициям',{exact:true}).click();
+  await workspace.getByRole('cell',{name:'Выпуск товаров № 42',exact:true}).waitFor();
+  const reviewed=await (await page.request.get(base+'/api/state?scenario=work')).json();
+  assert.equal(reviewed.record.exportKg,'100');
+  assert.equal(reviewed.calculation.recycledKg,'100');
+  assert.ok(BigInt(reviewed.calculation.feeKopecks)<BigInt(changed.calculation.feeKopecks));
+  await navigation.locator('[data-section="reports"]').click();
+  assert.equal((await prepare('Расчёт экологического сбора','Расчёт экологического сбора','PP1990_APP1')).revision.version,3);
+  assert.equal(await (await page.request.get(base+oldRoute)).text(),original);
+  await navigation.locator('[data-section="overview"]').click();
+  await workspace.getByRole('combobox',{name:'Отчётный год'}).selectOption('2027');
+  assert.equal(await workspace.getByRole('combobox',{name:'Отчётный год'}).inputValue(),'2027');
+  const next=await (await page.request.get(base+'/api/state?scenario=work&year=2027')).json();
+  assert.equal(next.profile.name,requisites.name);
+  assert.deepEqual(next.state.operations,[]);
+  assert.deepEqual(next.history,[]);
   const other=await browser.newPage();
   await other.goto(base);
   assert.equal((await other.request.get(base+oldRoute)).status(),422);

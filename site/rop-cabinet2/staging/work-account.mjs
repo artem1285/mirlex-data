@@ -27,7 +27,10 @@ export function validateSelections(values,allowed){
  return Array.isArray(values)&&new Set(values).size===values.length&&values.every(value=>allowed.includes(value));
 }
 
-export function normalizeOperation(input,profile){
+export const operationYear=entry=>entry.reportYear??(entry.type==='payment'?year:Number(entry.date.slice(0,4)));
+export const workingPeriod=(state,selectedYear)=>state.operations.filter(entry=>operationYear(entry)===selectedYear);
+
+export function normalizeOperation(input,profile,reportYear=year){
  if(!input||!operationTypes.includes(input.type)||
     (activities.includes(input.type)&&!profile.activities.includes(input.type))||
     (flags.includes(input.type)&&!profile.flags.includes(input.type))||
@@ -37,19 +40,19 @@ export function normalizeOperation(input,profile){
     typeof input.code!=='string'||input.code.trim().length>25||
     typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>150||
     typeof input.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(input.date)||
-    !(input.type==='payment'?[year,year+1]:[year]).includes(Number(input.date.slice(0,4))))return null;
+    !(input.type==='payment'?[reportYear,reportYear+1]:[reportYear]).includes(Number(input.date.slice(0,4))))return null;
  const date=new Date(input.date);
  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date)return null;
  const code=input.code.trim();
  const match=input.type==='production'?goodsByCode.get(code):null;
  if(input.type==='production'&&!match)return null;
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
-  name:match?.name??input.name.trim(),date:input.date};
+  name:match?.name??input.name.trim(),date:input.date,reportYear};
 }
 
-export function workContext(organizationId,state,confirmedPayments=[]){
+export function workContext(organizationId,state,confirmedPayments=[],workingEvidence={},reportYear=year){
  const {profileDetails:details}=state;
- const operations=state.operations.filter(entry=>!entry.archived);
+ const operations=workingPeriod(state,reportYear).filter(entry=>!entry.archived);
  const selected=details.activities??[];
  const profile={id:organizationId,type:details.inn?.length===12?'ip':'legal',name:state.name,
   ...details,activities:selected,flags:details.flags??[],
@@ -62,5 +65,7 @@ export function workContext(organizationId,state,confirmedPayments=[]){
   else totals[entry.type]=String(BigInt(totals[entry.type]??'0')+BigInt(entry.quantity));
  }
  if(payments)totals.payment=formatJournalRubles(payments);
- return {...prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments}),totals};
+ const result=prepareWorkingFee({organizationId,year:reportYear,profile,operations,confirmedPayments,verifiedEvidence:workingEvidence.evidence});
+ if(workingEvidence.reason)result.calculation.evidenceWarning=workingEvidence.reason;
+ return {...result,totals};
 }
