@@ -54,7 +54,7 @@ async function matchStoredRegistry(act,training){
 const assets=new Map(await Promise.all([
  ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
-const organizationLookup=createOrganizationLookup(process.env.DADATA_API_KEY);
+const organizationLookup=createOrganizationLookup(process.env.DADATA_API_KEY,fetch,code=>console.warn('DaData: '+code));
 const profileFields={
  inn:/^(?:[0-9]{10}|[0-9]{12})$/,kpp:/^(?:[0-9]{9})?$/,ogrn:/^(?:[0-9]{13}|[0-9]{15})$/,
  legalForm:/^.{1,60}$/u,registrationDocument:/^.{1,150}$/u,okved:/^[0-9.]{2,12}$/,

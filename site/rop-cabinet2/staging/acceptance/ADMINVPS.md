@@ -39,3 +39,36 @@ GitHub хранит код и результаты испытаний. У GitHub
 Копия `cabinet2_staging` создаётся с закрытыми правами в `/var/tmp/mirlex-cabinet2-backup.*` до изменения схемы. Разрешены только добавочные SQL-миграции с проверенными контрольными суммами. Объекты `public` не входят в копию и не изменяются. Новая версия и откат используют `systemctl restart` для имеющегося временного сервиса. При сбое сценарий возвращает прежний SHA, при необходимости его зависимости, и повторяет проверку `healthz`. Копия сохраняется. Откат не перезаписывает данные.
 
 Изолированное испытание использует реальный Git, Node.js, npm, HTTP и PostgreSQL с peer-аутентификацией. Вызовы systemd проверяются через тестовую модель временного сервиса.
+
+## Подключение DaData к тестовому сервису
+
+Выполнить владельцу на AdminVPS после согласования конфигурации. Команда читает ключ без эха, хранит его в root-only файле и передаёт только backend тестового сервиса через `EnvironmentFile`. Скопируйте блок целиком, затем введите ключ в приглашении терминала.
+
+```bash
+sudo bash <<'BASH'
+set +x
+set -euo pipefail
+umask 077
+unit=mirlex-cabinet2-staging.service
+envdir=/etc/mirlex-cabinet2-staging
+dropin=/etc/systemd/system/"$unit".d
+systemctl is-active --quiet "$unit"
+printf 'DaData API key: ' >/dev/tty
+IFS= read -rs key </dev/tty
+printf '\n' >/dev/tty
+[[ $key =~ ^[[:alnum:]]+$ ]] || { printf 'Неверный формат ключа.\n' >&2; exit 1; }
+install -d -m 0700 "$envdir"
+temp=$(mktemp "$envdir/.dadata.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+printf 'DADATA_API_KEY=%s\n' "$key" >"$temp"
+unset key
+mv -fT -- "$temp" "$envdir/dadata.env"
+install -d -m 0755 "$dropin"
+printf '[Service]\nEnvironmentFile=%s/dadata.env\n' "$envdir" >"$dropin/60-dadata.conf"
+systemctl daemon-reload
+systemctl restart "$unit"
+curl --noproxy '*' -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/healthz
+BASH
+```
+
+После запуска выполните поиск по ИНН в тестовом кабинете. При сбое фильтр `sudo journalctl -u mirlex-cabinet2-staging.service -n 100 --grep='DaData:'` покажет код причины без ключа, ИНН и ответа провайдера. `KEY_MISSING` означает отсутствие ключа в окружении, `KEY_REJECTED` — отказ DaData в доступе, `PROVIDER_LIMIT` — ограничение провайдера, `PROVIDER_TIMEOUT` и `PROVIDER_REQUEST_FAILED` — сбой связи. Для отката подключения удалите только `60-dadata.conf` и `dadata.env`, перечитайте конфигурацию и перезапустите тот же сервис.

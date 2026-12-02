@@ -216,7 +216,8 @@ function organizationSearch(form,fields){
  const message=node('p','Реквизиты можно заполнить самостоятельно в этой же форме.');
  message.setAttribute('role','status');
  const confirmation=node('div');
- const panel=node('div',null,node('label','ИНН или наименование для поиска',search),button('Найти',()=>void searchNow()),message,results,confirmation);
+ const searchRow=styled('div','mx-organization-search',null,node('label','ИНН или наименование для поиска',search),button('Найти',()=>void searchNow()));
+ const panel=node('div',null,searchRow,message,results,confirmation);
  let serial=0,timer;
  let showRequisites=Boolean(form.elements.namedItem('name').value.trim());
  const searchMode=button('Поиск организации',()=>setMode(true));
@@ -318,7 +319,9 @@ function edit(label,name,value,next,type,extra=[]){
  form.append(submit);
  const showFields=isWorking()&&name==='name'?organizationFormValidation(form):null;
  if(showFields){
-  const fields=node('div',null,...form.children);
+  const fields=styled('div','mx-organization-fields',null,...form.children);
+  for(const key of ['inn','kpp','ogrn','okved','okpo','okato','oktmo','phone'])
+   fields.querySelector('[name="'+key+'"]').closest('label').classList.add('mx-requisite-short');
   form.append(fields);
   form.prepend(...organizationSearch(form,fields));
  }

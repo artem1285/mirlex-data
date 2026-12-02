@@ -75,6 +75,17 @@ for(const engine of selected){
     for(const [key,title] of sections){
      await visit(desktop,key,title);
      await checkFit(desktop,width);
+     if(key==='organization'){
+      const fields=desktop.locator('.mx-organization-fields');
+      const tracks=await fields.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+      assert.equal(tracks,width>900?3:width>600?2:1);
+      await desktop.getByRole('button',{name:'Поиск организации',exact:true}).click();
+      const search=await desktop.getByRole('searchbox').boundingBox();
+      const find=await desktop.getByRole('button',{name:'Найти',exact:true}).boundingBox();
+      assert.ok(search.x+search.width<=find.x&&Math.abs(search.y+search.height-find.y-find.height)<=1);
+      await checkFit(desktop,width);
+      await desktop.getByRole('button',{name:'Ручной ввод',exact:true}).click();
+     }
      if(engine==='chromium'&&captures&&formats.has(width)&&width!==390){
       await mkdir(captures,{recursive:true});
       await desktop.screenshot({path:join(captures,formats.get(width)+'-'+key+'.png'),fullPage:true});
