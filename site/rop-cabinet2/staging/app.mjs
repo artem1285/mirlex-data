@@ -25,6 +25,7 @@ const stateErrors={STATE_CONFLICT:'Данные изменились. Обнов
  INVALID_INPUT:'Укажите название и положительную массу в целых килограммах.',
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
 let section='organization',kind=selector.value,current,loading=0,reportSection='Формы',accountSection='Журнал',calcSection='Утилизация',agency='Все';
+const isWorking=()=>kind==='work'||kind==='training';
 const openedReports=new Set();
 function node(tag,text,...children){
  const element=document.createElement(tag);
@@ -69,7 +70,7 @@ async function load(reset=false){
  current=result;
  logout.hidden=!result.mirlexAuthenticated;
  if(reset)section=result.state.visited?'overview':'organization';
- status.textContent='';
+ status.textContent=result.training?'Испытательное предприятие · только синтетические данные.':'';
  render();
 }
 const logout=button('Выйти',async()=>{
@@ -126,7 +127,7 @@ function edit(label,name,value,next,type,extra=[]){
   try{
    const values=new FormData(form);
    const profileDetails=Object.fromEntries([...values].filter(([key])=>![name,'activities','flags'].includes(key)));
-   if(kind==='work'&&name==='name'){profileDetails.activities=values.getAll('activities');profileDetails.flags=values.getAll('flags');}
+   if(isWorking()&&name==='name'){profileDetails.activities=values.getAll('activities');profileDetails.flags=values.getAll('flags');}
    const saved=await request(endpoint('state',{},selected),'PUT',{
     name:current.state.name,grossKg:current.state.grossKg,version:current.state.version,
     [name]:values.get(name),...(name==='name'?{profileDetails}:{})
@@ -246,14 +247,14 @@ function options(title,hint,choices,selected,name){
  if(hint)box.append(node('p',hint));
  choices.forEach(([value,choice])=>{
   const input=node('input');
-  Object.assign(input,{type:'checkbox',value,name,checked:selected.includes(value),disabled:kind!=='work'});
+  Object.assign(input,{type:'checkbox',value,name,checked:selected.includes(value),disabled:!isWorking()});
   box.append(node('label',null,input,choice));
  });
  return box;
 }
 function organization({profile}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
- const extra=kind==='work'?[['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
+ const extra=isWorking()?[['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
   ['okved','ОКВЭД'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['preparerPosition','Должность составителя']]
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
@@ -266,7 +267,7 @@ function organization({profile}){
    requisite('Юридический адрес','address',profile.address??'',{maxLength:250}),
    requisite('Ответственный за отчётность','preparerName',profile.preparerName??''),
    ...extra,
-   options('Чем занимается ваша организация?',kind==='work'?'Можно выбрать несколько видов.':'Учебный сценарий.',roles,
+   options('Чем занимается ваша организация?',isWorking()?'Можно выбрать несколько видов.':'Учебный сценарий.',roles,
     profile.activities??[{producer:'production',importer:'eaeu',experiment:'nonEaeu'}[kind]],'activities'),
    options('Дополнительно','',[
     ['export','Вывозите товары или упаковку из России'],['secondary','Используете вторичное сырьё в производстве'],
@@ -284,19 +285,19 @@ function progress(currentKg,required){
 }
 function overview({record,calculation,year,totals},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
- const percent=required?Math.min(100,Math.round(recycled/required*100)):kind==='work'&&!Number(record.grossKg)?null:100;
+ const percent=required?Math.min(100,Math.round(recycled/required*100)):isWorking()&&!Number(record.grossKg)?null:100;
  const stat=(label,value)=>styled('article','mx-card',null,node('p',label),node('strong',value));
 
  const line=(label,value)=>styled('div','mx-line mx-row',null,node('span',label),node('strong',value));
  return [
   styled('div','mx-line',null,node('h2','Обзор'),node('p',year+' год')),node('p','Сводные данные и ближайшие сроки'),
-  styled('div','mx-grid',null,stat('Учтено товаров',kg(kind==='work'?['production','packaging','eaeu','nonEaeu'].reduce((sum,key)=>sum+Number(totals[key]??0),0):record.grossKg)),
-   stat(kind==='work'?'Вывоз по журналу':'Вывезено из России',kg(kind==='work'?totals.export??0:record.exportKg)),
-   stat('Нужно утилизировать',kg(required)),stat(kind==='work'?'Утилизация по журналу':'Утилизировано',kg(kind==='work'?totals.recycling??0:recycled))),
+  styled('div','mx-grid',null,stat('Учтено товаров',kg(isWorking()?['production','packaging','eaeu','nonEaeu'].reduce((sum,key)=>sum+Number(totals[key]??0),0):record.grossKg)),
+   stat(isWorking()?'Вывоз по журналу':'Вывезено из России',kg(isWorking()?totals.export??0:record.exportKg)),
+   stat('Нужно утилизировать',kg(required)),stat(isWorking()?'Утилизация по журналу':'Утилизировано',kg(isWorking()?totals.recycling??0:recycled))),
   styled('article','mx-card',null,node('p','Выполнение норматива утилизации'),
    styled('div','mx-line',null,node('strong',percent==null?'Нет данных':percent+'%'),node('p',kg(recycled)+' из '+kg(required))),
    ...(percent==null?[]:[progress(recycled,required)]),line('Осталось утилизировать',kg(remaining)),line('Экологический сбор по примеру',amount),
-   node('p',kind==='work'?'Предварительный расчёт по производству товаров.':'Массы и реквизиты учебного учёта.'),styled('div','mx-card-action',null,
+   node('p',isWorking()?'Предварительный расчёт по производству товаров.':'Массы и реквизиты учебного учёта.'),styled('div','mx-card-action',null,
     button('Посмотреть расчёт',()=>{calcSection='Утилизация';navigate('calculation');}))),
   styled('div','mx-actions',null,button('Загрузить данные',()=>{accountSection='Загрузка документов';navigate('accounting');}),
    button('＋ Добавить данные',()=>{accountSection='Журнал';navigate('accounting');workspace.querySelector('.mx-dark')?.click();})),
@@ -325,7 +326,7 @@ function selectField(name,items,value=''){
  select.value=value;
  return select;
 }
-const fileUrl=(item,preview=false)=>endpoint('document',{id:item.id,version:item.version,...(preview?{preview:1}:{})},'work');
+const fileUrl=(item,preview=false)=>endpoint('document',{id:item.id,version:item.version,...(preview?{preview:1}:{})});
 function contractSelector(name,selected){
  const rows=current.contracts.map(({id,version,snapshot})=>[id+':'+version,
   snapshot.number+' · '+snapshot.partyName+' · версия '+version]);
@@ -354,8 +355,8 @@ function contractDocuments(){
    event.preventDefault();
    submit.disabled=true;
    try{
-    await request(endpoint('contract',{},'work'),'PUT',{...Object.fromEntries(new FormData(form)),id:entry?.id,version:entry?.version??0});
-    if(kind==='work'){await load();status.textContent='Версия договора сохранена.';}
+    await request(endpoint('contract',{}),'PUT',{...Object.fromEntries(new FormData(form)),id:entry?.id,version:entry?.version??0});
+    if(isWorking()){await load();status.textContent='Версия договора сохранена.';}
    }catch(error){showError(error);}
    finally{submit.disabled=false;}
   });
@@ -371,7 +372,7 @@ function contractDocuments(){
     button('Изменить договор',()=>editor.replaceChildren(formFor(entry))),
     button('Версии договора',async()=>{
      try{
-      const {history}=await request(endpoint('contract',{id},'work'));
+      const {history}=await request(endpoint('contract',{id}));
       editor.replaceChildren(table(['Версия','Договор','Контрагент','ИНН','Действует с','Действует по','Статус','Оригинал'],
        history.map(row=>{
         const file=documents.find(item=>item.id===row.snapshot.original?.id);
@@ -433,7 +434,7 @@ function workingAct(){
    const source=documents.find(d=>d.id===original.value);
    const payload={act,contract,tableText:new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()),
     ...(source?{original:{documentId:source.id,version:source.version}}:{})};
-   const response=await fetch(endpoint('act',{},'work'),{method:'POST',headers:{'Content-Type':'application/json'},
+   const response=await fetch(endpoint('act',{}),{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({action:'preview',...payload})});
    const result=await response.json();
    if(!response.ok){
@@ -444,7 +445,7 @@ function workingAct(){
    const save=button('Сохранить технический черновик',async()=>{
     save.disabled=true;
     try{
-     const saved=await request(endpoint('act',{},'work'),'POST',{...payload,action:'save-intake',confirmationDigest:result.confirmationDigest});
+     const saved=await request(endpoint('act',{}),'POST',{...payload,action:'save-intake',confirmationDigest:result.confirmationDigest});
      statusBox.append(node('p','Сохранена версия '+saved.version+'. Масса к зачёту не принята.'));
     }catch(error){statusBox.append(node('p',error.message));}
     finally{save.disabled=false;}
@@ -461,13 +462,13 @@ function workingAct(){
  const drafts=node('div');
  const show=button('Версии технических черновиков',async()=>{
   try{
-   const result=await request(endpoint('act-intake',{},'work'));
+   const result=await request(endpoint('act-intake',{}));
    drafts.replaceChildren(result.drafts.length?table(['Акт','Дата','Версия','Статус'],result.drafts.map(item=>
     [item.snapshot.act.actNumber,item.snapshot.act.actDate,String(item.version),'Технический черновик'])):
     node('p','Технические черновики ещё не сохранены.'));
   }catch(error){showError(error);}
  });
- return [link('Скачать шаблон строк TSV',endpoint('act-template',{},'work')),form,show,drafts];
+ return [link('Скачать шаблон строк TSV',endpoint('act-template',{})),form,show,drafts];
 }
 function primaryDocuments(){
  const file=node('input');
@@ -488,9 +489,9 @@ function primaryDocuments(){
   submit.disabled=true;
   const token=loading;
   try{
-   await request(endpoint('document',{},'work'),'POST',{file:await readFileAsBase64(selected),
+   await request(endpoint('document',{}),'POST',{file:await readFileAsBase64(selected),
     fileName:selected.name,mimeType:selected.type});
-   if(kind==='work'&&token===loading){await load();status.textContent='Документ сохранён. Его можно выбрать в операции.';}
+   if(isWorking()&&token===loading){await load();status.textContent='Документ сохранён. Его можно выбрать в операции.';}
   }catch(error){if(token===loading)showError(error);}
   finally{submit.disabled=false;}
  });
@@ -510,7 +511,7 @@ function primaryDocuments(){
 async function saveOperation(data){
  const token=++loading;
  try{
-  const saved=await request(endpoint('operation',{},'work'),'PUT',{...data,version:current.state.version});
+  const saved=await request(endpoint('operation',{}),'PUT',{...data,version:current.state.version});
   if(token!==loading)return;
   current=saved;
   render();
@@ -531,7 +532,7 @@ function catalogSearch(onChoose,readType=()=> 'production'){
   if(term.length<2){output.textContent='Укажите минимум два символа.';return;}
   submit.disabled=true;
   try{
-   const {items}=await request(endpoint('catalog',{q:term,type:readType()},'work'));
+   const {items}=await request(endpoint('catalog',{q:term,type:readType()}));
    output.replaceChildren(items.length?table(['ОКПД 2','Наименование','Группа','Норматив',...(onChoose?['Действие']:[])],items.map(item=>
     [item.code,item.name,item.group+' · '+item.groupName,item.norm+' %',...(onChoose?[button('Выбрать',()=>onChoose(item))]:[])])):
     node('p','В производственных позициях справочника совпадений нет.'));
@@ -607,7 +608,7 @@ function workingAccounting({profile,state,records},children){
    const actions=styled('div','mx-pills');
    if(!entry.archived){
     actions.append(button('Изменить',()=>{
-     editor.replaceChildren(operationEditor(entry,allowed));
+     editor.replaceChildren(operationEditor(entry,[...new Set([entry.type,...allowed])]));
      editor.querySelector('select').focus();
     }),button('Архивировать',()=>{
      const confirm=button('Подтвердить архивирование',async()=>{
@@ -622,7 +623,7 @@ function workingAccounting({profile,state,records},children){
    }
    actions.append(button('История изменений',async()=>{
     try{
-     const {history}=await request(endpoint('operation-history',{id:entry.id},'work'));
+     const {history}=await request(endpoint('operation-history',{id:entry.id}));
      editor.replaceChildren(node('h3','История изменений'),table(['Версия','Операция','Дата записи','Количество','Документ','Статус'],
       history.map(({version,snapshot,created_at:created})=>[String(version),operationLabels[snapshot.type],
        new Date(created).toLocaleString('ru-RU'),snapshot.quantity,snapshot.reference,snapshot.archived?'Архив':'Действующая'])));
@@ -660,7 +661,7 @@ function workingAccounting({profile,state,records},children){
 function accounting({record,calculation}){
  const tabs=['Журнал','Номенклатура','Загрузка документов','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи'];
  const children=[node('h2','РОП-Учёт'),pills('Подразделы учёта',tabs,accountSection,value=>{accountSection=value;})];
- if(kind==='work')return workingAccounting(current,children);
+ if(isWorking())return workingAccounting(current,children);
  const isProducer=kind==='producer';
  const entry=(title,value,description='Учебная запись')=>styled('article','mx-card mx-line',null,
   node('div',null,node('strong',title),node('p',description)),node('strong',value));
@@ -702,24 +703,24 @@ function settlement({record,calculation,year},amount,remaining){
    node('p','Из массы товаров исключается учтённый вывоз. К оставшейся массе применяется норматив, затем вычитается зачтённая утилизация.'));
   const fee=button('Посмотреть сумму экосбора',()=>{calcSection='Экосбор';render();});
   fee.className='mx-wide';
-  card.append(node('h3','Расчёт по товарам'),node('p',kind==='work'?'Предварительный расчёт по производству товаров. Вычеты и зачёт требуют подтверждённых документов.':'Учебный пример'),
+  card.append(node('h3','Расчёт по товарам'),node('p',isWorking()?'Предварительный расчёт по производству товаров. Вычеты и зачёт требуют подтверждённых документов.':'Учебный пример'),
    readonly('Общая масса товаров, кг',record.grossKg),readonly('Вывезено из России, кг',record.exportKg),
    styled('div','mx-line',null,node('span','Масса после исключения экспорта'),
     node('strong',kg(Number(record.grossKg)-Number(record.exportKg)))),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Норматив утилизации'),node('p','Товары · '+year+' год')),
-    node('strong',kind==='work'?'По группам':calculation.normPercent+'%')),
+    node('strong',isWorking()?'По группам':calculation.normPercent+'%')),
    styled('div','mx-line',null,node('strong','Нужно утилизировать'),node('strong',kg(calculation.requiredKg))),
-   readonly('Утилизировано, кг',calculation.recycledKg),node('p',kind==='work'?'Подтверждённая утилизация пока не подключена.':'Масса по учебному акту поступает из учёта.'),
+   readonly('Утилизировано, кг',calculation.recycledKg),node('p',isWorking()?'Подтверждённая утилизация пока не подключена.':'Масса по учебному акту поступает из учёта.'),
    progress(Number(calculation.recycledKg),Number(calculation.requiredKg)),
    styled('div','mx-row',null,node('p','Осталось утилизировать'),node('strong',kg(remaining)),
-    node('p',kind==='work'&&!Number(record.grossKg)?'Добавьте производственную операцию в учёте.':remaining?'Остаток учитывается при расчёте экосбора.':'✓ Норматив выполнен полностью.')),
+    node('p',isWorking()&&!Number(record.grossKg)?'Добавьте производственную операцию в учёте.':remaining?'Остаток учитывается при расчёте экосбора.':'✓ Норматив выполнен полностью.')),
    fee,details);
  }else if(calcSection==='Экосбор'){
-  card.append(node('h3','Экологический сбор'),node('strong',amount),node('p',kind==='work'?'Предварительный расчёт по производству товаров.':'Расчёт по учебным данным.'),
+  card.append(node('h3','Экологический сбор'),node('strong',amount),node('p',isWorking()?'Предварительный расчёт по производству товаров.':'Расчёт по учебным данным.'),
    button('Перейти к отчётности',()=>{reportSection='Формы';navigate('reports');}));
  }else{
   card.append(node('h3','Нормативная база MIRLEX'),node('p','Базовые ставки и коэффициенты · ПП № 1041 · редакция '+calculation.sourceRevision),
-   kind==='work'?table(['Товар','Группа','Норматив'],current.records.map(row=>[row.name,String(row.group),row.normPercent+' %'])):
+   isWorking()?table(['Товар','Группа','Норматив'],current.records.map(row=>[row.name,String(row.group),row.normPercent+' %'])):
    node('p','Норматив группы № '+record.group+' на '+year+' год · '+calculation.normPercent+' %.'));
  }
  return [...children,card];
@@ -777,7 +778,7 @@ function reporting({forms,history,year}){
   return [...children,kind==='experiment'?node('p','Календарь эксперимента № 750 пока не подключён.'):calendar(year)];
  }
  if(reportSection==='Документы'){
-  children.push(kind==='work'?node('details',null,node('summary','Проверка акта № 762'),...workingAct()):styled('article','mx-card',null,actDocuments()));
+  children.push(isWorking()?node('details',null,node('summary','Проверка акта № 762'),...workingAct()):styled('article','mx-card',null,actDocuments()));
  }else{
   const agencies=pills('Ведомства',['Все','Росприроднадзор','Минпромторг'],agency,value=>{agency=value;});
   agencies.classList.add('mx-agencies');
@@ -789,7 +790,7 @@ function reporting({forms,history,year}){
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
     ...(available.length?available.map(prepareReport):[node('p',ids.length?
-     (kind==='work'?(key==='741'?'Нужны полные реквизиты и поддерживаемые записи российского производства товаров или упаковки.':'Формирование по рабочим данным пока не подключено.'):'Форма недоступна для выбранного учебного сценария.'):'Формирование в этом кабинете пока не подключено.')]));
+     (isWorking()?(key==='741'?'Нужны полные реквизиты и поддерживаемые записи российского производства товаров или упаковки.':'Формирование по рабочим данным пока не подключено.'):'Форма недоступна для выбранного учебного сценария.'):'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
    details.addEventListener('toggle',()=>{if(details.open)openedReports.add(key);else openedReports.delete(key);});
    children.push(details);
