@@ -1,3 +1,4 @@
+import {organizationErrors,organizationFields} from './organization-requisites.mjs';
 import {topics,materials} from './guide.mjs';
 const root=document.querySelector('#mirlex-cabinet2');
 const workspace=root.querySelector('#workspace');
@@ -55,7 +56,7 @@ function endpoint(path,params={},scenario=kind){
 async function request(path,method='GET',data){
  const response=await fetch(path,{method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
  const value=await response.json();
- if(!response.ok)throw Object.assign(Error(stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason});
+ if(!response.ok)throw Object.assign(Error(stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields});
  return value;
 }
 const showError=error=>{status.textContent=error.message;};
@@ -74,7 +75,12 @@ async function load(reset=false){
  if(id!==loading)return;
  current=result;
  logout.hidden=!result.mirlexAuthenticated;
- if(reset)section=result.state.visited?'overview':'organization';
+ if(reset){
+  let remembered;
+  try{remembered=sessionStorage.getItem('mirlex-section-'+kind);}catch{}
+  section=sections.some(control=>control.dataset.section===remembered)?remembered:
+   result.state.visited?'overview':'organization';
+ }
  status.textContent=result.training?'Испытательное предприятие · только синтетические данные.':'';
  render();
 }
@@ -110,6 +116,7 @@ function loginForm(){
 }
 function navigate(target){
  section=target;
+ try{sessionStorage.setItem('mirlex-section-'+kind,target);}catch{}
  if(current)render();
 }
 function field(label,name,value,type='text'){
@@ -119,12 +126,92 @@ function field(label,name,value,type='text'){
  else input.maxLength=150;
  return node('label',label,input);
 }
+function organizationFormValidation(form){
+ form.noValidate=true;
+ const targets=new Map();
+ for(const [key,rule] of Object.entries(organizationFields)){
+  const input=form.elements.namedItem(key);
+  if(!input)continue;
+  const message=node('small');
+  message.id='organization-error-'+key;
+  message.hidden=true;
+  input.setAttribute('aria-describedby',message.id);
+  input.maxLength=rule.max;
+  input.required=Boolean(rule.required);
+  input.removeAttribute('pattern');
+  if(['inn','ogrn','okato','oktmo','okved','phone'].includes(key))input.inputMode=key==='okved'?'decimal':key==='phone'?'tel':'numeric';
+  if(key==='kpp'){input.inputMode='text';input.autocapitalize='characters';}
+  input.after(message);
+  targets.set(key,{input,message});
+  const clean=value=>(rule.uppercase?value.toUpperCase():value).replace(rule.chars??/[\p{C}]/gu,'');
+  input.addEventListener('paste',event=>{
+   if(!event.clipboardData)return;
+   event.preventDefault();
+   const pasted=event.clipboardData.getData('text');
+   const start=input.selectionStart??input.value.length,end=input.selectionEnd??start;
+   const cleaned=clean(pasted);
+   if(input.value.length-end+start+cleaned.length>rule.max){
+    setField(key,'Допустимо не более '+rule.max+' символов.');
+    return;
+   }
+   input.setRangeText(cleaned,start,end,'end');
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+   if(cleaned!==(rule.uppercase?pasted.toUpperCase():pasted))setField(key,'Недопустимые символы удалены. Проверьте значение.');
+  });
+  input.addEventListener('input',()=>{
+   const before=input.value;
+   const normalized=rule.uppercase?before.toUpperCase():before;
+   const cleaned=clean(before);
+   const position=input.selectionStart;
+   if(cleaned!==before){
+    const preceding=position==null?'':before.slice(0,position);
+    const cursor=clean(preceding).length;
+    input.value=cleaned;
+    if(position!=null)input.setSelectionRange(cursor,cursor);
+   }
+   setField(key,cleaned!==normalized?
+    'Недопустимые символы удалены. Проверьте значение.':'');
+   if(key==='inn'){
+    const kpp=targets.get('kpp')?.input;
+    if(kpp)kpp.required=input.value.length===10;
+   }
+  });
+  input.addEventListener('blur',()=>{
+   const values=Object.fromEntries(new FormData(form));
+   setField(key,organizationErrors(values)[key]??'');
+  });
+ }
+ const activities=form.querySelector('input[name=activities]');
+ const group=activities.closest('fieldset');
+ const message=node('small');
+ message.id='organization-error-activities';
+ message.hidden=true;
+ group.append(message);
+ for(const choice of group.querySelectorAll('input')){
+  choice.setAttribute('aria-describedby',message.id);
+  choice.addEventListener('change',()=>setField('activities',''));
+ }
+ targets.set('activities',{input:activities,message});
+ function setField(key,value){
+  const target=targets.get(key);
+  if(!target)return;
+  target.message.textContent=value;
+  target.message.hidden=!value;
+  target.input.setAttribute('aria-invalid',String(Boolean(value)));
+ }
+ return errors=>{
+  for(const key of targets.keys())setField(key,errors[key]??'');
+  const first=[...targets.keys()].find(key=>errors[key]);
+  if(first)targets.get(first).input.focus();
+ };
+}
 function edit(label,name,value,next,type,extra=[]){
  const form=node('form',null,field(label,name,value,type),...extra);
  const submit=node('button',next==='accounting'?'Сохранить и перейти к учёту':'Сохранить и перейти к расчёту');
  submit.className='mx-primary';
  submit.type='submit';
  form.append(submit);
+ const showFields=isWorking()&&name==='name'?organizationFormValidation(form):null;
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -133,6 +220,12 @@ function edit(label,name,value,next,type,extra=[]){
    const values=new FormData(form);
    const profileDetails=Object.fromEntries([...values].filter(([key])=>![name,'activities','flags'].includes(key)));
    if(isWorking()&&name==='name'){profileDetails.activities=values.getAll('activities');profileDetails.flags=values.getAll('flags');}
+   if(showFields){
+    const errors=organizationErrors({...profileDetails,name:values.get(name)});
+    if(!profileDetails.activities.length)errors.activities='Выберите хотя бы один вид деятельности.';
+    showFields(errors);
+    if(Object.keys(errors).length){status.textContent='Исправьте отмеченные поля.';return;}
+   }
    const saved=await request(endpoint('state',{},selected),'PUT',{
     name:current.state.name,grossKg:current.state.grossKg,version:current.state.version,
     [name]:values.get(name),...(name==='name'?{profileDetails}:{})
@@ -141,7 +234,7 @@ function edit(label,name,value,next,type,extra=[]){
    current=saved;
    status.textContent='Данные сохранены · '+current.profile.name;
    navigate(next);
-  }catch(error){if(id===loading)showError(error);}
+  }catch(error){if(id===loading){if(error.fields)showFields?.(error.fields);showError(error);}}
   finally{submit.disabled=false;}
  });
  return form;
@@ -606,8 +699,12 @@ function operationEditor(entry,allowed){
 function workingAccounting({profile,state,records},children){
  const subtypes={'Поставки':['eaeu','nonEaeu'],'Экспорт':['export'],'Вторсырьё':['secondary'],
   'Утилизация':['recycling'],'Платежи':['payment']};
- if(!state.visited)return [...children,node('p','Сначала заполните и сохраните организацию.'),
-  button('Перейти к организации',()=>navigate('organization'))];
+ if(!state.visited){
+  const missing=Object.keys(organizationErrors(profile)).map(key=>organizationFields[key].label);
+  if(!profile.activities.length)missing.push('Вид деятельности');
+  return [...children,node('p','Сначала сохраните организацию. Проверьте реквизиты: '+missing.join(', ')+'.'),
+   button('Перейти к организации',()=>navigate('organization'))];
+ }
  if(accountSection==='Номенклатура')return [...children,table(['Товар','Код','Масса'],records.map(r=>[r.name,r.okpd,kg(r.grossKg)])),catalogSearch()];
  if(accountSection==='Загрузка документов')return [...children,...primaryDocuments(),contractDocuments()];
  const allowed=[...profile.activities,...profile.flags,'payment'].filter(key=>accountSection==='Журнал'||subtypes[accountSection]?.includes(key));

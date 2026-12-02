@@ -16,8 +16,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await page.locator('#scenario').selectOption('work');
   const workspace=page.locator('#workspace');
   const profile=workspace.locator('form');
-  const requisites={name:'Организация смешанного профиля',inn:'1234567890',kpp:'987654321',
-   ogrn:'1234567890123',address:'Адрес испытания',preparerName:'Эколог',legalForm:'ООО',
+  const requisites={name:'Организация смешанного профиля',inn:'0199999992',kpp:'987654321',
+   ogrn:'1260199999993',address:'Адрес испытания',preparerName:'Эколог',legalForm:'ООО',
    registrationDocument:'Лист записи',okved:'13.92',okato:'12345678',oktmo:'12345678',
    phone:'+70000000000',preparerPosition:'Эколог'};
   for(const [key,value] of Object.entries(requisites))await profile.locator('[name="'+key+'"]').fill(value);

@@ -121,7 +121,7 @@ test('working organization drives journal, calculation and immutable PP741 draft
  assert.equal(original.profile.name,'');
  assert.deepEqual(original.state.operations,[]);
  assert.deepEqual(original.forms,[]);
- const profileDetails={inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Тестовый офис',
+ const profileDetails={inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',address:'Тестовый офис',
   preparerName:'Тестовый эколог',legalForm:'ООО',registrationDocument:'Лист записи',okved:'13.92',
   okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог',
   activities:['production','eaeu'],flags:['export','secondary','recycling']};
@@ -191,7 +191,7 @@ test('working journal preserves archive history and isolates original documents'
   const original=await (await using(statePath)).json();
   assert.equal(original.profile.name,'');
   const profile=await send(using,statePath,'PUT',{name:'ООО Учёт',grossKg:'0',version:original.state.version,
-   profileDetails:{activities:['production'],flags:[]}});
+   profileDetails:{inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Тестовый адрес',preparerName:'Эколог',activities:['production'],flags:[]}});
   assert.equal(profile.status,200);
  }
  const original=await (await client(statePath)).json();
@@ -228,7 +228,7 @@ test('working act checks the MIRLEX TSV against existing form validation and doe
  const client=await session();
  const original=await (await client('/api/state?scenario=training')).json();
  const update=await client('/api/state?scenario=training',{method:'PUT',body:JSON.stringify({name:'ООО Учёт',grossKg:'0',version:original.state.version,
-  profileDetails:{activities:['production'],flags:['recycling']}})});
+  profileDetails:{inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Тестовый адрес',preparerName:'Эколог',activities:['production'],flags:['recycling']}})});
  assert.equal(update.status,200);
  const catalog=await (await client('/api/catalog?q=13.92.11.110')).json();
  assert.equal(catalog.items[0].norm,30);
@@ -270,7 +270,7 @@ test('contracts retain original, counterparty and exact linked revision across e
  for(const using of [client,other]){
   const original=await state(using,'work');
   const saved=await put(using,'/api/state',{name:'ООО Учёт',grossKg:'0',version:original.state.version,
-   profileDetails:{activities:['production'],flags:[]}});
+   profileDetails:{inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Тестовый адрес',preparerName:'Эколог',activities:['production'],flags:[]}});
   assert.equal(saved.status,200);
  }
  const path='/api/contract';
@@ -328,7 +328,7 @@ test('MIRLEX adapter uses existing login and membership contracts and fails clos
 test('PP741 annual draft includes classified domestic product and packaging in the same organization',async()=>{
  const client=await session();
  const put=(path,payload)=>client(path,{method:'PUT',body:JSON.stringify(payload)});
- const profileDetails={inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Тестовый офис',
+ const profileDetails={inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',address:'Тестовый офис',
   preparerName:'Эколог',legalForm:'ООО',registrationDocument:'Лист записи',okved:'16.24',
   okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог',activities:['production','packaging'],flags:[]};
  const initial=await state(client,'work');
@@ -345,4 +345,30 @@ test('PP741 annual draft includes classified domestic product and packaging in t
  const rows=draft.tables[0].rows;
  assert.deepEqual(rows.map(row=>[row.group,row.cells.find(cell=>cell.key==='grossKg').value]),[[1,'1000'],[17,'200']]);
  assert.equal(draft.canFileWithAuthority,false);
+});
+
+test('working requisites enforce FNS checks on the server and keep string values',async()=>{
+ const client=await session();
+ const original=await state(client,'training');
+ const detail={inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Синтетический адрес',
+  preparerName:'Эколог',okved:'46.90',activities:['nonEaeu'],flags:[]};
+ const put=details=>client('/api/state?scenario=training',{method:'PUT',body:JSON.stringify({
+  name:'Испытание реквизитов',grossKg:'0',version:original.state.version,profileDetails:details
+ })});
+ const rejected=await put({...detail,inn:'0199999991',ogrn:'1260199999994',okved:'ABC'});
+ assert.equal(rejected.status,422);
+ assert.deepEqual(Object.keys((await rejected.json()).fields).sort(),['inn','ogrn','okved']);
+ assert.equal((await state(client,'training')).state.version,original.state.version);
+ const valid=await put(detail);
+ assert.equal(valid.status,200);
+ const snapshot=await valid.json();
+ assert.equal(snapshot.profile.inn,detail.inn);
+ assert.equal(snapshot.profile.kpp,detail.kpp);
+ const ipClient=await session();
+ const ip={...detail,inn:'019999999930',kpp:'',ogrn:'326019999999991'};
+ const response=await ipClient('/api/state?scenario=training',{method:'PUT',body:JSON.stringify({
+  name:'ИП Испытатель',grossKg:'0',version:(await state(ipClient,'training')).state.version,profileDetails:ip
+ })});
+ assert.equal(response.status,200,await response.clone().text());
+ assert.equal((await response.json()).profile.type,'ip');
 });

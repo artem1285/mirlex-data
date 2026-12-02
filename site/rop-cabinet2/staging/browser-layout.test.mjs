@@ -174,7 +174,7 @@ if(selected.includes('chromium')){
    await page.getByText('Испытательное предприятие · только синтетические данные.').waitFor();
    const area=page.locator('#workspace');
    for(const [name,value] of Object.entries({
-    name:'ООО Проверка учёта',inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Тестовый офис',
+    name:'ООО Проверка учёта',inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',address:'Тестовый офис',
     preparerName:'Тестовый эколог',legalForm:'ООО',registrationDocument:'Лист записи',okved:'13.92',
     okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог'
    }))await area.locator('input[name="'+name+'"]').fill(value);
@@ -284,6 +284,64 @@ if(selected.includes('chromium')){
    await mode.selectOption('work');
    await area.getByRole('heading',{name:'Организация',exact:true}).waitFor();
    assert.equal(await area.locator('input[name=name]').inputValue(),'');
+  }finally{await browser.close();}
+ });
+}
+
+if(selected.includes('chromium')){
+ test('F001–F005: import outside EAEU saves profile, operation and journal across reload',{timeout:60000},async()=>{
+  const browser=await chromium.launch(launchOptions('chromium'));
+  try{
+   const page=await browser.newPage();
+   await page.goto(base);
+   await page.locator('#scenario').selectOption('training');
+   const area=page.locator('#workspace');
+   await area.locator('input[name=name]').waitFor();
+   const nav=page.getByRole('navigation',{name:'Разделы кабинета',exact:true});
+   await nav.locator('[data-section=accounting]').click();
+   await area.getByText(/Сначала сохраните организацию.*ИНН.*Вид деятельности/).waitFor();
+   await nav.locator('[data-section=organization]').click();
+   for(const [name,value] of Object.entries({name:'ООО Приёмка импорта',inn:'0199999992',kpp:'0199ab001',
+    ogrn:'1260199999994',okved:'46.90',address:'Синтетический адрес',preparerName:'Эколог'}))
+    await area.locator('input[name='+name+']').fill(value);
+   const ogrn=area.locator('input[name=ogrn]');
+   await ogrn.press('End');
+   await ogrn.press('A');
+   assert.equal(await ogrn.inputValue(),'1260199999994');
+   const okved=area.locator('input[name=okved]');
+   await okved.evaluate(input=>{
+    input.select();
+    const clipboardData=new DataTransfer();
+    clipboardData.setData('text/plain','46.A90');
+    input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
+   });
+   assert.equal(await okved.inputValue(),'46.90');
+   await area.locator('input[value=nonEaeu]').check();
+   const submit=area.getByRole('button',{name:'Сохранить и перейти к учёту'});
+   await submit.click();
+   await area.locator('#organization-error-ogrn').getByText(/контрольная цифра/).waitFor();
+   assert.equal(await area.locator('input[name=name]').inputValue(),'ООО Приёмка импорта');
+   assert.equal(await area.locator('input[name=kpp]').inputValue(),'0199AB001');
+   await ogrn.fill('1260199999993');
+   await submit.click();
+   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await area.getByRole('button',{name:'Добавить',exact:false}).first().click();
+   const form=area.locator('form').first();
+   await form.locator('select[name=type]').selectOption('nonEaeu');
+   for(const [name,value] of Object.entries({date:'2026-03-04',name:'Одеяла (кроме электрических одеял)',
+    code:'6301100000',quantity:'20',reference:'ДТ F001-F005'}))
+    await form.locator('input[name='+name+']').fill(value);
+   await form.getByRole('button',{name:'Сохранить операцию'}).click();
+   await area.getByText('2026-03-04 · ДТ F001-F005',{exact:true}).waitFor();
+   await page.reload();
+   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await area.getByText('2026-03-04 · ДТ F001-F005',{exact:true}).waitFor();
+   const saved=await page.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
+   assert.equal(saved.profile.inn,'0199999992');
+   assert.equal(saved.profile.kpp,'0199AB001');
+   assert.deepEqual(saved.profile.activities,['nonEaeu']);
+   assert.equal(saved.state.operations[0].reference,'ДТ F001-F005');
+   assert.equal(saved.state.operations[0].type,'nonEaeu');
   }finally{await browser.close();}
  });
 }

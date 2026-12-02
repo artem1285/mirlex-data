@@ -1,3 +1,4 @@
+import {organizationErrors} from '../core/organization-requisites.mjs';
 import {trainingFiles,trainingRegistry} from './training-files.mjs';
 import {createMirlexAuth} from './mirlex-auth.mjs';
 import {httpsStagingUrl} from './t123.mjs';
@@ -50,7 +51,7 @@ async function matchStoredRegistry(act,training){
  }catch{return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_UNAVAILABLE'};}
 }
 const assets=new Map(await Promise.all([
- ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/style.css','style.css','text/css']
+ ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
 const profileFields={
  inn:/^(?:[0-9]{10}|[0-9]{12})$/,kpp:/^(?:[0-9]{9})?$/,ogrn:/^(?:[0-9]{13}|[0-9]{15})$/,
@@ -301,20 +302,22 @@ const server=http.createServer(async(req,res)=>{
   }
   if(url.pathname==='/api/state'&&req.method==='PUT'){
    const edit=await body(req);
-   if(!edit||typeof edit.name!=='string'||!edit.name.trim()||edit.name.length>150||
+   if(!edit||(!working&&(typeof edit.name!=='string'||!edit.name.trim()||edit.name.length>150))||
       typeof edit.grossKg!=='string'||!/^\d{1,8}$/.test(edit.grossKg)||(!working&&BigInt(edit.grossKg)===0n)||
       !Number.isSafeInteger(edit.version))throw blocked('INVALID_INPUT');
    if(kind==='experiment'&&BigInt(edit.grossKg)%10n!==0n)throw blocked('EXPERIMENT_MASS_PRECISION');
    const details=edit.profileDetails;
    if(details!==undefined&&(!details||typeof details!=='object'||Array.isArray(details)||
-      Object.keys(details).some(key=>{
-       if(working&&key==='activities')return !validateSelections(details[key],activities);
-       if(working&&key==='flags')return !validateSelections(details[key],flags);
-       return !Object.hasOwn(profileFields,key)||typeof details[key]!=='string'||
-        (!profileFields[key].test(details[key].trim())&&!(working&&details[key].trim()===''&&
-         ['legalForm','registrationDocument','okved','okato','oktmo','phone','preparerPosition'].includes(key)));
-      })))throw blocked('INVALID_PROFILE');
-   if(working&&!details?.activities?.length)throw blocked('ACTIVITY_REQUIRED',422);
+      Object.keys(details).some(key=>working&&['activities','flags'].includes(key)
+       ? !validateSelections(details[key],key==='activities'?activities:flags)
+       : !Object.hasOwn(profileFields,key)||(!working&&(typeof details[key]!=='string'||!profileFields[key].test(details[key].trim()))))))
+    throw blocked('INVALID_PROFILE');
+   if(working){
+    const profile={...state.profileDetails,...details,name:edit.name};
+    const fields=organizationErrors(profile);
+    if(!profile.activities?.length)fields.activities='Выберите хотя бы один вид деятельности.';
+    if(Object.keys(fields).length)return reply(res,422,{reason:'INVALID_PROFILE',fields});
+   }
    const result=await pool.query('update mirlex2_demo_scenario set name=$2,gross_kg=$3,version=version+1,visited=true,profile_details=profile_details || $5::jsonb where organization_id=$1 and version=$4',
     [organizationId,edit.name.trim(),working?'0':edit.grossKg,edit.version,
      JSON.stringify(Object.fromEntries(Object.entries(details??{}).map(([key,value])=>[key,typeof value==='string'?value.trim():value]))) ]);

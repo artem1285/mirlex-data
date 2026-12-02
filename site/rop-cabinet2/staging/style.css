@@ -128,3 +128,5 @@
  #mirlex-cabinet2 .mx-scenario,#mirlex-cabinet2 .mx-scenario select {width:100%}
  #mirlex-cabinet2 .mx-top #period {flex-basis:100%}
 }
+#mirlex-cabinet2 input[aria-invalid="true"] {outline:2px solid #a61b29;outline-offset:1px}
+#mirlex-cabinet2 small[id^="organization-error-"] {display:block;color:#a61b29}
