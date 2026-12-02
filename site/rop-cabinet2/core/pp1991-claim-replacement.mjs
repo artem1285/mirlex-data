@@ -5,6 +5,15 @@ import {validate1991ClaimBatch} from './pp1991-claim-batch.mjs';
 const fail=(stage,reason)=>({status:'BLOCKED',stage,reason,officialConfirmation:false,publicationAllowed:false});
 export function preview1991ClaimReplacement({organizationId,year,procedure,previousRevision,currentRevision,previousClaims,currentClaims,otherClaims=[],decisions,selectedRevision,sourceLines}={}){
  if(!Array.isArray(previousClaims)||!Array.isArray(currentClaims)||!currentClaims.length||!Array.isArray(otherClaims))return fail('CONTEXT','INVALID_CONTEXT');
+ // A replacement may release only claims belonging to the selected decision revision.
+ // Otherwise a foreign decision's reservation could disappear from the snapshot.
+ if(typeof selectedRevision!=='string'||!selectedRevision.trim()||!Array.isArray(decisions))return fail('CONTEXT','INVALID_DECISION_CONTEXT');
+ const matches=decisions.filter(d=>d&&typeof d.revisionId==='string'&&d.revisionId.trim()===selectedRevision.trim()&&d.organizationId===organizationId&&d.year===year&&d.procedure===procedure);
+ if(matches.length!==1||typeof matches[0].decisionId!=='string'||!matches[0].decisionId.trim())return fail('CONTEXT','AMBIGUOUS_SELECTED_DECISION');
+ const selected=matches[0];
+ for(const claim of previousClaims){
+  if(!claim||claim.decisionId!==selected.decisionId||claim.revisionId!==selected.revisionId)return fail('CONTEXT','REPLACED_CLAIM_DECISION_MISMATCH');
+ }
  const delta=preview1991ClaimRevisionDelta({organizationId,year,procedure,previousRevision,currentRevision,previousClaims,currentClaims});
  if(delta.status!=='STAGING')return fail('REVISION',delta.reason);
  // Refuse ambiguous identity overlap rather than silently dropping a live reservation.
