@@ -2,7 +2,9 @@
 const mass = v => typeof v === 'string' && /^\d{1,24}$/.test(v) && BigInt(v) > 0n;
 const id = v => typeof v === 'string' && v.trim().length > 0;
 const fail = reason => ({status:'BLOCKED',reason,officialConfirmation:false});
-export function reconcileSecondaryEvidence({organizationId,year,openingGrams='0',receipts=[],consumption=[],otherOutflow=[],confirmedGrams='0'}) {
+export function reconcileSecondaryEvidence(context) {
+ if(!context||typeof context!=='object'||Array.isArray(context))return fail('INVALID_CONTEXT');
+ const {organizationId,year,openingGrams='0',receipts=[],consumption=[],otherOutflow=[],confirmedGrams='0'}=context;
  if(!id(organizationId)||!Number.isInteger(year)||year<2024||year>2100||typeof openingGrams!=='string'||!/^\d{1,24}$/.test(openingGrams)||typeof confirmedGrams!=='string'||!/^\d{1,24}$/.test(confirmedGrams))return fail('INVALID_CONTEXT');
  const seen = new Set();
  function sum(rows,kind){
