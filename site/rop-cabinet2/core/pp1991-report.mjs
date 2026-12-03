@@ -88,7 +88,7 @@ export function build1991DeclaredTechnical({procedure,organizationId,year,organi
  const refs=new Set(),copies=[];
  for(const a of attachments){
   if(!a||a.organizationId!==organizationId||!str(a.documentId)||!Number.isSafeInteger(a.version)||a.version<1||!str(a.name)||!/^\w{64}$/.test(a.sha256||'')||!/^[a-f0-9]{64}$/.test(a.sha256)||!kinds.includes(a.kind))return bad('TECHNICAL_ATTACHMENT_SCOPE');
-  const ref=JSON.stringify([a.documentId,a.version,a.kind]);if(refs.has(ref))return bad('DUPLICATE_TECHNICAL_ATTACHMENT');refs.add(ref);
+  const ref=JSON.stringify([a.documentId,a.version]);if(refs.has(ref))return bad('DUPLICATE_TECHNICAL_ATTACHMENT');refs.add(ref);
   copies.push({documentId:a.documentId,version:a.version,name:a.name,sha256:a.sha256,kind:a.kind});
  }
  for(const s of sites){
