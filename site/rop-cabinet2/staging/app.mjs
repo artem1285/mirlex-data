@@ -832,7 +832,13 @@ function journalImport(){
    cancel.disabled=true;
    try{
     const {count}=await request(url,'POST',{...payload,proof},organizationId);
-    if(valid()){await load();status.textContent='Импортировано операций: '+count+'.';}
+    if(valid()){
+     await load();
+     if(valid()){
+      output.replaceChildren();
+      status.textContent='Импортировано операций: '+count+'.';
+     }
+    }
    }catch(error){
     if(valid())message.textContent=error.reason==='STATE_CONFLICT'?'Журнал изменился. Откройте предпросмотр заново.':
      error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;
