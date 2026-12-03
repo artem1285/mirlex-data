@@ -833,8 +833,12 @@ function journalImport(){
    try{
     const {count}=await request(url,'POST',{...payload,proof},organizationId);
     if(valid()){
+     // load() replaces the journal DOM, invalidating the old preview token.
+     // Preserve the successful commit notice after rendering the refreshed state.
+     const importedScenario=kind;
+     const importedYear=workingYear;
      await load();
-     if(valid()){
+     if(kind===importedScenario&&workingYear===importedYear){
       output.replaceChildren();
       status.textContent='Импортировано операций: '+count+'.';
      }
