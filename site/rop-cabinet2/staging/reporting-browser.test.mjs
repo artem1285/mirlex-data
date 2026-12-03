@@ -617,7 +617,7 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
   await app.area.getByText('Паспорт линии.pdf',{exact:true}).waitFor();
   const original=(await app.state()).documents.find(d=>d.name==='Паспорт линии.pdf');
   await app.go('reports');
-  const card=app.area.locator('details.mx-report').filter({has:app.area.locator('summary').getByText('Подтверждение возможности производства',{exact:true})});
+  const card=app.area.locator('details.mx-report').filter({has:app.page.locator('summary').getByText('Подтверждение возможности производства',{exact:true})});
   for(const procedure of ['ROP','SHARE']){
    if(await card.getAttribute('open')===null)await card.locator('summary').click();
    await card.locator('select[name=technicalProcedure]').selectOption(procedure);
