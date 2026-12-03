@@ -94,6 +94,20 @@ export function normalizeExportDetails(value){
  return out;
 }
 
+// User-declared material data; this must never become verified evidence.
+export function normalizeSecondaryDetails(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))return null;
+ const fields=['procedure','sourceLineId','secondaryName','secondaryOkpd2','grade','qualityCharacteristics','totalRawMassKg','ropBaseMassKg','totalUsedSecondaryKg','eligibleUsedSecondaryKg','usedEligibleSecondaryKg','openingStockKg','receivedKg','otherInKg','otherOutKg','closingStockKg','suppliers','receiptDocumentsAndUpstreamConfirmation','receiptDocumentsAndUpstreamRegistry','note'];
+ if(Object.keys(value).some(k=>!fields.includes(k))||!['ROP','SHARE'].includes(value.procedure))return null;
+ const out={};
+ for(const k of fields){
+  if(value[k]===undefined)continue;
+  if(!journalText(value[k],1000))return null;
+  out[k]=value[k].trim();
+ }
+ return out;
+}
+
 export function operationInputError(input,profile,reportYear=year){
  if(!input||!operationTypes.includes(input.type))return 'Проверьте вид операции.';
  if((activities.includes(input.type)&&!profile.activities.includes(input.type))||
@@ -102,6 +116,7 @@ export function operationInputError(input,profile,reportYear=year){
  if(!journalText(input.reference,150,{required:true}))return 'Укажите документ до 150 символов без переносов строк.';
  if(!journalText(input.code,25))return 'Укажите код до 25 символов без переносов строк.';
  if(input.exportDetails!==undefined&&input.exportDetails!==null&&(input.type!=='export'||!normalizeExportDetails(input.exportDetails)))return 'Проверьте реквизиты документа о вывозе.';
+ if(input.secondaryDetails!==undefined&&input.secondaryDetails!==null&&(input.type!=='secondary'||!normalizeSecondaryDetails(input.secondaryDetails)))return 'Проверьте сведения о вторичном сырье.';
  const payment=input.type==='payment';
  if(payment?paymentKopecksFromJournal(input.quantity)===null:
     typeof input.quantity!=='string'||!/^[1-9][0-9]{0,7}$/.test(input.quantity))
@@ -121,7 +136,7 @@ export function normalizeOperation(input,profile,reportYear=year){
  const code=input.code.trim();
  const match=input.type==='production'?goodsByCode.get(code):input.type==='packaging'?packagingByCode.get(code):null;
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
-  name:match?.name??input.name.trim(),date:input.date,reportYear,...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{})};
+  name:match?.name??input.name.trim(),date:input.date,reportYear,...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
 }
 
 export function workingProfile(organizationId,state){
