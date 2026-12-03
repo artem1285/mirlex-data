@@ -7,9 +7,11 @@ const fail=(stage,reason)=>({status:'BLOCKED',stage,reason,officialConfirmation:
 const key=r=>JSON.stringify([r.documentType.trim(),r.documentNumber.trim(),r.documentLine.trim()]);
 const signature=r=>JSON.stringify([r.organizationId,r.year,r.revisionId.trim(),r.lotId.trim(),r.documentType.trim(),r.documentNumber.trim(),r.documentLine.trim(),BigInt(r.grams).toString(),r.evidenceVerified]);
 export function previewExport1486VerifiedReplacement(input={}){
- const {organizationId,year,previousRevision,activeReservations,previousRows,otherReservations}=input;
- if(!id(organizationId)||!Number.isInteger(year)||year<2024||year>2100||!id(previousRevision)||!Array.isArray(activeReservations)||!Array.isArray(previousRows)||!previousRows.length||!Array.isArray(otherReservations))return fail('SNAPSHOT','INVALID_CONTEXT');
+ const {organizationId,year,previousRevision,currentRevision,activeReservations,previousRows,currentRows,otherReservations}=input;
+ if(!id(organizationId)||!Number.isInteger(year)||year<2024||year>2100||!id(previousRevision)||!id(currentRevision)||previousRevision.trim()===currentRevision.trim()||!Array.isArray(currentRows)||!currentRows.length||!Array.isArray(activeReservations)||!Array.isArray(previousRows)||!previousRows.length||!Array.isArray(otherReservations))return fail('SNAPSHOT','INVALID_CONTEXT');
  const valid=r=>r&&r.organizationId===organizationId&&r.year===year&&id(r.revisionId)&&id(r.lotId)&&['DT','CN23','STAT'].includes(r.documentType)&&id(r.documentNumber)&&id(r.documentLine)&&positive(r.grams)&&r.evidenceVerified===true;
+ // Revision identities are checked here before downstream capacity gates can release old rows.
+ for(const r of currentRows){if(!valid(r)||!id(r.revisionId)||r.revisionId.trim()!==currentRevision.trim())return fail('SNAPSHOT','CURRENT_REVISION_MISMATCH');}
  const active=new Map();
  for(const r of activeReservations){if(!valid(r))return fail('SNAPSHOT','UNVERIFIED_ACTIVE_RESERVATION');const k=key(r);if(active.has(k))return fail('SNAPSHOT','DUPLICATE_ACTIVE_RESERVATION');active.set(k,signature(r));}
  const covered=new Set();
