@@ -74,3 +74,19 @@ export async function saveExportDraft({session,request,result,authorize,database
   officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
  return persistPreparedReport({session,request,prepared,database});
 }
+
+export async function saveDeclaredMaterialBalance({session,request,result,authorize,database,journalSources}={}){
+ const {organizationId,year,reportId,formId,sourceIds}=request??{};
+ const rows=result?.tables?.[0]?.rows;
+ if(session?.authenticated!==true||!id(session.subjectId)||!id(organizationId)||reportId!==formId||
+    !/^PP1991_(ROP|SHARE)_APP1$/.test(formId)||!Array.isArray(sourceIds)||!sourceIds.length||!sourceIds.every(id)||
+    new Set(sourceIds).size!==sourceIds.length||result?.status!=='STAGING_DECLARED_MATERIAL_BALANCE'||
+    result.organizationId!==organizationId||result.year!==year||result.formId!==formId||result.publicationAllowed!==false||
+    result.officialReportAllowed!==false||result.canFileWithAuthority!==false||result.requiresTechnicalConfirmation!==true||
+    !Array.isArray(rows)||!rows.length||rows.some(row=>!sourceIds.includes(row.id)))
+  return deny('REPORT_RESULT_SCOPE');
+ if(await authorize({organizationId,year,reportId,subjectId:session.subjectId,permission:'rop:draft:read'})!==true)return deny('FORBIDDEN');
+ const prepared={status:'STAGING_PREPARED_REPORT',organizationId,year,formId,sourceIds:[...sourceIds].sort(),
+  draft:result,journalSources,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ return persistPreparedReport({session,request,prepared,database});
+}
