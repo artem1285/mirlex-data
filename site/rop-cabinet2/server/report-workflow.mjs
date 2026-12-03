@@ -6,10 +6,11 @@ import {exportPreparedReport} from '../core/prepared-report-export.mjs';
 import {compareReportRevisions} from '../core/report-revision-diff.mjs';
 const id=s=>typeof s==='string'&&/^[A-Za-z0-9._:-]{1,160}$/.test(s);
 const deny=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
-export async function savePreparedReport({session,request,authorize,loadReportContext,database}={}){
+export async function savePreparedReport({session,request,authorize,loadReportContext,database,journalSources}={}){
  if(!id(request?.reportId))return deny('REPORT_ID_REQUIRED');
- const prepared=await prepareProtectedReport({session,request,authorize,loadReportContext});
- if(prepared.status!=='STAGING_PREPARED_REPORT')return prepared;
+ const base=await prepareProtectedReport({session,request,authorize,loadReportContext});
+ if(base.status!=='STAGING_PREPARED_REPORT')return base;
+ const prepared=journalSources?{...base,journalSources}:base;
  try{
   const revision=await persistDraftInTransaction({session,organizationId:prepared.organizationId,year:prepared.year,reportId:request.reportId,body:prepared,sourceIds:prepared.sourceIds,database});
   return {status:'STAGING_SAVED_REPORT',prepared,revision,officialReportAllowed:false,canFileWithAuthority:false};

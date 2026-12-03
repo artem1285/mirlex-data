@@ -1,3 +1,4 @@
+import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
 import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,readOrganizationCard,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
@@ -399,8 +400,18 @@ const server=http.createServer(async(req,res)=>{
    if(result.rowCount!==1)throw blocked('STATE_CONFLICT',409);
    state=await loadState();
   }
+  const scopedOperations=working?workingPeriod(state,year):[];
+  const reportingProfile=working?workingProfile(organizationId,state):null;
+  if(reportingProfile){
+   const roles=new Set(reportingProfile.roles);
+   for(const operation of scopedOperations.filter(item=>!item.archived)){
+    if(['production','packaging'].includes(operation.type))roles.add('producer');
+    if(['eaeu','nonEaeu'].includes(operation.type))roles.add('importer');
+   }
+   reportingProfile.roles=[...roles];
+  }
   const reviewed=working&&reviewedWorkingDocuments({pool,database,authorize:(_client,scope)=>authorize(scope),
-   organizationId,year,session,operations:workingPeriod(state,year)});
+   organizationId,year,session,operations:scopedOperations,organization:reportingProfile});
   const context=async()=>{
    if(!working)return scenarioContext(organizationId,kind,state);
    const scope={pool,organizationId,year,operations:workingPeriod(state,year)};
@@ -413,7 +424,9 @@ const server=http.createServer(async(req,res)=>{
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,
+    ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices})}:{}),
+    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[])
    ])]});
   }
@@ -529,7 +542,9 @@ const server=http.createServer(async(req,res)=>{
     const input=release?selected?.input:reports[formId];
     if(!input)throw blocked('FORM_OUTSIDE_SCENARIO',422);
     if(working)reportRequest.sourceIds=selected?.sourceIds??reportSources[formId];
-    const saved=await savePreparedReport({session,request:reportRequest,authorize,database,
+    const journalSources=working&&reportRequest.sourceIds?await reportJournalSources({pool,organizationId,year,
+     operations:workingPeriod(state,year),sourceIds:reportRequest.sourceIds}):undefined;
+    const saved=await savePreparedReport({session,request:reportRequest,authorize,database,journalSources,
      loadReportContext:async scope=>({...scope,authenticated:true,serverEvidenceVerified:true,input})});
     return reply(res,saved.status==='STAGING_SAVED_REPORT'?201:422,saved);
    }

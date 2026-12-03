@@ -9,7 +9,10 @@ const sections=[...root.querySelectorAll('[data-section]')];
 const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
-const stateErrors={INVALID_OPERATION_SOURCE:'Выберите допустимую исходную операцию в этом периоде.',DUPLICATE_PAYMENT:'Платёжный документ уже внесён.',
+const stateErrors={REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный номер в подтверждении расходится с карточкой. Нужен актуальный подтверждённый источник.',
+ REPORT_ORGANIZATION_REQUIRED:'Заполните отмеченные реквизиты в карточке организации.',
+ VERIFIED_SURETY_PARTIES_REQUIRED:'Уточните подтверждённые реквизиты сторон договора поручительства.',
+INVALID_OPERATION_SOURCE:'Выберите допустимую исходную операцию в этом периоде.',DUPLICATE_PAYMENT:'Платёжный документ уже внесён.',
  DUPLICATE_NOMENCLATURE:'Такая позиция уже сохранена.', INVALID_NOMENCLATURE:'Проверьте код и наименование позиции.',
 INVALID_WORD_CARD:'Не удалось прочитать карточку Word. Проверьте формат DOC или DOCX.',
  INVALID_JOURNAL_FILE:'Не удалось прочитать книгу Excel. Используйте XLSX до 2 МБ и до 500 строк.',
@@ -1225,6 +1228,53 @@ const reportCatalog=[
  ['share','Подтверждение доли вторичного сырья','ПП № 1991, 681; распоряжения № 2094-р, 2330-р','Минпромторг',[]],
  ['refund','Сверка, зачёт и возврат переплаты','ПП № 1990','Росприроднадзор',['PP1990_APP4','PP1990_APP6','PP1990_APP8']]
 ];
+function reportingSourceNotes(key,missingForms){
+ const sources=current.reportingSources;
+ if(!sources)return [];
+ const notes=[];
+ const add=(text,target,label,tab)=>notes.push(node('p',text),...(target?[button(label,()=>{
+  if(tab)accountSection=tab;
+  navigate(target);
+ })]:[]));
+ if(sources.fields.length){
+  const fields=sources.fields.map(field=>organizationFields[field]?.label??(field==='roles'?'Виды деятельности':field));
+  add('В карточке организации заполните: '+fields.join(', ')+'.','organization','Открыть реквизиты организации');
+ }
+ if(!sources.supplyCount){
+  add('В журнале за '+current.year+' год нужна активная операция производства или ввоза.','accounting','Открыть учёт');
+ }
+ const messages={
+  CLASSIFICATION_REQUIRED:'Проверьте код и наименование',
+  PACKAGING_SHIPMENT_LINK_REQUIRED:'Укажите реквизиты исходной поставки упаковки',
+  DUPLICATE_OPERATION_LINE:'Проверьте повтор строки первичного документа',
+  TYRE_SCOPE_UNVERIFIED:'Требуется подтверждение классификации и сведений о сертификате',
+  PARTIAL_CONFIRMATION_SPLIT_REQUIRED:'Подтверждённую часть массы вторсырья нужно выделить в отдельную позицию'
+ };
+ for(const issue of sources.issues.slice(0,5)){
+  const source=issue.reference?' · '+issue.date+' · '+issue.reference:'';
+  add((messages[issue.reason]??'Проверьте исходные данные ('+issue.reason+')')+source+'.',
+   issue.reference?'accounting':'calculation',issue.reference?'Открыть учёт':'Открыть расчёт');
+ }
+ if(sources.issues.length>5)add('Остальные замечания доступны в расчёте.','calculation','Открыть расчёт');
+ if(sources.evidenceWarning==='VERIFIED_JOURNAL_EVIDENCE_OUTDATED')
+  add('Подтверждение относится к прежней редакции операции. Нужен актуальный подтверждённый источник.');
+ if(sources.evidenceWarning==='VERIFIED_JOURNAL_EVIDENCE_AMBIGUOUS')
+  add('Нужно уточнить применимую редакцию подтверждённых сведений.');
+ const reviewedMessages={
+  REPORT_PROFILE_EVIDENCE_MISMATCH:'идентификаторы в подтверждённом источнике расходятся с карточкой организации',
+  VERIFIED_JOURNAL_EVIDENCE_OUTDATED:'подтверждённый источник относится к прежней редакции операции',
+  VERIFIED_RELEASE_FEE_OUTDATED:'подтверждённое обеспечение нужно сверить с текущим довыпускным расчётом'
+ };
+ for(const form of missingForms){
+  const reason=current.reviewedSourceIssues?.[form];
+  if(reviewedMessages[reason])add(formNames[form]+' · '+reviewedMessages[reason]+'.');
+ }
+ if(key==='742')add('Для отчёта нужен подтверждённый зачёт по обязательству. Исходные операции доступны в учёте.','accounting','Открыть учёт утилизации','Утилизация');
+ if(key==='750'&&!sources.hasRelease)
+  add('Для довыпускных документов укажите будущую поставку вне ЕАЭС, подпадающую под эксперимент.','accounting','Открыть учёт поставок','Поставки');
+ if(key==='refund')add('Для сверки, зачёта или возврата нужны подтверждённые сведения о платежах и основания по выбранной процедуре.');
+ return notes.length?notes:[node('p','За выбранный год нет данных, применимых к этой форме.')];
+}
 function prepareReport(id){
  const choices=isWorking()?(id==='PP1990_APP2'?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
  let release;
@@ -1238,14 +1288,20 @@ function prepareReport(id){
  }
  const action=button('Подготовить черновик',async()=>{
   action.disabled=true;
-  const selected=kind;
+  const selected=kind,year=workingYear;
+  const sameScope=()=>selected===kind&&(!isWorking()||year===workingYear);
   try{
    const saved=await request(endpoint('report',{form:id,...(release?{release:release.value}:{})},selected),'POST');
-   if(selected===kind){await load();status.textContent='Сохранена версия '+saved.revision.version+'.';}
-  }catch(error){if(selected===kind)showError(error);}
+   if(sameScope()){
+    await load();
+    if(sameScope())status.textContent='Сохранена версия '+saved.revision.version+'.';
+   }
+  }catch(error){if(sameScope())showError(error);}
   finally{action.disabled=false;}
  });
- return styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:[]),action);
+ const row=styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:[]),action);
+ row.dataset.reportForm=id;
+ return row;
 }
 function calendar(year){
  const title='Апрель '+(year+1);
@@ -1267,7 +1323,8 @@ function calendar(year){
   node('p','15 апреля · годовая отчётность за '+year+' год по общему порядку.'));
 }
 function reporting({forms,history,year}){
- const children=[node('h2','РОП-Отчётность'),node('p','Подготовка отчётов и подтверждающих документов'),
+ const children=[styled('div','mx-line',null,node('h2','РОП-Отчётность'),workingYearControl(year)),
+  node('p','Подготовка отчётов и подтверждающих документов'),
   pills('Подразделы отчётности',['Формы','Документы','Требования','Календарь'],reportSection,value=>{reportSection=value;})];
  if(reportSection==='Требования'){
   return [...children,node('p','Получение требований и уведомлений ведомств пока не подключено.')];
@@ -1287,8 +1344,9 @@ function reporting({forms,history,year}){
    const summary=node('summary',null,styled('span','mx-icon','≡'),
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
-    ...(available.length?available.map(prepareReport):[node('p',ids.length?
-     (isWorking()?(key==='741'?'Нужны полные реквизиты и классифицированные операции общего порядка.':'Для формы нужны применимые операции и подтверждающие сведения.'):'Форма недоступна для выбранного учебного сценария.'):'Формирование в этом кабинете пока не подключено.')]));
+    ...available.map(prepareReport),
+    ...(isWorking()&&available.length<ids.length?reportingSourceNotes(key,ids.filter(id=>!forms.includes(id))):
+     available.length?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
    details.addEventListener('toggle',()=>{if(details.open)openedReports.add(key);else openedReports.delete(key);});
    children.push(details);
@@ -1304,7 +1362,8 @@ function reporting({forms,history,year}){
   const preview=link('Предпросмотр',previewable?file('preview'):file('html',true));
   if(preview){preview.target='_blank';preview.rel='noopener';}
   return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(([...(current.releaseChoices??[]),...(current.reviewedChoices?.[form]??[])]).find(c=>c.id===release)?.reference??release):''),String(item.version),
-   preview,print,htmlOnly?'':link('XLSX',file('xlsx'))];
+   preview,print,htmlOnly?'':styled('div','mx-pills',null,link('XLSX',file('xlsx')),
+    link('XML',file('xls')),link('JSON',file('json')))];
  });
  if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Просмотр','Печать','Таблица'],historical));
  return children;
