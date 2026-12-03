@@ -408,13 +408,13 @@ const server=http.createServer(async(req,res)=>{
    return workContext(organizationId,state,payments,evidence,year);
   };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices}=await context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices}=await context();
    const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
-    ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[])
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+    ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
   }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
@@ -519,13 +519,14 @@ const server=http.createServer(async(req,res)=>{
     return sendReport(res,{...output,status:'STAGING_EXPORT_PACKAGE',encoding:'utf8'},{preview:format==='preview'});
    }
   }
-  if(url.pathname==='/api/report'&&(Object.hasOwn(availableForms,formId)||working&&['PP1990_APP2','PP1990_APP3'].includes(formId))){
-   const release=working&&formId==='PP1990_APP2'?url.searchParams.get('release'):null;
+  if(url.pathname==='/api/report'&&(Object.hasOwn(availableForms,formId)||working&&['PP741_APP2','PP1990_APP2','PP1990_APP3'].includes(formId))){
+   const release=working&&['PP741_APP2','PP1990_APP2'].includes(formId)?url.searchParams.get('release'):null;
    if(release!==null&&!sessionId.test(release))throw blocked('INVALID_RELEASE_SCOPE',422);
    const reportRequest={organizationId,year,formId,reportId:release?formId+':'+release:formId,sourceIds:availableForms[formId]};
    if(req.method==='POST'){
-    const {reports,reportSources,releaseReports}=await context();
-    const selected=release&&Object.hasOwn(releaseReports,release)?releaseReports[release]:null;
+    const {reports,reportSources,releaseReports,massReleaseReports}=await context();
+    const choices=formId==='PP741_APP2'?massReleaseReports:releaseReports;
+    const selected=release&&Object.hasOwn(choices,release)?choices[release]:null;
     const input=release?selected?.input:reports[formId];
     if(!input)throw blocked('FORM_OUTSIDE_SCENARIO',422);
     if(working)reportRequest.sourceIds=selected?.sourceIds??reportSources[formId];
