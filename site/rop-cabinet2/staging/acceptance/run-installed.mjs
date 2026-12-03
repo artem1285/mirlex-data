@@ -138,12 +138,12 @@ async function run(){
    }}).done;
    // Node's test runner exits 0 even when --test-name-pattern matches no tests.
    // Require evidence of at least one executed, passing test before recording PASS.
-   const tests=Number(outcome.output.match(/^# tests (\\d+)\\s*$/m)?.[1]??0);
-   const passed=Number(outcome.output.match(/^# pass (\\d+)\\s*$/m)?.[1]??0);
-   const failed=Number(outcome.output.match(/^# fail (\\d+)\\s*$/m)?.[1]??0);
+   const tests=Number(outcome.output.match(/^# tests (\d+)\s*$/m)?.[1]??0);
+   const passed=Number(outcome.output.match(/^# pass (\d+)\s*$/m)?.[1]??0);
+   const failed=Number(outcome.output.match(/^# fail (\d+)\s*$/m)?.[1]??0);
    const status=outcome.code||failed||!tests||!passed?'FAIL':'PASS';
    report.blocks.push({name,status,reason:outcome.output+
-    (status==='FAIL'&&!outcome.code&&!failed?'\\nAcceptance requires at least one executed passing test; empty or fully skipped selection is not PASS.':'')});
+    (status==='FAIL'&&!outcome.code&&!failed?'\nAcceptance requires at least one executed passing test; empty or fully skipped selection is not PASS.':'')});
   }
   if(!accountingOnly){
    const load=await processRun('bash',['run-stress-local.sh'],{cwd}).done;
