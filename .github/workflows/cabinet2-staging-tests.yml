@@ -116,3 +116,5 @@ jobs:
           node --test working-fee-browser.test.mjs
           node --test work-file-browser.test.mjs
           node --test final-core.test.mjs
+          node --test work-file-stress.test.mjs work-transition.test.mjs ../core/stress-journal.test.mjs
+          bash run-stress-local.sh

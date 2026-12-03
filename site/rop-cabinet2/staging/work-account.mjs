@@ -32,22 +32,36 @@ export function validateSelections(values,allowed){
 export const operationYear=entry=>entry.reportYear??(entry.type==='payment'?year:Number(entry.date.slice(0,4)));
 export const workingPeriod=(state,selectedYear)=>state.operations.filter(entry=>operationYear(entry)===selectedYear);
 
+function journalText(value,max,{required=false}={}){
+ return typeof value==='string'&&(!required||Boolean(value.trim()))&&value.trim().length<=max&&
+  !/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(value);
+}
+
+export function operationInputError(input,profile,reportYear=year){
+ if(!input||!operationTypes.includes(input.type))return 'Проверьте вид операции.';
+ if((activities.includes(input.type)&&!profile.activities.includes(input.type))||
+    (flags.includes(input.type)&&!profile.flags.includes(input.type)))return 'Операция недоступна для выбранных видов деятельности.';
+ if(!journalText(input.name,150,{required:true}))return 'Укажите наименование до 150 символов без переносов строк.';
+ if(!journalText(input.reference,150,{required:true}))return 'Укажите документ до 150 символов без переносов строк.';
+ if(!journalText(input.code,25))return 'Укажите код до 25 символов без переносов строк.';
+ const payment=input.type==='payment';
+ if(payment?paymentKopecksFromJournal(input.quantity)===null:
+    typeof input.quantity!=='string'||!/^[1-9][0-9]{0,7}$/.test(input.quantity))
+  return payment?'Укажите положительную сумму в рублях с точностью до копеек.':'Укажите от 1 до 99 999 999 целых килограммов.';
+ const activeYears=payment?[reportYear,reportYear+1]:[reportYear];
+ const date=typeof input.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.date)?new Date(input.date):null;
+ if(!date||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date||
+    !activeYears.includes(date.getUTCFullYear()))return 'Укажите существующую дату за '+activeYears.join(' или ')+' год.';
+ const code=input.code.trim();
+ if((input.type==='production'&&!goodsByCode.get(code))||
+    (input.type==='packaging'&&code&&!packagingByCode.get(code)))return 'Выберите подходящий код ОКПД 2 из каталога.';
+ return null;
+}
+
 export function normalizeOperation(input,profile,reportYear=year){
- if(!input||!operationTypes.includes(input.type)||
-    (activities.includes(input.type)&&!profile.activities.includes(input.type))||
-    (flags.includes(input.type)&&!profile.flags.includes(input.type))||
-    (input.type==='payment'?paymentKopecksFromJournal(input.quantity)===null:
-     typeof input.quantity!=='string'||!/^[1-9][0-9]{0,7}$/.test(input.quantity))||
-    typeof input.reference!=='string'||!input.reference.trim()||input.reference.trim().length>150||
-    typeof input.code!=='string'||input.code.trim().length>25||
-    typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>150||
-    typeof input.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(input.date)||
-    !(input.type==='payment'?[reportYear,reportYear+1]:[reportYear]).includes(Number(input.date.slice(0,4))))return null;
- const date=new Date(input.date);
- if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date)return null;
+ if(operationInputError(input,profile,reportYear))return null;
  const code=input.code.trim();
  const match=input.type==='production'?goodsByCode.get(code):input.type==='packaging'?packagingByCode.get(code):null;
- if(['production','packaging'].includes(input.type)&&!match&&!(input.type==='packaging'&&!code))return null;
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
   name:match?.name??input.name.trim(),date:input.date,reportYear};
 }

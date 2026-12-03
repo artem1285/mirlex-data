@@ -6,7 +6,16 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 
 const checkout=resolve(process.argv[2]??'/opt/mirlex-cabinet2-staging');
-const port=3310, live='http://127.0.0.1:3000', isolated='http://127.0.0.1:3311';
+const listenPort=(value,fallback)=>{
+ const parsed=Number(value??fallback);
+ if(!Number.isInteger(parsed)||parsed<1024||parsed>65535)throw Error('Invalid acceptance port');
+ return parsed;
+};
+const port=listenPort(process.env.MIRLEX_ACCEPTANCE_PORT,3310);
+const isolatedPort=listenPort(process.env.MIRLEX_ACCEPTANCE_BACKEND_PORT,3311);
+if(port===isolatedPort)throw Error('Acceptance and backend ports must differ');
+const isolatedOnly=process.argv.includes('--isolated-only');
+const live='http://127.0.0.1:3000', isolated='http://127.0.0.1:'+isolatedPort;
 const stage='site/rop-cabinet2/staging';
 const password=(await readFile(process.env.MIRLEX_ACCEPTANCE_PASSWORD_FILE,'utf8')).trim();
 if(!/^[a-f0-9]{64}$/.test(password))throw Error('Use a private file with a 32-byte hex password');
@@ -82,8 +91,10 @@ async function run(){
   report.sha=sha;
   if(!/^[a-f0-9]{40}$/.test(sha)||await git('status','--porcelain','--untracked-files=no'))
    throw Error('Checkout должен содержать установленный коммит без незакоммиченных изменений.');
-  await ready(live);
-  await external();
+  if(!isolatedOnly){
+   await ready(live);
+   await external();
+  }
   scratch=await mkdtemp(join(tmpdir(),'mirlex-acceptance-'));
   const copy=join(scratch,'source.tar');
   const archived=await processRun('git',['archive','--output='+copy,sha,stage,'site/rop-cabinet2/core',
@@ -93,12 +104,12 @@ async function run(){
   // A fresh database from run-local.sh, with no inherited application DSN or secrets.
 
   const dbFile=join(scratch,'database.env');
-  backend=processRun('bash',['run-local.sh','--port','3311'],{cwd,timeout:600000,
+  backend=processRun('bash',['run-local.sh','--port',String(isolatedPort)],{cwd,timeout:600000,
    extra:{MIRLEX_STAGING_SCHEMA:'cabinet2_staging',MIRLEX_STAGING_DATABASE_URL_FILE:dbFile}});
   const boot=await Promise.race([
    backend.done.then(value=>({error:value.output})),
    (async()=>{for(let attempt=0;attempt<45;attempt++){
-    try{if(backend.output().includes('MIRLEX staging listening on 127.0.0.1:3311')){await ready(isolated);return {};}}catch{}
+    try{if(backend.output().includes('MIRLEX staging listening on 127.0.0.1:'+isolatedPort)){await ready(isolated);return {};}}catch{}
     await new Promise(r=>setTimeout(r,1000));
    }return {error:'Истекло время запуска испытательной PostgreSQL или приложения.'};})()
   ]);
@@ -109,16 +120,23 @@ async function run(){
   for(const [name,files,pattern] of [
    ['Адаптивность пяти разделов',['browser-layout.test.mjs'],'CSS px'],
    ['Пять разделов и восемь вкладок учёта',['browser-layout.test.mjs'],'Организация →|lookup|F001–F010'],
-   ['Карточка Word, импорт Excel и скачивание отчёта',['work-file-browser.test.mjs'],'.*'],
+   ['Проверка API кабинета и договоров',['browser-workflow.test.mjs'],'.*'],
+   ['Карточки Word, журнал до 10 000 строк, повторный вход и выгрузка',['work-file-browser.test.mjs'],'.*'],
+   ['Границы Word и Excel, форматы и поля',['work-file-stress.test.mjs'],'.*'],
+   ['Monte Carlo, 3-way и 4-way',['../core/stress-journal.test.mjs'],'.*'],
+   ['Модель переходов кабинета, 1296 последовательностей',['work-transition.test.mjs'],'.*'],
    ['Серверная матрица 120 профилей',['final-core.test.mjs'],'.*'],
    ['Импортёр вне ЕАЭС и выгрузка',['working-fee-browser.test.mjs'],'Non-EAEU importer']
   ]){
    const outcome=await processRun(process.execPath,['--test','--test-name-pattern='+pattern,...files],{cwd,extra:{
     MIRLEX_STAGING_TEST_URL:isolated,MIRLEX_LAYOUT_WIDTHS:'1200,960,640,480,320',
-    MIRLEX_SCREENSHOTS:images,MIRLEX_BROWSER_ENGINES:'chromium',MIRLEX_STAGING_DATABASE_URL:dsn
+    MIRLEX_SCREENSHOTS:images,MIRLEX_BROWSER_ENGINES:'chromium',MIRLEX_STAGING_DATABASE_URL:dsn,MIRLEX_STAGING_SCHEMA:'cabinet2_staging'
    }}).done;
    report.blocks.push({name,status:outcome.code?'FAIL':'PASS',reason:outcome.output});
   }
+  const load=await processRun('bash',['run-stress-local.sh'],{cwd}).done;
+  report.blocks.push({name:'Нагрузка, конкурентные записи и восстановление PostgreSQL',
+   status:load.code?'FAIL':'PASS',reason:load.output});
   report.screenshots=(await readdir(images).catch(()=>[])).filter(name=>/^[\w-]+\.png$/.test(name));
   if(await git('rev-parse','HEAD')!==sha)throw Error('Установленная версия изменилась в ходе проверки.');
  }catch(error){report.blocks.push({name:'Испытательный контур',status:'BLOCKED',reason:error.message});}
