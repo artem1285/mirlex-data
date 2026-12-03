@@ -118,6 +118,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   const proof=(await (await pending).json()).proof;
   await button('Подтвердить импорт',importBox).click();
   await page.getByText('Импортировано операций: 3.').waitFor();
+  assert.equal(await button('Подтвердить импорт',importBox).count(),0,'Confirmed preview must not remain actionable');
   const headers=await sessionHeaders(page);
   const replay=await page.request.post(new URL('./api/journal-import?scenario=training&year=2026',base).href,
    {headers,data:{name:'Журнал.xlsx',file:workbook([production,supply],[payment]).buffer.toString('base64'),proof}});
