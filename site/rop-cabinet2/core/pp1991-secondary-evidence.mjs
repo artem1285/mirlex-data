@@ -11,7 +11,7 @@ export function reconcileSecondaryEvidence(context) {
   if(!Array.isArray(rows))throw Error('INVALID_ROWS');
   let total=0n;
   for(const row of rows){
-   if(!row||typeof row!=='object'||Array.isArray(row)||row.organizationId!==organizationId||row.year!==year||!id(row.sourceId)||!id(row.lineId)||!mass(row.grams)||row.evidenceVerified!==true)throw Error('UNVERIFIED_SOURCE');
+   if(!row||typeof row!=='object'||Array.isArray(row)||!([Object.prototype,null].includes(Object.getPrototypeOf(row)))||row.organizationId!==organizationId||row.year!==year||!id(row.sourceId)||!id(row.lineId)||!mass(row.grams)||row.evidenceVerified!==true)throw Error('UNVERIFIED_SOURCE');
    const k=JSON.stringify([kind,row.sourceId.trim(),row.lineId.trim()]);
    if(seen.has(k))throw Error('DUPLICATE_SOURCE_LINE');
    seen.add(k);total+=BigInt(row.grams);
