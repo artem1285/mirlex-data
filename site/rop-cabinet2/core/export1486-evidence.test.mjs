@@ -60,3 +60,10 @@ test("array-shaped verified evidence records are rejected",()=>{
  assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[forged]}).reason,"UNVERIFIED_EVIDENCE");
  assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[],previouslyReserved:[forged]}).reason,"UNVERIFIED_EVIDENCE");
 });
+
+test("reject forged non-record customs evidence objects",()=>{
+ for(const row of [Object.assign(new Date("2026-01-01"),a()),Object.assign(new Map(),a()),Object.assign(new String("x"),a())]){
+  assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[row]}).reason,"UNVERIFIED_EVIDENCE");
+  assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[],previouslyReserved:[row]}).reason,"UNVERIFIED_EVIDENCE");
+ }
+});
