@@ -518,12 +518,14 @@ function workingYearControl(year){
  select.addEventListener('change',async()=>{
   const selected=Number(select.value);
   select.disabled=true;
-  workingYear=selected;
-  try{
-   await load();
-   if(current?.year===selected){try{sessionStorage.setItem('mirlex-report-year',String(selected));}catch{}}
-  }catch(error){
-   workingYear=year;
+  const remember=value=>{
+   workingYear=value;
+   try{sessionStorage.setItem('mirlex-report-year',String(value));}catch{}
+  };
+  remember(selected);
+  try{await load();}
+  catch(error){
+   remember(year);
    select.value=String(year);
    showError(error instanceof TypeError?Error('Нет связи с сервером. Отчётный год не изменён.'):error);
   }finally{select.disabled=false;}

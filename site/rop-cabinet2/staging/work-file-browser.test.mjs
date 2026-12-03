@@ -7,6 +7,15 @@ import {recognizeOrganizationText} from '../server/work-file-import.mjs';
 const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3000';
 const {chromium}=await import(process.env.MIRLEX_PLAYWRIGHT_PACKAGE||'playwright');
 const pageWidth=960;
+async function checkIntakeWidths(page,control){
+ for(const width of [1200,960,640,480,320]){
+  await page.setViewportSize({width,height:800});
+  const right=await control.evaluate(input=>input.getBoundingClientRect().right);
+  const overall=await page.evaluate(()=>document.documentElement.scrollWidth);
+  assert.ok(right<=width+1&&overall<=width+1,JSON.stringify({width,right,overall}));
+ }
+ await page.setViewportSize({width:pageWidth,height:800});
+}
 const header=['Вид операции','Дата','Наименование','Код','Количество','Документ'];
 const production=['production','04.03.2026','Одеяла','13.92.11.110','1500','Накладная XLSX'];
 const payment=['payment','2027-01-15','Платёж за 2026','','10.21','Поручение XLSX'];
@@ -57,6 +66,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await word.setInputFiles(docx);
   await button('Предпросмотр').click();
   await area.getByRole('cell',{name:'ООО Карточка Word'}).waitFor();
+  await checkIntakeWidths(page,word);
   assert.equal(await field('name').inputValue(),'ООО Введённое вручную');
   await button('Подставить распознанные реквизиты').click();
   await button('Оставить введённые данные').click();
@@ -90,6 +100,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await context.setOffline(false);
   await choose(workbook([production,production,['export','2026-03-04','Вывоз','','1','Экспорт XLSX']]));
   await importBox.getByText('Дубль операции в журнале или файле.').waitFor();
+  await checkIntakeWidths(page,importBox.getByLabel('Книга Excel (.xlsx)'));
   await importBox.getByText('Операция недоступна для выбранных видов деятельности.').waitFor();
   assert.equal(await button('Подтвердить импорт',importBox).count(),0);
   const supply=['eaeu','2026-04-04','Поставка XLSX','6301100000','20','ДТ XLSX'];
@@ -133,7 +144,13 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
   assert.equal(await button('＋ Добавить').isDisabled(),true);
   await go('overview');
-  await area.getByLabel('Отчётный год').selectOption('2027');
+  const period=area.getByLabel('Отчётный год');
+  await context.setOffline(true);
+  await period.selectOption('2027');
+  await page.locator('#status').getByText('Нет связи с сервером. Отчётный год не изменён.').waitFor();
+  assert.equal(await period.inputValue(),'2026');
+  await context.setOffline(false);
+  await period.selectOption('2027');
   await area.getByText(/2028 г\./).first().waitFor();
   await go('accounting');
   assert.equal(await button('Поставки').count(),0);
