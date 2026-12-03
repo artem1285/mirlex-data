@@ -315,9 +315,13 @@ function organizationSearch(form,fields){
      if(query!==item.inn){
       try{
        const candidates=await lookup(item.inn,item.kpp);
-       const match=candidates.find(candidate=>item.ogrn&&candidate.ogrn===item.ogrn&&
-        (!item.kpp||candidate.kpp===item.kpp))??(item.kpp||candidates.length===1?candidates[0]:null);
+       // Never merge another branch's requisites into the selected organization.
+       // A lookup by INN can return multiple KPPs; array order is not identity.
+       const match=candidates.find(candidate=>candidate.inn===item.inn&&
+        (!item.kpp||candidate.kpp===item.kpp)&&
+        (!item.ogrn||candidate.ogrn===item.ogrn));
        if(match)chosen={...item,...match};
+       else message.textContent='Уточняющие реквизиты не совпали с выбранной организацией. Проверьте карточку вручную.';
       }catch{message.textContent='Дополнительные реквизиты недоступны. Проверьте карточку вручную.';}
      }
      if(selection===serial&&!panel.hidden&&form.isConnected)apply(chosen);
