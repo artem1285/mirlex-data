@@ -66,6 +66,12 @@ test('PostgreSQL publishes, replaces, invalidates and revokes reviewed movements
   duplicateExportLine.positions[0].exportReview.lines.push({...exportLine,documentNumber:' N1 ',documentLine:' 1 '});
   await assert.rejects(publish(null,duplicateExportLine),{reason:'DOCUMENT_LINE_REUSED'});
   assert.equal((await calculation()).calculation.requiredKg,300);
+  const duplicateSecondaryClaim=makeReview('40',true);
+  const secondary=duplicateSecondaryClaim.positions[0].secondaryReview;
+  secondary.newClaims[0].grams='200000';
+  secondary.newClaims.push({...secondary.newClaims[0]});
+  await assert.rejects(publish(null,duplicateSecondaryClaim),{reason:'DUPLICATE_CLAIM'});
+  assert.equal((await calculation()).calculation.requiredKg,300);
   const first=await publish(null,makeReview('40'));
   assert.equal((await calculation()).calculation.requiredKg,288);
   const contenders=await Promise.allSettled([publish(first.revision,makeReview('200',true)),
