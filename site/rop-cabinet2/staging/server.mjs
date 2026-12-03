@@ -1,3 +1,4 @@
+import {build1991DeclaredBalance} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
 import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
@@ -21,7 +22,7 @@ import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
-import {savePreparedReport,saveExportDraft,exportSavedReport} from '../server/report-workflow.mjs';
+import {savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,exportSavedReport} from '../server/report-workflow.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
@@ -463,6 +464,22 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     return [formId,{result,sourceIds:rows.map(op=>op.id)}];
    }));
   };
+  const materialDrafts=()=>{
+   const active=scopedOperations.filter(op=>!op.archived);
+   const production=new Map(active.filter(op=>['production','packaging'].includes(op.type)).map(op=>[op.id,op]));
+   return Object.fromEntries(['ROP','SHARE'].map(procedure=>{
+    const formId='PP1991_'+procedure+'_APP1';
+    const entries=active.filter(op=>op.type==='secondary'&&op.secondaryDetails?.procedure===procedure);
+    const rows=entries.map(op=>{
+     const source=production.get(op.sourceOperationId);
+     return {...op.secondaryDetails,id:op.id,organizationId,year,procedure,
+      productKey:source?.id,productName:source?.name,productOkpd2:source?.code};
+    });
+    const result=build1991DeclaredBalance({procedure,organizationId,year,organization:reportingProfile,rows});
+    const sourceIds=[...new Set(entries.flatMap(op=>[op.id,op.sourceOperationId]).filter(Boolean))];
+    return [formId,{result,sourceIds}];
+   }));
+  };
   const context=async()=>{
    if(!working)return scenarioContext(organizationId,kind,state);
    const scope={pool,organizationId,year,operations:workingPeriod(state,year)};
@@ -475,11 +492,12 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
+   const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
    return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
-    ...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
+    ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
   }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
@@ -558,6 +576,21 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},authorize,readSavedRevision:database.readSavedRevision}),{preview:url.searchParams.get('preview')==='1'});
   }
   const formId=url.searchParams.get('form');
+  if(working&&url.pathname==='/api/report'&&/^PP1991_(ROP|SHARE)_APP1$/.test(formId??'')){
+   const request={organizationId,year,formId,reportId:formId};
+   if(req.method==='POST'){
+    const {result,sourceIds}=materialDrafts()[formId];
+    if(result.status!=='STAGING_DECLARED_MATERIAL_BALANCE')return reply(res,422,result);
+    const journalSources=await reportJournalSources({pool,organizationId,year,operations:scopedOperations,sourceIds});
+    const saved=await saveDeclaredMaterialBalance({session,request:{...request,sourceIds},result,authorize,database,journalSources});
+    return reply(res,saved.status==='STAGING_SAVED_REPORT'?201:422,saved);
+   }
+   if(req.method==='GET'){
+    const output=await exportSavedReport({session,request:{...request,version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},
+     authorize,readSavedRevision:database.readSavedRevision});
+    return sendReport(res,output,{preview:url.searchParams.get('preview')==='1'});
+   }
+  }
   if(working&&url.pathname==='/api/report'&&/^PP1486_APP[123]$/.test(formId??'')){
    const request={organizationId,year,formId,reportId:formId};
    if(req.method==='POST'){
