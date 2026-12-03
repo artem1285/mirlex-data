@@ -100,3 +100,65 @@ test('1296 model traces, exhaustive 3-way and 4-way action combinations on Postg
  t.diagnostic(JSON.stringify({traces:results.length,threeWay:216,fourWay:1296,stale:sum('stale'),committed:sum('committed'),
   rejected:sum('rejected'),elapsedMs:Math.round(performance.now()-start)}));
 });
+
+
+test('All 120 nonempty activity/flag profiles retain historical journal across profile switches',{timeout:120000},async t=>{
+ const activityNames=['production','packaging','eaeu','nonEaeu'];
+ const flagNames=['export','secondary','recycling'];
+ const profiles=[];
+ for(let mask=1;mask<16;mask++)for(let flagsMask=0;flagsMask<8;flagsMask++)
+  profiles.push({activities:activityNames.filter((_,i)=>mask&(1<<i)),
+   flags:flagNames.filter((_,i)=>flagsMask&(1<<i))});
+ assert.equal(profiles.length,120);
+ const initial=await fetch(base);
+ assert.equal(initial.status,200);
+ await initial.arrayBuffer();
+ const cookie=initial.headers.get('set-cookie')?.split(';')[0];
+ assert.ok(cookie);
+ const api=async(method,path,body)=>{
+  const response=await fetch(base+'/api/'+path+'?scenario=training&year=2026',{
+   method,headers:{cookie,...(body?{'content-type':'application/json'}:{})},
+   ...(body?{body:JSON.stringify(body)}:{})});
+  return {status:response.status,data:await response.json()};
+ };
+ let current=await api('GET','state');
+ assert.equal(current.status,200);
+ let version=current.data.state.version;
+ const baseProfile={...profile,activities:['production'],flags:[]};
+ let saved=await api('PUT','state',{name:'ООО 120 профилей',grossKg:'0',version,
+  profileDetails:baseProfile});
+ assert.equal(saved.status,200,JSON.stringify(saved.data));
+ version=saved.data.state.version;
+ const operation={type:'production',date:'2026-03-01',name:'Одеяла (кроме электрических одеял)',
+  code:'13.92.11.110',quantity:'10',reference:'Исторический выпуск'};
+ const added=await api('PUT','operation',{...operation,version});
+ assert.equal(added.status,200,JSON.stringify(added.data));
+ version=added.data.state.version;
+ const first=await api('GET','state');
+ assert.equal(first.status,200);
+ assert.equal(first.data.state.operations.length,1);
+ const historicalId=first.data.state.operations[0].id;
+ let pass=0,blocked=0;
+ for(const entry of profiles){
+  const change=await api('PUT','state',{name:'ООО 120 профилей',grossKg:'0',version,
+   profileDetails:{...profile,...entry}});
+  if(change.status===422){
+   assert.equal(change.data.reason,'INVALID_PROFILE');
+   blocked++;
+   continue;
+  }
+  assert.equal(change.status,200,JSON.stringify({entry,response:change.data}));
+  version=change.data.state.version;
+  const snapshot=await api('GET','state');
+  assert.equal(snapshot.status,200);
+  assert.deepEqual(snapshot.data.state.profileDetails.activities,entry.activities);
+  assert.deepEqual(snapshot.data.state.profileDetails.flags,entry.flags);
+  assert.equal(snapshot.data.state.operations.length,1,'Profile change erased historical operation');
+  assert.equal(snapshot.data.state.operations[0].id,historicalId);
+  assert.equal(snapshot.data.state.operations[0].quantity,'10');
+  pass++;
+ }
+ assert.equal(pass+blocked,120);
+ assert.equal(blocked,0,'Unexpected rejected profiles need explicit legal classification');
+ t.diagnostic(JSON.stringify({profiles:120,pass,fail:0,blocked,notRun:0,historicalRecordsPreserved:pass}));
+});

@@ -457,4 +457,30 @@ if(selected.includes('chromium')){
    assert.equal(manualSaved.profile.okpo,'00123456');
   }finally{await browser.close();}
  });
+ test('Organization lookup never mixes branches with different KPP',{timeout:60000},async()=>{
+  const browser=await chromium.launch(launchOptions('chromium'));
+  try{
+   const page=await browser.newPage();
+   await page.goto(base);
+   await page.locator('#scenario').selectOption('training');
+   const area=page.locator('#workspace');
+   const selected={name:'ООО Филиал А',inn:'0199999992',kpp:'111111111',ogrn:'1260199999993'};
+   const other={name:'ООО Филиал Б',inn:selected.inn,kpp:'222222222',ogrn:selected.ogrn,address:'Чужой адрес'};
+   await page.route('**/api/organization-lookup?*',async route=>{
+    const query=route.request().postDataJSON().query;
+    await route.fulfill({json:{items:query===selected.inn?[other]:[selected]}});
+   });
+   await area.getByRole('button',{name:'Поиск организации',exact:true}).click();
+   const search=area.getByRole('searchbox',{name:'ИНН или наименование для поиска'});
+   await search.fill('Филиал');
+   await search.press('Enter');
+   await area.getByRole('button',{name:/ООО Филиал А · ИНН/}).click();
+   await area.getByText(/Уточняющие реквизиты не совпали/).waitFor();
+   await area.locator('input[name=name]').waitFor({state:'visible'});
+   assert.equal(await area.locator('input[name=name]').inputValue(),selected.name);
+   assert.equal(await area.locator('input[name=kpp]').inputValue(),selected.kpp);
+   assert.notEqual(await area.locator('input[name=address]').inputValue(),other.address);
+  }finally{await browser.close();}
+ });
+
 }

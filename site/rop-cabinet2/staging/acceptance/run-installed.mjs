@@ -138,7 +138,14 @@ async function run(){
     MIRLEX_STAGING_TEST_URL:isolated,MIRLEX_LAYOUT_WIDTHS:'1200,960,640,480,320',
     MIRLEX_SCREENSHOTS:images,MIRLEX_BROWSER_ENGINES:'chromium',MIRLEX_STAGING_DATABASE_URL:dsn,MIRLEX_STAGING_SCHEMA:'cabinet2_staging',PGOPTIONS:'-c search_path=cabinet2_staging'
    }}).done;
-   report.blocks.push({name,status:outcome.code?'FAIL':'PASS',reason:outcome.output});
+   // Node's test runner exits 0 even when --test-name-pattern matches no tests.
+   // Require evidence of at least one executed, passing test before recording PASS.
+   const tests=Number(outcome.output.match(/^# tests (\d+)\s*$/m)?.[1]??0);
+   const passed=Number(outcome.output.match(/^# pass (\d+)\s*$/m)?.[1]??0);
+   const failed=Number(outcome.output.match(/^# fail (\d+)\s*$/m)?.[1]??0);
+   const status=outcome.code||failed||!tests||!passed?'FAIL':'PASS';
+   report.blocks.push({name,status,reason:outcome.output+
+    (status==='FAIL'&&!outcome.code&&!failed?'\nAcceptance requires at least one executed passing test; empty or fully skipped selection is not PASS.':'')});
   }
   if(!accountingOnly&&!reportingOnly){
    const load=await processRun('bash',['run-stress-local.sh'],{cwd}).done;
