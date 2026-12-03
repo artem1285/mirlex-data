@@ -24,3 +24,6 @@ test('current rows cannot be assigned to an unrelated revision',()=>assert.equal
 test('current rows must carry an explicit revision identity',()=>assert.equal(run({currentRows:[{...row('1','70','v2'),revisionId:''}]}).reason,'CURRENT_REVISION_MISMATCH'));
 test('same revision with whitespace variation cannot replace itself',()=>assert.equal(run({currentRevision:' v1 '}).reason,'INVALID_CONTEXT'));
 test('new rows must be verified before capacity preview',()=>assert.equal(run({currentRows:[{...row('1','70','v2'),evidenceVerified:false}]}).reason,'CURRENT_REVISION_MISMATCH'));
+
+test('already-active target revision cannot be silently retained',()=>assert.equal(run({activeReservations:[old,row('2','20','v2')],otherReservations:[row('2','20','v2')]}).reason,'CURRENT_REVISION_ALREADY_ACTIVE'));
+test('target revision with whitespace-normalized identity is rejected',()=>assert.equal(run({activeReservations:[old,row('2','20',' v2 ')],otherReservations:[row('2','20',' v2 ')]}).reason,'CURRENT_REVISION_ALREADY_ACTIVE'));
