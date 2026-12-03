@@ -1,3 +1,4 @@
+import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,readOrganizationCard,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {duplicatesWorkingSource} from '../core/pp1990-working-journal.mjs';
@@ -22,7 +23,7 @@ import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
 import {loadWorkingPayments} from '../server/pp1990-working-payments.mjs';
-import {activities,flags,findProductionGoods,normalizeOperation,operationInputError,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
+import {activities,flags,canLinkSupply,findImportGoods,findProductionGoods,normalizeOperation,operationInputError,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
 import {availableForms,scenarioContext,scenarios,year as defaultYear} from './scenario.mjs';
 
 const require=createRequire(import.meta.url);
@@ -146,7 +147,8 @@ const server=http.createServer(async(req,res)=>{
   if(![2026,2027].includes(year))throw blocked('REPORT_YEAR_UNSUPPORTED',422);
   if(!working&&!Object.hasOwn(scenarios,kind))throw blocked('UNKNOWN_SCENARIO',404);
   if(working&&url.pathname==='/api/catalog'&&req.method==='GET')
-   return reply(res,200,{items:findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});
+   return reply(res,200,{items:['eaeu','nonEaeu'].includes(url.searchParams.get('type'))?findImportGoods(url.searchParams.get('q')??'',year):
+    findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});
   const token=req.headers.cookie?.match(/(?:^|;\s*)mirlex2_session=([^;]+)/)?.[1];
   if(!training&&working&&mirlexAuth&&url.pathname==='/api/session'&&req.method==='POST'){
    const data=await body(req);
@@ -200,6 +202,11 @@ const server=http.createServer(async(req,res)=>{
   const loadState=async()=> (await pool.query('select operations,profile_details as "profileDetails",name,gross_kg as "grossKg",version,visited from mirlex2_demo_scenario where organization_id=$1',[organizationId])).rows[0];
   let state=await loadState();
   const documentAuth=(_client,scope)=>authorize(scope);
+  if(working&&url.pathname==='/api/nomenclature'&&req.method==='PUT'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   const {status,...result}=await saveNomenclature(pool,organizationId,await body(req),{uuid,activities,findProductionGoods,year});
+   return reply(res,status,result);
+  }
   if(working&&url.pathname==='/api/organization-card'&&req.method==='POST'){
    const file=importFile(await body(req,importBodyLimit),['doc','docx']);
    if(!file)throw blocked('INVALID_WORD_CARD',422);
@@ -250,7 +257,7 @@ const server=http.createServer(async(req,res)=>{
     const bytes=Buffer.from(data.file,'base64');
     if(bytes.length>2*1024*1024)throw blocked('INPUT_TOO_LARGE',413);
     const result=await storeActOriginal({pool,session,authorize:documentAuth,bytes,
-     request:{organizationId,year,fileName:data.fileName,mimeType:data.mimeType}});
+     request:{organizationId,year,fileName:data.fileName,mimeType:data.mimeType,reuseIdentical:true}});
     return reply(res,result.status==='BLOCKED'?422:201,result);
    }
    if(req.method==='GET'){
@@ -339,11 +346,21 @@ const server=http.createServer(async(req,res)=>{
     if(op.date<contract.snapshot.start||op.date>contract.snapshot.end)throw blocked('CONTRACT_PERIOD_CONFLICT',422);
     op.contract={id:contract.id,version:contract.version};
    }
+   if(edit.archive!==true){
+    const sourceId=edit.sourceOperationId===undefined?existing?.sourceOperationId:edit.sourceOperationId;
+    if(sourceId){
+     const source=workingPeriod(state,year).find(item=>item.id===sourceId);
+     if(!source||!canLinkSupply(op.type,source.type)||source.archived&&sourceId!==existing?.sourceOperationId)
+      throw blocked('INVALID_OPERATION_SOURCE',422);
+     op.sourceOperationId=source.id;
+    }
+   }
    if(existing?.importedFromWorkbook){
     op.importedFromWorkbook=true;
     if(existing.sourceLine)op.sourceLine=existing.sourceLine;
    }
    const snapshot={...op,id};
+   if(duplicatesJournalPayment(snapshot,state.operations))throw blocked('DUPLICATE_PAYMENT',422);
    if(!snapshot.archived&&duplicatesWorkingSource(snapshot,workingPeriod(state,year)))
     throw blocked('DUPLICATE_OPERATION_LINE',422);
    const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
@@ -394,7 +411,7 @@ const server=http.createServer(async(req,res)=>{
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),training,contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[])
    ])]});
   }

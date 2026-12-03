@@ -1,0 +1,40 @@
+import {randomUUID} from 'node:crypto';
+
+const key=text=>text.normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ');
+export function duplicatesJournalPayment(entry,operations){
+ if(entry.type!=='payment'||entry.archived)return false;
+ return operations.some(other=>(!entry.id||other.id!==entry.id)&&!other.archived&&other.type==='payment'&&
+  (key(other.reference)===key(entry.reference)&&other.date===entry.date||
+   Boolean(entry.documentId&&!entry.importedFromWorkbook&&!other.importedFromWorkbook&&other.documentId===entry.documentId)));
+}
+export async function listNomenclature(pool,organizationId){
+ const {rows}=await pool.query('select id,version,type,code,name from mirlex2_nomenclature where organization_id=$1 order by name,id',[organizationId]);
+ return rows;
+}
+export async function saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year}){
+ if(!edit||!activities.includes(edit.type)||typeof edit.name!=='string'||typeof edit.code!=='string'||
+    !edit.name.trim()||edit.name.trim().length>150||/[\p{Cc}\p{Cs}]/u.test(edit.name)||
+    !Number.isSafeInteger(edit.version))return {status:422,reason:'INVALID_NOMENCLATURE'};
+ const {type}=edit;
+ const code=edit.code.trim().toUpperCase();
+ const classified=['production','packaging'].includes(type)?
+  findProductionGoods(code,type,year).find(item=>item.code===code):null;
+ if(['production','packaging'].includes(type)?!classified:!/^\d{10}$|^[A-Z-]{1,10}\/\d{1,2}$/.test(code))
+  return {status:422,reason:'INVALID_NOMENCLATURE'};
+ const name=classified?.name??edit.name.trim();
+ const existing=edit.id!=null;
+ if(existing?(!uuid.test(edit.id)||edit.version<1):edit.version!==0)return {status:422,reason:'INVALID_NOMENCLATURE'};
+ const id=existing?edit.id:randomUUID();
+ const values=[organizationId,id,type,code,name,key(name)];
+ try{
+  const result=existing?
+   await pool.query(`update mirlex2_nomenclature set type=$3,code=$4,name=$5,name_key=$6,version=version+1
+    where organization_id=$1 and id=$2 and version=$7 returning id,version,type,code,name`,[...values,edit.version]):
+   await pool.query(`insert into mirlex2_nomenclature(organization_id,id,type,code,name,name_key)
+    values($1,$2,$3,$4,$5,$6) returning id,version,type,code,name`,values);
+  return result.rowCount?{status:existing?200:201,item:result.rows[0]}:{status:409,reason:'STATE_CONFLICT'};
+ }catch(error){
+  if(error.code==='23505')return {status:409,reason:'DUPLICATE_NOMENCLATURE'};
+  throw error;
+ }
+}

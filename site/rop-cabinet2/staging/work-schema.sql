@@ -21,4 +21,9 @@ create table if not exists mirlex2_act_intake (
  digest text not null, snapshot jsonb not null, created_at timestamptz not null default now(),
  primary key (organization_id,act_id,version), unique (organization_id,act_id,digest)
 );
+create table if not exists mirlex2_nomenclature (
+ organization_id text not null, id uuid not null, version int not null default 1,
+ type text not null, code text not null, name text not null, name_key text not null,
+ primary key (organization_id,id), unique (organization_id,type,code,name_key)
+);
 COMMIT;

@@ -15,6 +15,7 @@ const port=listenPort(process.env.MIRLEX_ACCEPTANCE_PORT,3310);
 const isolatedPort=listenPort(process.env.MIRLEX_ACCEPTANCE_BACKEND_PORT,3311);
 if(port===isolatedPort)throw Error('Acceptance and backend ports must differ');
 const isolatedOnly=process.argv.includes('--isolated-only');
+const accountingOnly=process.argv.includes('--accounting-only');
 const live='http://127.0.0.1:3000', isolated='http://127.0.0.1:'+isolatedPort;
 const stage='site/rop-cabinet2/staging';
 const password=(await readFile(process.env.MIRLEX_ACCEPTANCE_PASSWORD_FILE,'utf8')).trim();
@@ -121,15 +122,18 @@ async function run(){
    ['Адаптивность пяти разделов',['browser-layout.test.mjs'],'CSS px'],
    ['Пять разделов и восемь вкладок учёта',['browser-layout.test.mjs'],'Организация →|lookup|F001–F010'],
    ['Проверка API кабинета и договоров',['browser-workflow.test.mjs'],'.*'],
-   ['Карточки Word, журнал до 1000 строк, повторный вход и выгрузка',['work-file-browser.test.mjs'],'.*'],
+   ['Сквозной учёт и модель восьми вкладок',['accounting-acceptance.test.mjs'],'.*'],
+   ['Подтверждённые операции и отчётность',['working-fee-browser.test.mjs'],'mixed journal entries'],
+   ['Карточки Word, журнал до 1000 строк, повторный вход и выгрузка',['work-file-browser.test.mjs'],accountingOnly?'Word → Excel preview':'.*'],
    ['Границы Word и Excel, форматы и поля',['work-file-stress.test.mjs'],'.*'],
    ['Модель переходов кабинета, 1296 последовательностей',['work-transition.test.mjs'],'.*'],
    ['Серверная матрица 120 профилей',['final-core.test.mjs'],'.*'],
    ['Импортёр вне ЕАЭС и выгрузка',['working-fee-browser.test.mjs'],'Non-EAEU importer']
-  ]){
+  ].filter(([,files])=>!accountingOnly||!files.some(file=>['work-file-stress.test.mjs',
+   'work-transition.test.mjs','final-core.test.mjs'].includes(file)))){
    const outcome=await processRun(process.execPath,['--test','--test-name-pattern='+pattern,...files],{cwd,extra:{
     MIRLEX_STAGING_TEST_URL:isolated,MIRLEX_LAYOUT_WIDTHS:'1200,960,640,480,320',
-    MIRLEX_SCREENSHOTS:images,MIRLEX_BROWSER_ENGINES:'chromium',MIRLEX_STAGING_DATABASE_URL:dsn,MIRLEX_STAGING_SCHEMA:'cabinet2_staging'
+    MIRLEX_SCREENSHOTS:images,MIRLEX_BROWSER_ENGINES:'chromium',MIRLEX_STAGING_DATABASE_URL:dsn,MIRLEX_STAGING_SCHEMA:'cabinet2_staging',PGOPTIONS:'-c search_path=cabinet2_staging'
    }}).done;
    report.blocks.push({name,status:outcome.code?'FAIL':'PASS',reason:outcome.output});
   }
