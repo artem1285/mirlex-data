@@ -57,6 +57,7 @@ function checkedSources({organizationId,year,operations,positions,versions,revie
    const {operationId,decision,lineSources,newClaims,mapping}=secondaryReview;
    movement(operationId,'secondary',position,mapping.kg);
    document(mapping.documentId);
+   if(versions[mapping.documentId]!==decision.revisionId)fail('SECONDARY_DECISION_VERSION_MISMATCH');
    for(const material of mapping.input.materials)document(material.id);
    for(const line of lineSources)document(line.sourceId);
    const result=validate1991ClaimBatch({organizationId,year,procedure:'ROP_SECONDARY',
