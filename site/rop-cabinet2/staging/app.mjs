@@ -61,7 +61,7 @@ async function request(path,method='GET',data){
  if(!response.ok)throw Object.assign(Error(stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields});
  return value;
 }
-const showError=error=>{status.textContent=error.message;};
+const showError=error=>{status.textContent=error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;};
 async function load(reset=false){
  const id=++loading;
  let result;

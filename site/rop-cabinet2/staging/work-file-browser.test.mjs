@@ -72,6 +72,11 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
    await field(name).fill(value);
   await area.locator('input[value=production]').check();
   await area.locator('input[value=eaeu]').check();
+  await context.setOffline(true);
+  await button('Сохранить и перейти к учёту').click();
+  await page.locator('#status').getByText('Нет связи с сервером. Повторите попытку.').waitFor();
+  assert.equal(await field('name').inputValue(),'ООО Карточка Word');
+  await context.setOffline(false);
   await button('Сохранить и перейти к учёту').click();
   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
   assert.equal(await button('Экспорт').count(),0);
@@ -103,8 +108,19 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await area.getByText('2026-03-04 · Накладная XLSX').waitFor();
   const operation=area.locator('article').filter({hasText:'Накладная XLSX'});
   const fileLink=operation.getByRole('link',{name:'Журнал.xlsx'});
-  const original=await page.request.get(new URL(await fileLink.getAttribute('href'),base).href);
+  const originalUrl=new URL(await fileLink.getAttribute('href'),base).href;
+  const original=await page.request.get(originalUrl);
   assert.deepEqual(await original.body(),workbook([production,supply],[payment]).buffer);
+  const foreign=await browser.newPage();
+  await foreign.goto(base);
+  const foreignState=new URL('./api/state?scenario=training&year=2026',base).href;
+  const {state:empty}=await (await foreign.request.get(foreignState)).json();
+  const saved=await foreign.request.put(foreignState,{data:{name:'ООО Другая организация',grossKg:'0',version:empty.version,
+   profileDetails:{inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Испытательный адрес',
+    preparerName:'Эколог',activities:['production']}}});
+  assert.equal(saved.status(),200);
+  assert.equal((await foreign.request.get(originalUrl)).status(),404);
+  await foreign.close();
   await button('История изменений',operation).click();
   await area.getByRole('cell',{name:'Накладная XLSX'}).waitFor();
   await importBox.locator('summary').click();
