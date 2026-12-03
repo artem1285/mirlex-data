@@ -1042,6 +1042,15 @@
         "IND-AIR-001"
       ],
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-03-wasteops001-fkko-order648-additions.json",
+      "cards": 1,
+      "status": "RESEARCH_ONLY_ENGINE_LIVE_PENDING",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
