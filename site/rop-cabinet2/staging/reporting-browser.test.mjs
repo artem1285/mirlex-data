@@ -567,3 +567,42 @@ test('PP1486 three customs routes persist and export from the real journal',{tim
   assert.equal((await app.state()).record.exportKg,'0');
  }finally{await browser.close();}
 });
+
+test('PP1991 both declared material routes preserve production linkage and draft exports',{timeout:90000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const app=await open(browser,'ООО Баланс сырья',['production'],{selected:['secondary']});
+  const production=await app.entry('production',{quantity:'1000',reference:'Производственная ведомость'});
+  for(const procedure of ['ROP','SHARE']){
+   await app.go('accounting');
+   await app.button('Журнал').click();
+   await app.button('＋ Добавить').click();
+   await app.area.locator('select[name=type]').selectOption('secondary');
+   await app.fill({date:'2026-03-04',quantity:'30',reference:'Материалы '+procedure,code:'',name:'Вторичное сырьё'});
+   await app.area.locator('select[name=sourceOperationId]').selectOption(production.id);
+   await app.area.locator('select[name=materialProcedure]').selectOption(procedure);
+   await app.fill({material_sourceLineId:procedure+'-1',material_secondaryName:'Вторсырьё',material_secondaryOkpd2:'38.32.33',material_totalRawMassKg:'100',material_openingStockKg:'10',material_receivedKg:'30',material_otherInKg:'0',material_otherOutKg:'0',material_closingStockKg:'10'});
+   if(procedure==='ROP')await app.fill({material_ropBaseMassKg:'1000',material_totalUsedSecondaryKg:'30',material_eligibleUsedSecondaryKg:'20'});
+   else await app.fill({material_usedEligibleSecondaryKg:'30'});
+   const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
+   await app.button('Сохранить операцию').click();
+   const response=await pending;assert.equal(response.status(),200,await response.text());
+   const state=await response.json(),form='PP1991_'+procedure+'_APP1';
+   assert.ok(state.forms.includes(form));
+   const operation=state.state.operations.find(op=>op.reference==='Материалы '+procedure);
+   assert.equal(operation.sourceOperationId,production.id);
+   assert.equal(operation.secondaryDetails.procedure,procedure);
+   await app.go('reports');
+   const saved=await app.prepare(form);
+   assert.equal(saved.prepared.canFileWithAuthority,false);
+   assert.equal(saved.prepared.draft.requiresTechnicalConfirmation,true);
+   assert.deepEqual(new Set(saved.prepared.sourceIds),new Set([operation.id,production.id]));
+   const ratio=saved.prepared.draft.tables[0].rows[0].cells.find(c=>c.key===(procedure==='ROP'?'secondaryShareRatio':'secondaryShare')).value;
+   assert.deepEqual(ratio,procedure==='ROP'?{numerator:'1',denominator:'5'}:{numerator:'3',denominator:'10'});
+   await checkDeliverables(app,saved,{name:'ООО Баланс сырья'});
+  }
+  await app.page.reload();
+  await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
+  assert.equal((await app.state()).history.filter(x=>x.report_id.startsWith('PP1991_')).length,2);
+ }finally{await browser.close();}
+});
