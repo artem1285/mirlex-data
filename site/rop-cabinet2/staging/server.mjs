@@ -193,6 +193,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    try{identity=await mirlexAuth.resolve(token);}catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}
    if(!identity)throw blocked('MIRLEX_LOGIN_REQUIRED',401);
   }
+  if(authenticatedOnly&&req.method!=='GET'&&req.headers['x-mirlex-organization']!==identity.organizationId)
+   throw blocked('ORGANIZATION_CONTEXT_CHANGED',409);
   if(authenticatedOnly&&url.pathname==='/api/catalog'&&req.method==='GET')
    return reply(res,200,{items:['eaeu','nonEaeu'].includes(url.searchParams.get('type'))?findImportGoods(url.searchParams.get('q')??'',year):
     findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});

@@ -12,7 +12,8 @@ const sections=[...root.querySelectorAll('[data-section]')];
 const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
-const stateErrors={WORD_IMPORT_BUSY:'Сейчас обрабатываются другие карточки Word. Повторите попытку через несколько секунд.',
+const stateErrors={ORGANIZATION_CONTEXT_CHANGED:'Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',
+WORD_IMPORT_BUSY:'Сейчас обрабатываются другие карточки Word. Повторите попытку через несколько секунд.',
 STAGING_DATABASE_UNAVAILABLE:'Хранилище временно недоступно. Перед повтором проверьте, сохранилось ли изменение.',
  MIRLEX_LOGIN_REQUIRED:'Сессия истекла. Войдите в кабинет в другой вкладке и повторите действие здесь.',
 REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный номер в подтверждении расходится с карточкой. Нужен актуальный подтверждённый источник.',
@@ -77,8 +78,12 @@ function link(label,href){
 function endpoint(path,params={},scenario=kind){
  return './api/'+path+'?'+new URLSearchParams({scenario,...(['work','training'].includes(scenario)?{year:workingYear}:{}),...params});
 }
-async function request(path,method='GET',data){
- const response=await fetch(path,{method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+function mutationHeaders(organizationId=current?.profile?.id){
+ return {'Content-Type':'application/json',...(organizationId?{'X-Mirlex-Organization':organizationId}:{})};
+}
+async function request(path,method='GET',data,organizationId){
+ const response=await fetch(path,{method,...(method==='GET'?{}:{headers:mutationHeaders(organizationId)}),
+  ...(data?{body:JSON.stringify(data)}:{})});
  const value=await response.json();
  if(!response.ok)throw Object.assign(Error(value.reason==='INVALID_OPERATION'&&value.detail?value.detail:stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields,sheet:value.sheet,part:value.part,row:value.row});
  return value;
@@ -272,7 +277,7 @@ function organizationSearch(form,fields){
  setMode(false);
  const lookup=async(query,kpp)=>{
   const response=await fetch(endpoint('organization-lookup'),{
-   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,...(kpp?{kpp}:{})})
+   method:'POST',headers:mutationHeaders(),body:JSON.stringify({query,...(kpp?{kpp}:{})})
   });
   const result=await response.json();
   if(!response.ok)throw Error('Поиск сейчас недоступен. Заполните реквизиты вручную.');
@@ -705,6 +710,7 @@ function workingAct(){
   const file=tableFile.files[0];
   if(!file||file.size>1024*1024){statusBox.textContent='Выберите TSV размером до 1 МБ.';return;}
   submit.disabled=true;
+  const organizationId=current?.profile?.id,url=endpoint('act',{},scenario);
   try{
    const act=Object.fromEntries(new FormData(form));
    delete act.original;
@@ -714,7 +720,7 @@ function workingAct(){
    const source=documents.find(d=>d.id===original.value);
    const payload={act,contract,tableText:new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()),
     ...(source?{original:{documentId:source.id,version:source.version}}:{})};
-   const response=await fetch(endpoint('act',{},scenario),{method:'POST',headers:{'Content-Type':'application/json'},
+   const response=await fetch(url,{method:'POST',headers:mutationHeaders(organizationId),
     body:JSON.stringify({action:'preview',...payload})});
    const result=await response.json();
    if(!response.ok){
@@ -725,7 +731,7 @@ function workingAct(){
    const save=button('Сохранить технический черновик',async()=>{
     save.disabled=true;
     try{
-     const saved=await request(endpoint('act',{},scenario),'POST',{...payload,action:'save-intake',confirmationDigest:result.confirmationDigest});
+     const saved=await request(url,'POST',{...payload,action:'save-intake',confirmationDigest:result.confirmationDigest},organizationId);
      statusBox.append(node('p','Сохранена версия '+saved.version+'. Масса к зачёту не принята.'));
     }catch(error){statusBox.append(node('p',error.message));}
     finally{save.disabled=false;}
@@ -765,12 +771,12 @@ function filePreview(label,accept,route,onPreview){
   output.replaceChildren();
   message.textContent='Читаем файл…';
   try{
-   const url=endpoint(route);
+   const url=endpoint(route),organizationId=current?.profile?.id;
    const payload={name:selected.name,file:await readFileAsBase64(selected)};
-   const result=await request(url,'POST',payload);
+   const result=await request(url,'POST',payload,organizationId);
    if(token!==sequence||!input.isConnected)return;
    message.textContent='';
-   await onPreview(result,output,{url,payload,valid:()=>token===sequence&&input.isConnected});
+   await onPreview(result,output,{url,payload,organizationId,valid:()=>token===sequence&&input.isConnected});
   }catch(error){
    if(token===sequence){
     const location=[error.sheet??error.part,error.row?'строка '+error.row:null].filter(Boolean).join(' · ');
@@ -791,7 +797,7 @@ function filePreview(label,accept,route,onPreview){
 function journalImport(){
  const instructions=node('p','Колонки XLSX: Вид операции, Дата, Наименование, Код, Количество, Документ. Дата — ячейка Excel, ГГГГ-ММ-ДД или ДД.ММ.ГГГГ. Коды с ведущими нулями храните как текст. Укажите целые килограммы, для платежа — рубли. Не более 500 строк за один импорт.');
  const types=node('p','Виды операций: '+Object.entries(operationLabels).map(([id,label])=>label+' ('+id+')').join(', ')+'.');
- const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue,summary},output,{url,payload,valid})=>{
+ const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue,summary},output,{url,payload,organizationId,valid})=>{
   if(summary)output.append(node('p','Прошли проверку: '+summary.valid+'. Отклонено строк: '+summary.invalid+
    '. Листов с ошибкой структуры: '+summary.unreadSheets+'. К импорту: '+(proof?summary.valid:0)+'.'));
   if(issue)output.append(node('p',issue));
@@ -825,7 +831,7 @@ function journalImport(){
    commit.disabled=true;
    cancel.disabled=true;
    try{
-    const {count}=await request(url,'POST',{...payload,proof});
+    const {count}=await request(url,'POST',{...payload,proof},organizationId);
     if(valid()){await load();status.textContent='Импортировано операций: '+count+'.';}
    }catch(error){
     if(valid())message.textContent=error.reason==='STATE_CONFLICT'?'Журнал изменился. Откройте предпросмотр заново.':
@@ -853,13 +859,13 @@ function primaryDocuments(){
   const selected=[...file.files];
   if(!selected.length)return;
   submit.disabled=true;
-  const token=loading,url=endpoint('document'),errors=[];
+  const token=loading,url=endpoint('document'),organizationId=current?.profile?.id,errors=[];
   let saved=0,reused=0;
   try{
    for(const item of selected){
     try{
      if(item.size>2*1024*1024)throw Error(stateErrors.INPUT_TOO_LARGE);
-     const result=await request(url,'POST',{file:await readFileAsBase64(item),fileName:item.name,mimeType:item.type});
+     const result=await request(url,'POST',{file:await readFileAsBase64(item),fileName:item.name,mimeType:item.type},organizationId);
      if(result.reused)reused++;
      saved++;
     }catch(error){errors.push(item.name+' — '+error.message);}

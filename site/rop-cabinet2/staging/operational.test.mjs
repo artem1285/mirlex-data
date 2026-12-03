@@ -84,8 +84,9 @@ test.after(async()=>{
 await start();
 
 function send(path,cookie,method='GET',data,headers={}){
+ const organization=tokens.get(cookie?.split('=')[1]);
  return fetch(base+'/api/'+path,{method,signal:AbortSignal.timeout(15000),headers:{...(cookie?{cookie}:{}),
-  ...(method==='GET'?{}:{origin:base,'content-type':'application/json'}),...headers},
+  ...(method==='GET'?{}:{origin:base,'content-type':'application/json',...(organization?{'x-mirlex-organization':'mirlex:'+organization}:{})}),...headers},
   ...(data===undefined?{}:{body:JSON.stringify(data)})});
 }
 async function json(response,status){
@@ -129,7 +130,7 @@ test('Authenticated HTTP scopes records, originals, drafts and expired sessions'
  assert.ok(split>1);
  const result=await new Promise((resolve,reject)=>{
   const req=httpRequest(base+'/api/state',{method:'PUT',headers:{cookie:b,origin:base,'content-type':'application/json',
-   'content-length':payload.length}},res=>{
+   'content-length':payload.length,'x-mirlex-organization':'mirlex:'+subjectIds[1]}},res=>{
    res.resume();
    res.once('end',()=>resolve(res.statusCode));
   });
@@ -155,6 +156,9 @@ test('Authenticated HTTP scopes records, originals, drafts and expired sessions'
  assert.equal((await send('report?form=PP741_APP1&format=json&version='+saved.revision.version,b)).status,422);
  assert.equal((await send('state',b,'PUT',profile('Чужой Origin',version),{origin:'https://foreign.invalid'})).status,403);
  assert.equal((await send('state',b,'PUT',profile('Без Origin',version),{origin:''})).status,403);
+ assert.equal((await send('state',b,'PUT',profile('Чужой контекст вкладки',version),
+  {'x-mirlex-organization':'mirlex:'+subjectIds[0]})).status,409);
+ assert.equal((await send('state',b,'PUT',profile('Нет контекста',version),{'x-mirlex-organization':''})).status,409);
  assert.deepEqual((await state(b)).state.operations,[]);
  assert.equal((await state(b)).record.grossKg,'0');
  assert.equal((await state(b)).state.version,version);
@@ -347,5 +351,12 @@ test('Chromium retains an offline edit and rejects stale writes across authentic
   await first.getByText('Данные изменились. Обновите страницу перед сохранением.',{exact:true}).waitFor();
   assert.equal(await editing.inputValue(),'ООО Офлайн');
   assert.equal((await state(a)).profile.name,'ООО Сохранено в соседней вкладке');
+  const previousB=await state(b);
+  await context.clearCookies();
+  await context.addCookies([{name:'mirlex2_session',value:b.split('=')[1],url:base}]);
+  await submit(first).click();
+  await first.getByText('Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',{exact:true}).waitFor();
+  assert.equal((await state(b)).state.version,previousB.state.version);
+  assert.equal((await state(b)).profile.name,previousB.profile.name);
  }finally{await browser.close();}
 });
