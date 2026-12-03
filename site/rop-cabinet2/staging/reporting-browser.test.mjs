@@ -520,3 +520,46 @@ test('PP741 appendix 2 selects the exact release and preserves scoped exports',{
   assert.equal(older,old.HTML.bytes.toString());
  }finally{await browser.close();}
 });
+
+test('PP1486 three customs routes persist and export from the real journal',{timeout:90000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const app=await open(browser,'ООО Вывоз',['production'],{selected:['export']});
+  for(const [type,form] of [['DT','PP1486_APP1'],['CN23','PP1486_APP2'],['STAT','PP1486_APP3']]){
+   await app.go('accounting');
+   await app.button('Журнал').click();
+   await app.button('＋ Добавить').click();
+   await app.area.locator('select[name=type]').selectOption('export');
+   await app.fill({date:'2026-03-04',quantity:'40',reference:'Вывоз '+type,code:'',name:'Упаковка'});
+   await app.area.locator('select[name=customsType]').selectOption(type);
+   await app.fill({customs_sourceLineKey:'1',customs_tnved:'3923210000',customs_tnvedName:'Упаковка',customs_netKg:'40'});
+   if(type!=='STAT')await app.fill({customs_grossKg:'41'});
+   if(type!=='CN23')await app.fill({customs_description:'Пакеты'});
+   if(type==='DT')await app.fill({customs_declarationNumber:'DT-test'});
+   if(type==='CN23')await app.fill({customs_cn23RegistrationNumber:'CN23-test',customs_postalTrackingNumber:'AB123456789RU'});
+   if(type==='STAT')await app.fill({customs_statFormRegistrationNumber:'STAT-test'});
+   const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
+   await app.button('Сохранить операцию').click();
+   const response=await pending;assert.equal(response.status(),200,await response.text());
+   const state=await response.json();
+   assert.ok(state.forms.includes(form));
+   assert.equal(state.state.operations.find(op=>op.reference==='Вывоз '+type).exportDetails.type,type);
+   await app.go('reports');
+   const saved=await app.prepare(form);
+   assert.equal(saved.prepared.canFileWithAuthority,false);
+   assert.equal(saved.prepared.draft.forms[0].table.rows[0].cells.find(c=>c.key==='netKg').value,'40');
+   assert.equal(saved.prepared.journalSources[0].exportDetails.type,type);
+   for(const format of ['html','xlsx','xls','json']){
+    const result=await app.page.evaluate(async ({form,version,format})=>{
+     const r=await fetch('/api/report?scenario=training&year=2026&form='+form+'&version='+version+'&format='+format);
+     return {status:r.status,size:(await r.arrayBuffer()).byteLength};
+    },{form,version:saved.revision.version,format});
+    assert.equal(result.status,200,form+' '+format);assert.ok(result.size>0);
+   }
+  }
+  await app.page.reload();
+  await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
+  assert.equal((await app.state()).history.filter(x=>x.report_id.startsWith('PP1486_APP')).length,3);
+  assert.equal((await app.state()).record.exportKg,'0');
+ }finally{await browser.close();}
+});
