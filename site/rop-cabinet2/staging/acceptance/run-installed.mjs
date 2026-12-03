@@ -130,6 +130,7 @@ async function run(){
    ['Границы Word и Excel, форматы и поля',['work-file-stress.test.mjs'],'.*'],
    ['Monte Carlo, 3-way и 4-way',['../core/stress-journal.test.mjs'],'.*'],
    ['Модель переходов кабинета, 1296 последовательностей',['work-transition.test.mjs'],'.*'],
+   ['Балансы отчётности и версии подтверждений',['reporting-core.test.mjs','verified-export-secondary.test.mjs','../server/pp1990-working-evidence.test.mjs'],'.*'],
    ['Серверная матрица 120 профилей',['final-core.test.mjs'],'.*'],
    ['Импортёр вне ЕАЭС и выгрузка',['working-fee-browser.test.mjs'],'Non-EAEU importer']
   ].filter(([,files])=>!(accountingOnly||reportingOnly)||!files.some(file=>['work-file-stress.test.mjs',
@@ -151,6 +152,9 @@ async function run(){
    const load=await processRun('bash',['run-stress-local.sh'],{cwd}).done;
    report.blocks.push({name:'Нагрузка, конкурентные записи и восстановление PostgreSQL',
     status:load.code?'FAIL':'PASS',reason:load.output});
+   const operational=await processRun('bash',['run-stress-local.sh','--operational'],{cwd}).done;
+   report.blocks.push({name:'Авторизация, изоляция и длительная эксплуатация',
+    status:operational.code?'FAIL':'PASS',reason:operational.output});
   }
   report.screenshots=(await readdir(images).catch(()=>[])).filter(name=>/^[\w-]+\.png$/.test(name));
   if(await git('rev-parse','HEAD')!==sha)throw Error('Установленная версия изменилась в ходе проверки.');

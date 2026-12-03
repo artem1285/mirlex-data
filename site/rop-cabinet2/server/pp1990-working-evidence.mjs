@@ -13,8 +13,15 @@ export async function loadWorkingEvidence({pool,organizationId,year,operations})
  if(!rows.length)return {};
  if(rows.length!==1)return {reason:'VERIFIED_JOURNAL_EVIDENCE_AMBIGUOUS'};
  const snapshot=rows[0],journal=new Map(operations.map(r=>[r.id,r]));
- const bound=snapshot.source_ids.filter(id=>journal.has(id));
- if(!bound.length||bound.some(id=>journal.get(id).archived||snapshot.bindings?.[id]!==workingJournalBinding(journal.get(id))))
+ const sourceIds=new Set(snapshot.source_ids);
+ const bindings=snapshot.bindings;
+ if(!bindings||typeof bindings!=='object'||Array.isArray(bindings))
+  return {reason:'VERIFIED_JOURNAL_EVIDENCE_OUTDATED'};
+ const bound=new Set([...snapshot.source_ids.filter(id=>journal.has(id)),...Object.keys(bindings)]);
+ if(!bound.size||[...bound].some(id=>{
+  const operation=journal.get(id);
+  return !sourceIds.has(id)||!operation||operation.archived||bindings[id]!==workingJournalBinding(operation);
+ }))
   return {reason:'VERIFIED_JOURNAL_EVIDENCE_OUTDATED'};
  return {evidence:{...snapshot.evidence,sourceIds:snapshot.source_ids,organizationId,year,verified:true}};
 }

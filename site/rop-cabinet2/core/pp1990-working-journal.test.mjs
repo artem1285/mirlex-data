@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {prepareWorkingFee} from './pp1990-working-journal.mjs';
 import {reconcile1990Payments} from './pp1990-payment-balance.mjs';
 import {prepareProtectedReport} from './protected-report-preparation.mjs';
+import {random} from '../staging/stress-fixtures.mjs';
 
 const organizationId='test-org',year=2026,asOf='2026-12-02';
 const profile={id:organizationId,type:'legal',name:'Организация',legalForm:'ООО',inn:'1234567890',
@@ -213,4 +214,37 @@ test('official tyre evidence may distinguish coefficients within one catalog cla
  assert.equal(output.calculation.issues.length,0);
  assert.deepEqual(output.calculation.positions.map(r=>r.coefficient),[1,18]);
  assert.deepEqual(output.calculation.positions.map(r=>r.sourceIds),[['a'],['b']]);
+});
+
+test('seeded balances reconcile PP741, 742 and 1990 against an independent control',async()=>{
+ const seed=0x741742;
+ const next=random(seed);
+ for(let index=0;index<300;index++){
+  const exportKg=next(400),creditedCandidate=1+next(380);
+  try{
+   const source=operation('p','production','13.92.11.110',goods);
+   const recycling=confirmedRecycling('p',String(creditedCandidate));
+   if(exportKg)recycling.position.export={kg:String(exportKg),verified:true,documentId:'dt',
+    reference:'ДТ 1',exporter:'Самостоятельно'};
+   const evidence=reviewed([recycling.position],['p','dt',recycling.documentId],{
+    allocationControl:{evidence:[recycling.source],allocations:[recycling.allocation],serverReservationVerified:true}});
+   const output=prepare([source],{verifiedEvidence:evidence});
+   const base=1000-exportKg,required=base*30;
+   const credited=Math.min(required,creditedCandidate*100);
+   const remaining=required-credited;
+   const billed=Math.floor((remaining+50)/100);
+   assert.deepEqual(output.calculation.issues,[]);
+   assert.equal(output.calculation.requiredKg,required/100);
+   assert.equal(Number(output.calculation.remainingKg),remaining/100);
+   assert.equal(output.calculation.feeKopecks,String(billed*2025));
+   const drafts=await Promise.all(['PP741_APP1','PP742_APP1','PP1990_APP1'].map(form=>report(output,form)));
+   for(const draft of drafts)assert.equal(draft.status,'STAGING_PREPARED_REPORT',draft.reason);
+   const fields=drafts.map(draft=>Object.fromEntries(draft.draft.tables[0].rows[0].cells.map(cell=>[cell.key,cell.value])));
+   assert.equal(Number(fields[0].grossKg),1000);
+   assert.equal(Number(fields[0].obligationKg),base);
+   assert.equal(Number(fields[1].creditedKg),credited/100);
+   assert.equal(Number(fields[2].feeMassKg),billed);
+   assert.equal(Number(fields[2].feeRub)*100,billed*2025);
+  }catch(error){throw Error(JSON.stringify({seed,index,exportKg,creditedCandidate}),{cause:error});}
+ }
 });

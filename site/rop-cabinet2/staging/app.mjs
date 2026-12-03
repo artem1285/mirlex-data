@@ -1295,7 +1295,7 @@ function reportingSourceNotes(key,missingForms){
  return notes.length?notes:[node('p','За выбранный год нет данных, применимых к этой форме.')];
 }
 function prepareReport(id){
- const choices=isWorking()?(['PP741_APP2','PP1990_APP2'].includes(id)?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
+ const choices=isWorking()?(id==='PP741_APP2'?current.massReleaseChoices:id==='PP1990_APP2'?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
  let release;
  if(choices.length>1){
   release=node('select');

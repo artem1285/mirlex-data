@@ -20,7 +20,7 @@ import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
-import {savePreparedReport,saveReleaseMassReport,exportSavedReport} from '../server/report-workflow.mjs';
+import {savePreparedReport,exportSavedReport} from '../server/report-workflow.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
@@ -447,15 +447,15 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    return workContext(organizationId,state,payments,evidence,year);
   };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices}=await context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices}=await context();
    const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
    return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices})}:{}),
-    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
-    ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP741_APP2','PP1990_APP2']:[])
+    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+    ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
   }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
@@ -565,20 +565,13 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(release!==null&&!sessionId.test(release))throw blocked('INVALID_RELEASE_SCOPE',422);
    const reportRequest={organizationId,year,formId,reportId:release?formId+':'+release:formId,sourceIds:availableForms[formId]};
    if(req.method==='POST'){
-    const {reports,reportSources,releaseReports,releaseChoices}=await context();
-    const releaseId=release??(formId==='PP741_APP2'&&releaseChoices.length===1?releaseChoices[0].id:null);
-    const selected=releaseId&&Object.hasOwn(releaseReports,releaseId)?releaseReports[releaseId]:null;
-    if(formId==='PP741_APP2'){
-     const draft=selected?.input.massReport;
-     if(!draft)throw blocked('FORM_OUTSIDE_SCENARIO',422);
-     reportRequest.reportId=formId+':'+releaseId;
-     reportRequest.sourceIds=[...new Set(draft.tables.flatMap(table=>table.rows.flatMap(row=>row.sourceRefs)))];
-     const journalSources=await reportJournalSources({pool,organizationId,year,operations:scopedOperations,
-      sourceIds:reportRequest.sourceIds});
-     const saved=await saveReleaseMassReport({session,request:reportRequest,draft,authorize,database,journalSources});
-     return reply(res,saved.status==='STAGING_SAVED_REPORT'?201:422,saved);
-    }
-    const input=release?selected?.input:reports[formId];
+    const {reports,reportSources,releaseReports,massReleaseReports,massReleaseChoices}=await context();
+    const mass=formId==='PP741_APP2';
+    const choices=mass?massReleaseReports:releaseReports;
+    const releaseId=release??(mass&&massReleaseChoices?.length===1?massReleaseChoices[0].id:null);
+    const selected=releaseId&&Object.hasOwn(choices,releaseId)?choices[releaseId]:null;
+    if(releaseId)reportRequest.reportId=formId+':'+releaseId;
+    const input=releaseId?selected?.input:reports[formId];
     if(!input)throw blocked('FORM_OUTSIDE_SCENARIO',422);
     if(working)reportRequest.sourceIds=selected?.sourceIds??reportSources[formId];
     const journalSources=working&&reportRequest.sourceIds?await reportJournalSources({pool,organizationId,year,

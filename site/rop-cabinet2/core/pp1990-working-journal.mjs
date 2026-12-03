@@ -96,11 +96,11 @@ function requiredText(kg,percent){
 }
 
 export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],verifiedEvidence,asOf=new Date().toISOString().slice(0,10)}){
- const issues=[],records=[],reports={},reportSources={},releaseQuotes={},releaseReports={},releaseChoices=[];
+ const issues=[],records=[],reports={},reportSources={},releaseQuotes={},releaseReports={},releaseChoices=[],massReleaseReports={},massReleaseChoices=[];
  const fail=(reason,operationId=null)=>issues.push({reason,operationId});
  const empty={profile,records,record:{grossKg:'0',exportKg:'0'},
   calculation:{requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
-  reports,reportSources,releaseQuotes,releaseReports,releaseChoices};
+  reports,reportSources,releaseQuotes,releaseReports,releaseChoices,massReleaseReports,massReleaseChoices};
  if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
  const classificationById=new Map();
  if(verifiedEvidence?.classifications!==undefined){
@@ -229,8 +229,14 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  }
  if(profileReady)for(const rows of releases.values()){
   const releaseDate=rows[0].releaseDate;
-  const massReport=build741Draft({...context,appendix:2,rows,releaseDate});
+  const massInput={...context,appendix:2,rows,releaseDate};
+  const massReport=build741Draft(massInput);
   if(massReport.status==='BLOCKED')continue;
+  const releaseId=rows[0].id;
+  const choice={id:releaseId,reference:rows[0].releaseReference,date:releaseDate};
+  const sourceIds=[...new Set(rows.flatMap(row=>row.sourceRefs))];
+  massReleaseChoices.push(choice);
+  massReleaseReports[releaseId]={input:massInput,sourceIds};
   const input={...context,submissionDate:asOf,massReport,rateData:rates,
    rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,tyreEvidence:row.tyreEvidence,preReleasePaymentRouteVerified:true}))};
   const quote=build1990App2Draft(input);
@@ -240,15 +246,19 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    return sum+BigInt(rubles)*100n+BigInt(fraction.padEnd(2,'0'));
   },0n).toString();
   for(const row of rows)releaseQuotes[row.id]=kopecks;
-  const releaseId=rows[0].id;
-  releaseChoices.push({id:releaseId,reference:rows[0].releaseReference,date:releaseDate});
-  releaseReports[releaseId]={input,sourceIds:[...new Set([...rows.flatMap(row=>row.sourceRefs),...approved.sourceIds])]};
+  releaseChoices.push(choice);
+  releaseReports[releaseId]={input,sourceIds};
 
  }
  if(releaseChoices.length===1){
   const selected=releaseReports[releaseChoices[0].id];
   reports.PP1990_APP2=selected.input;
-  reportSources.PP1990_APP2=[...new Set([...selected.sourceIds,...approved.sourceIds])];
+  reportSources.PP1990_APP2=selected.sourceIds;
+ }
+ if(massReleaseChoices.length===1){
+  const selected=massReleaseReports[massReleaseChoices[0].id];
+  reports.PP741_APP2=selected.input;
+  reportSources.PP741_APP2=selected.sourceIds;
  }
  if(!calculationRows.length)return result;
  let experimentMassReport,experimentRecyclingReport;
