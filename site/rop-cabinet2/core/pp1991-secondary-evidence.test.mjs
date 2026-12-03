@@ -11,3 +11,9 @@ test('reject foreign and unverified evidence',()=>{assert.equal(run({...base,rec
 test('reject fractional and negative mass',()=>assert.equal(run({...base,receipts:[line({grams:'1.5'})]}).reason,'UNVERIFIED_SOURCE'));
 test('reject invalid reporting year',()=>assert.equal(run({...base,year:2026.5}).reason,'INVALID_CONTEXT'));
 test('big integer arithmetic exact',()=>{const r=run({organizationId:'org',year:2026,openingGrams:'999999999999999999999999',confirmedGrams:'0'});assert.equal(r.closingGrams,'999999999999999999999999')});
+
+test('malformed context fails closed instead of throwing',()=>{
+ for(const value of [null,undefined,[],42,'invalid']){
+  assert.deepEqual(run(value),{status:'BLOCKED',reason:'INVALID_CONTEXT',officialConfirmation:false});
+ }
+});
