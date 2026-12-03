@@ -606,3 +606,55 @@ test('PP1991 both declared material routes preserve production linkage and draft
   assert.equal((await app.state()).history.filter(x=>x.report_id.startsWith('PP1991_')).length,2);
  }finally{await browser.close();}
 });
+
+test('PP1991 technical dossiers support both procedures, multiple sites and scoped original copies',{timeout:120000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const app=await open(browser,'ООО Техническая оценка',['production'],{selected:['secondary']});
+  await app.button('Загрузка документов').click();
+  await app.area.getByLabel('Первичный документ').setInputFiles({name:'Паспорт линии.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% synthetic technical passport\n%%EOF')});
+  await app.button('Сохранить документ').click();
+  await app.area.getByText('Паспорт линии.pdf',{exact:true}).waitFor();
+  const original=(await app.state()).documents.find(d=>d.name==='Паспорт линии.pdf');
+  await app.go('reports');
+  const card=app.area.locator('details.mx-report').filter({has:app.area.locator('summary').getByText('Подтверждение возможности производства',{exact:true})});
+  for(const procedure of ['ROP','SHARE']){
+   if(await card.getAttribute('open')===null)await card.locator('summary').click();
+   await card.locator('select[name=technicalProcedure]').selectOption(procedure);
+   await card.locator('input[name=technicalDate]').fill('2026-12-01');
+   await card.locator('select[name=technicalMode]').selectOption(procedure==='ROP'?'onsite':'remote');
+   if(procedure==='SHARE')await card.getByLabel('Техническая возможность дистанционной оценки').check();
+   await card.getByRole('button',{name:'Добавить площадку',exact:true}).click();
+   const sites=card.getByRole('group',{name:'Производственная площадка',exact:true});
+   assert.equal(await sites.count(),2);
+   for(let i=0;i<2;i++){
+    const site=sites.nth(i);
+    for(const [label,value] of Object.entries({'Адрес площадки':'Площадка '+i,'ОКТМО':'12345678','Наименование оборудования':'Линия '+i,'Технологическая операция':'Изготовление','Производственная мощность':'100','Единица мощности':'кг/ч','Дата ввода в эксплуатацию':'2026-01-01','Наименование вторсырья':'Вторсырьё','ОКПД 2 вторсырья':'38.32.33','Наименование продукции':'Одеяла','ОКПД 2 продукции':'13.92.11.110'}))await site.getByLabel(label,{exact:true}).fill(value);
+   }
+   await card.getByRole('button',{name:'Добавить приложение',exact:true}).click();
+   await card.locator('select[name=technicalAttachmentDocument]').selectOption(original.id+':'+original.version);
+   const form='PP1991_'+procedure+'_TECHNICAL';
+   const pending=app.page.waitForResponse(r=>r.url().includes('form='+form)&&r.request().method()==='POST');
+   await card.getByRole('button',{name:'Сохранить техническую заявку',exact:true}).click();
+   const response=await pending;assert.equal(response.status(),201,await response.text());
+   const saved=await response.json();
+   assert.equal(saved.prepared.draft.fields.sites.length,2);
+   assert.equal(saved.prepared.draft.fields.assessmentMode,procedure==='ROP'?'onsite':'remote');
+   assert.equal(saved.prepared.draft.attachments[0].sha256,original.sha256);
+   assert.equal(saved.prepared.draft.fields.missingAttachments.length,6);
+   assert.equal(saved.prepared.draft.fields.registryExemption,null);
+   assert.equal(saved.prepared.canFileWithAuthority,false);
+   await app.page.getByText(/Сохранена версия 1. Недостающих основных приложений: 6/).waitFor();
+   await checkDeliverables(app,saved,{name:'ООО Техническая оценка'});
+   const invalid=await app.page.evaluate(async ({form,original})=>{
+    const url='/api/report?scenario=training&year=2026&form='+form;
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sites:[],attachments:[{documentId:original,version:1,kind:'equipmentTechnicalDocuments'}]})});
+    return r.status;
+   },{form,original:'00000000-0000-4000-8000-000000000000'});
+   assert.equal(invalid,404);
+  }
+  await app.page.reload();
+  await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
+  assert.equal((await app.state()).history.filter(x=>x.report_id.endsWith('_TECHNICAL')).length,2);
+ }finally{await browser.close();}
+});
