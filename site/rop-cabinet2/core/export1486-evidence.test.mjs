@@ -43,3 +43,9 @@ test("only new rows are returned, never previously reserved rows",()=>{
  assert.equal(r.reservations[0].grams,"750");
  assert.equal(r.lotTotals[0].grams,"1250");
 });
+
+test("reject whitespace-only organization scope even with no allocations",()=>{
+ const r=reserveExportEvidence({organizationId:"   ",allocations:[]});
+ assert.equal(r.status,"BLOCKED");
+ assert.equal(r.reason,"INVALID_CONTEXT");
+});
