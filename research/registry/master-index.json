@@ -1062,6 +1062,17 @@
       "status": "OFFICIAL_RPN_SOURCE_VERIFIED_COURT_ACT_PENDING_RESEARCH_ONLY",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY"
+    },
+    {
+      "path": "research/registry/radar-2026-12-03-wasteops001-tko-federal-operator-accounting-15956.json",
+      "cards": 1,
+      "existing_id": "IND-WASTEOPS-001",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "status": "RESEARCH_ONLY_PUBLISHED_MINISTRY_LETTER_PRIMARY_NPA_NOT_RECHECKED",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT_ONLY"
     }
   ],
   "permanent_id_policy": {
