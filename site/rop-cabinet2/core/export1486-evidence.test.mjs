@@ -20,3 +20,11 @@ test("large integer mass stays exact",()=>{
  const r=reserveExportEvidence({organizationId:"org1",allocations:[a({grams:"999999999999999999999999"})]});
  assert.equal(r.lotTotals[0].grams,"999999999999999999999999");
 });
+
+test("lot identity is normalized consistently with capacity reconciliation",()=>{
+ const r=reserveExportEvidence({organizationId:"org1",previouslyReserved:[a({lotId:" lot1 ",documentLine:"1",grams:"500"})],allocations:[a({lotId:"lot1",documentLine:"2",grams:"750"})]});
+ assert.equal(r.status,"STAGING");
+ assert.equal(r.lotTotals.length,1);
+ assert.equal(r.lotTotals[0].grams,"1250");
+ assert.equal(r.reservations[0].lotId,"lot1");
+});
