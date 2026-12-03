@@ -4,6 +4,7 @@ import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journ
 import {year} from './scenario.mjs';
 
 export const activities=['production','packaging','eaeu','nonEaeu'];
+export const journalOperationLimit=10000;
 export const flags=['export','secondary','recycling'];
 const operationTypes=[...activities,...flags,'payment'];
 const goodsByCode=new Map(),packagingByCode=new Map();
@@ -51,14 +52,18 @@ export function normalizeOperation(input,profile,reportYear=year){
   name:match?.name??input.name.trim(),date:input.date,reportYear};
 }
 
-export function workContext(organizationId,state,confirmedPayments=[],workingEvidence={},reportYear=year){
+export function workingProfile(organizationId,state){
  const {profileDetails:details}=state;
- const operations=workingPeriod(state,reportYear).filter(entry=>!entry.archived);
  const selected=details.activities??[];
- const profile={id:organizationId,type:details.inn?.length===12?'ip':'legal',name:state.name,
+ return {id:organizationId,type:details.inn?.length===12?'ip':'legal',name:state.name,
   ...details,activities:selected,flags:details.flags??[],
   roles:[...(selected.some(x=>x==='production'||x==='packaging')?['producer']:[]),
    ...(selected.some(x=>x==='eaeu'||x==='nonEaeu')?['importer']:[])]};
+}
+
+export function workContext(organizationId,state,confirmedPayments=[],workingEvidence={},reportYear=year){
+ const operations=workingPeriod(state,reportYear).filter(entry=>!entry.archived);
+ const profile=workingProfile(organizationId,state);
  const totals={};
  let payments=0n;
  for(const entry of operations){

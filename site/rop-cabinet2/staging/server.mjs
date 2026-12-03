@@ -22,7 +22,7 @@ import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
 import {loadWorkingPayments} from '../server/pp1990-working-payments.mjs';
-import {activities,flags,findProductionGoods,normalizeOperation,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
+import {activities,flags,journalOperationLimit,workingProfile,findProductionGoods,normalizeOperation,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
 import {availableForms,scenarioContext,scenarios,year as defaultYear} from './scenario.mjs';
 
 const require=createRequire(import.meta.url);
@@ -30,8 +30,9 @@ const {Pool}=require(process.env.MIRLEX_PG_PACKAGE||'pg');
 if(!process.env.MIRLEX_STAGING_DATABASE_URL)throw Error('MIRLEX_STAGING_DATABASE_URL is required');
 const schema=process.env.MIRLEX_STAGING_SCHEMA;
 if(schema!==undefined&&schema!=='cabinet2_staging')throw Error('INVALID_STAGING_SCHEMA');
-const pool=new Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL,max:5,
+const pool=new Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL,max:5,connectionTimeoutMillis:5000,
  ...(schema?{options:'-c search_path=cabinet2_staging'}:{})});
+pool.on('error',()=>console.error('STAGING_DATABASE_CONNECTION_LOST'));
 if(schema&&(await pool.query('select current_schema() as name')).rows[0].name!==schema)
  throw Error('STAGING_SCHEMA_REQUIRED');
 if((await pool.query('select current_database() as name')).rows[0].name!=='mirlex_cabinet2_test')throw Error('TEST_DATABASE_REQUIRED');
@@ -220,13 +221,13 @@ const server=http.createServer(async(req,res)=>{
    if(!file)throw blocked('INVALID_JOURNAL_FILE',422);
    const proof=journalProof(file,organizationId,year,state.version);
    if(data.proof!==undefined&&data.proof!==proof)throw blocked('STATE_CONFLICT',409);
-   const profile=workContext(organizationId,state,[],{},year).profile;
+   const profile=workingProfile(organizationId,state);
    let rows;
    try{rows=await prepareJournalImport(file.buffer,{profile,operations:state.operations,year,operationYear,normalizeOperation});}
    catch{throw blocked('INVALID_JOURNAL_FILE',422);}
-   const ready=rows.length>0&&rows.every(row=>row.operation)&&state.operations.length+rows.length<=1000;
+   const ready=rows.length>0&&rows.every(row=>row.operation)&&state.operations.length+rows.length<=journalOperationLimit;
    if(data.proof===undefined)return reply(res,200,{rows,proof:ready?proof:null,
-    issue:!rows.length?'В книге нет строк операций.':state.operations.length+rows.length>1000?'Превышен лимит журнала в 1000 операций.':null});
+    issue:!rows.length?'В книге нет строк операций.':state.operations.length+rows.length>journalOperationLimit?'Превышен лимит журнала в '+journalOperationLimit+' операций.':null});
    if(!ready)throw blocked('INVALID_JOURNAL_FILE',422);
    if(!await authorize({organizationId,year,subjectId:session.subjectId,permission:'rop:document:write'}))
     throw blocked('FORBIDDEN',403);
@@ -310,7 +311,7 @@ const server=http.createServer(async(req,res)=>{
    if(edit.id!=null&&!existing)throw blocked('OPERATION_NOT_FOUND',404);
    if(existing?.archived)throw blocked('OPERATION_ARCHIVED',422);
    if(edit.archive===true&&!existing)throw blocked('OPERATION_NOT_FOUND',404);
-   const profile=workContext(organizationId,state,[],{},year).profile;
+   const profile=workingProfile(organizationId,state);
    if(existing){
     if(activities.includes(existing.type))profile.activities=[...profile.activities,existing.type];
     if(flags.includes(existing.type))profile.flags=[...profile.flags,existing.type];
@@ -340,7 +341,7 @@ const server=http.createServer(async(req,res)=>{
    if(!snapshot.archived&&duplicatesWorkingSource(snapshot,workingPeriod(state,year)))
     throw blocked('DUPLICATE_OPERATION_LINE',422);
    const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
-   if(operations.length>1000)throw blocked('OPERATIONS_LIMIT',422);
+   if(operations.length>journalOperationLimit)throw blocked('OPERATIONS_LIMIT',422);
    const result=await pool.query(`with updated as (
     update mirlex2_demo_scenario set operations=$2::jsonb,version=version+1 where organization_id=$1 and version=$3 returning version
    ) insert into mirlex2_operation_history(organization_id,operation_id,version,snapshot)
