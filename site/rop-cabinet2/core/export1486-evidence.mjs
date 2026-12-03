@@ -10,9 +10,10 @@ export function reserveExportEvidence({organizationId, allocations, previouslyRe
   const documentKey=key([organizationId,a.documentType,a.documentNumber.trim(),a.documentLine.trim()]);
   if(seen.has(documentKey))return blocked("DOCUMENT_LINE_REUSED");
   seen.add(documentKey);
-  const lotKey=key([organizationId,a.lotId]);
+  const normalizedLotId=a.lotId.trim();
+  const lotKey=key([organizationId,normalizedLotId]);
   totals.set(lotKey,(totals.get(lotKey)||0n)+BigInt(a.grams));
-  if(allocations.includes(a))result.push({documentKey,lotId:a.lotId,grams:a.grams});
+  if(allocations.includes(a))result.push({documentKey,lotId:normalizedLotId,grams:a.grams});
  }
  return {status:"STAGING",reservations:result,lotTotals:[...totals].map(([lotKey,grams])=>({lotKey,grams:grams.toString()})),publicationAllowed:false,requiresPersistentTransaction:true};
 }
