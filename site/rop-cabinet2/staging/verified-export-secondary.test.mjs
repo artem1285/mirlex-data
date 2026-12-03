@@ -60,6 +60,12 @@ test('PostgreSQL publishes, replaces, invalidates and revokes reviewed movements
   mismatchedDecision.versions.decision='r2';
   await assert.rejects(publish(null,mismatchedDecision),{reason:'SECONDARY_DECISION_VERSION_MISMATCH'});
   assert.equal((await calculation()).calculation.requiredKg,300);
+  const duplicateExportLine=makeReview('40');
+  const exportLine=duplicateExportLine.positions[0].exportReview.lines[0];
+  exportLine.grams='20000';
+  duplicateExportLine.positions[0].exportReview.lines.push({...exportLine,documentNumber:' N1 ',documentLine:' 1 '});
+  await assert.rejects(publish(null,duplicateExportLine),{reason:'DOCUMENT_LINE_REUSED'});
+  assert.equal((await calculation()).calculation.requiredKg,300);
   const first=await publish(null,makeReview('40'));
   assert.equal((await calculation()).calculation.requiredKg,288);
   const contenders=await Promise.allSettled([publish(first.revision,makeReview('200',true)),
