@@ -17,7 +17,8 @@ export function createMirlexAuth(origin,organizations,transport=fetch){
   const response=await send('organizations',{headers:{authorization:'Bearer '+token}});
   if(response.status===401||response.status===403)return null;
   if(!response.ok)throw Error('MIRLEX_AUTH_UNAVAILABLE');
-  const {organizations:items}=await response.json();
+  const payload=await response.json();
+  const items=payload?.organizations;
   if(!Array.isArray(items)||items.length!==1||!allowed.has(items[0]?.id))return null;
   return {organizationId:'mirlex:'+items[0].id,subjectId:'session:'+createHash('sha256').update(token).digest('hex')};
  }
@@ -29,7 +30,8 @@ export function createMirlexAuth(origin,organizations,transport=fetch){
     body:JSON.stringify({email:email.trim(),password})});
    if([400,401,403].includes(response.status))return null;
    if(!response.ok)throw Error('MIRLEX_AUTH_UNAVAILABLE');
-   const {session_token:token}=await response.json();
+   const payload=await response.json();
+   const token=payload?.session_token;
    if(!await resolve(token))return null;
    return token;
   },
