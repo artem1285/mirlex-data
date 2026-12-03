@@ -35,7 +35,9 @@ trap 'diag "command failed line $LINENO: $BASH_COMMAND"' ERR
 step=preflight
 ((EUID==0)) || fail 'Run as root'
 for cmd in nginx systemctl curl python3 grep awk cp mktemp install; do command -v "$cmd" >/dev/null || fail "Missing $cmd"; done
-[[ -f "$nginx_file" && ! -L "$nginx_file" ]] || fail 'Expected regular nginx site file (symlinks require separate review)'
+[[ -f "$nginx_file" ]] || fail 'NGINX site file missing'
+nginx_file=$(readlink -f -- "$nginx_file")
+[[ "$nginx_file" == /etc/nginx/sites-available/* || "$nginx_file" == /etc/nginx/sites-enabled/* ]] || fail 'Unexpected nginx configuration target'
 systemctl is-active --quiet nginx && systemctl is-active --quiet "$unit" || fail 'Services not active'
 [[ $(curl -fsS --noproxy '*' http://127.0.0.1:3000/healthz) == '{"status":"ok"}' ]] || fail 'Local backend healthz failed'
 [[ $(systemctl show "$unit" -p User --value) == mirlex_cab2_stage ]] || fail 'Unexpected service identity'
@@ -81,7 +83,7 @@ routes="""    location = /rop-cabinet2 { return 308 /rop-cabinet2/; }
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_cookie_path / /rop-cabinet2/;
+        # Preserve __Host- session cookie Path=/; rewriting breaks browser validation.
         proxy_hide_header X-Frame-Options;
         add_header X-Content-Type-Options nosniff always;
     }
