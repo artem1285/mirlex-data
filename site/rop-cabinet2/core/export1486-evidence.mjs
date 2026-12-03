@@ -3,7 +3,7 @@ const validMass = x => typeof x === "string" && /^\d{1,24}$/.test(x) && BigInt(x
 const key = parts => JSON.stringify(parts);
 export function reserveExportEvidence(context) {
  const blocked = reason => ({status:"BLOCKED",reason,publicationAllowed:false});
- if(!context||typeof context!=="object"||Array.isArray(context))return blocked("INVALID_CONTEXT");
+ if(!context||typeof context!=="object"||Array.isArray(context)||![Object.prototype,null].includes(Object.getPrototypeOf(context)))return blocked("INVALID_CONTEXT");
  const {organizationId,allocations,previouslyReserved=[]}=context;
  if(typeof organizationId!=="string"||!organizationId.trim()||!Array.isArray(allocations)||!Array.isArray(previouslyReserved))return blocked("INVALID_CONTEXT");
  const seen=new Set(), totals=new Map(), result=[];
