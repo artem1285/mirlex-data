@@ -1,0 +1,67 @@
+{
+  "id": "IND-NVOSPAY-001",
+  "record_date": "2026-12-03",
+  "sector": "I–III category facilities / NVOS payments; I category automatic monitoring",
+  "contour": "NVOS / external equipment damage / temporary relief",
+  "status": "RESEARCH_ONLY_OFFICIAL_PUBLICATION_METADATA_VERIFIED_FULL_TEXT_GARANT_OFFICIAL_DIRECT_READ_PENDING",
+  "score": {
+    "rarity": 22,
+    "enterprise_risk": 25,
+    "repeatability": 14,
+    "commercial_diagnostic_value": 20,
+    "novelty_to_core": 10,
+    "total": 91
+  },
+  "document": {
+    "number": "ПП РФ от 28.11.2026 № 1621",
+    "official_publication_date": "2026-11-30",
+    "official_publication_number": "0001202611300066",
+    "official_url": "https://publication.pravo.gov.ru/document/0001202611300066",
+    "full_text_read_url": "https://www.garant.ru/products/ipo/prime/doc/415271399/",
+    "legal_effective_date": "2026-11-30",
+    "official_text_direct_read": false
+  },
+  "legal_basis": [
+    "ПП РФ № 1621, пункты 2–4",
+    "ПП РФ № 353, приложение № 8, новые пункты 11–15",
+    "ПП РФ № 779, новый пункт 32",
+    "ФЗ № 7-ФЗ, статьи 16.3, 31.1, 31.2, 67, 69.2",
+    "ПП РФ № 881"
+  ],
+  "physical_chain": "external hostile action → damage to industrial or pollution-control equipment/infrastructure → stoppage or reduced output and repair → excess emissions/discharges/waste or flaring → evidence of causation → selective coefficient 0 for qualifying excess quantities → NVOS declaration with evidence; for category I, automatic monitoring deadline extension if 2026–2028",
+  "evidence": "Published legal text at GARANT 2026-12-02 and official publication identifier; exact affected facility, incident, damage and causation must be individually proved",
+  "limits": "Special exception only for listed external actions and causally linked excess. It does NOT waive all NVOS payments and is not a general exemption for ordinary breakdowns; not applicable automatically to DVOС landfill-location dispute.",
+  "risk": "Incorrectly paying enhanced rates on eligible excess after qualifying damage, or unlawfully applying coefficient 0 without evidence; missed notification deadlines and permit changes",
+  "red_flag": "Damage to treatment/industrial equipment caused by hostile external action, but NVOS calculations, KER, DVOС, PEK, licence and SAKV schedules were not reconciled",
+  "diagnostic_questions": [
+    "Было ли документально подтверждено внешнее воздействие и повреждение оборудования или инфраструктуры?",
+    "Какие конкретные превышения выбросов, сбросов или размещения отходов причинно связаны с повреждением?",
+    "Истекает ли срок создания САКВ в 2026–2028 годах и подано ли уведомление с подтверждающими документами?"
+  ],
+  "mirlex_checks": [
+    "Check criminal case initiation or victim recognition or technical accident investigation report",
+    "Separate ordinary chargeable pollution from qualifying excess directly caused by external event",
+    "Check notification within 30 calendar days from documentary proof or 60 calendar days from entry into force for pre-existing incidents",
+    "Check possible 2-year extension for category I automatic monitoring and 12-month document change window"
+  ],
+  "related_ids": [
+    "IND-NVOSPAY-001",
+    "IND-ACCIDENT-001"
+  ],
+  "services": [
+    "NVOS payment audit",
+    "SAKV and KER compliance audit",
+    "Incident evidence dossier and regulatory notification"
+  ],
+  "hypotheses": [
+    {
+      "status": "HYPOTHESIS_UNVERIFIED",
+      "text": "A new client diagnostic pathway may arise from documented damage and causation evidence; test on verified practical cases."
+    }
+  ],
+  "expert_scope": {
+    "ECO_EXPERT": "RESEARCH_ONLY",
+    "ROP_EXPERT": "REFERRAL_ONLY"
+  },
+  "dedup_key": "PP-2026-11-28-1621-NVOS-EXTERNAL-DAMAGE"
+}
