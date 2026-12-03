@@ -211,8 +211,18 @@ test('Two batches of 500, concurrent tabs, lost response and journal performance
    registrationDocument:'Лист записи',okved:'13.92',okato:'12345678',oktmo:'12345678',
    phone:'+70000000000',preparerPosition:'Эколог'}))await firstArea.locator('[name="'+name+'"]').fill(value);
   await firstArea.locator('[value=production]').check();
+  await firstArea.locator('[value=packaging]').check();
   await firstArea.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
   await firstArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await firstArea.getByRole('button',{name:'Платежи',exact:true}).click();
+  await firstArea.getByRole('button',{name:'＋ Добавить',exact:true}).click();
+  const amount=firstArea.locator('[name=quantity]');
+  await amount.fill('99999999.99');
+  assert.equal(await amount.evaluate(input=>input.checkValidity()),true);
+  await amount.fill('100000000');
+  assert.equal(await amount.evaluate(input=>input.validity.rangeOverflow),true);
+  await firstArea.getByRole('button',{name:'Отмена',exact:true}).click();
+  await firstArea.getByRole('button',{name:'Журнал',exact:true}).click();
   const second=await context.newPage();
   second.setDefaultTimeout(15000);
   await second.goto(base);
@@ -315,11 +325,15 @@ test('Two batches of 500, concurrent tabs, lost response and journal performance
   });
   await measure('edit1000',async()=>{
    await firstArea.getByRole('button',{name:'Изменить',exact:true}).click();
+   await firstArea.locator('[name=type]').selectOption('packaging');
+   await firstArea.locator('[name=code]').fill('16.24.11.110');
    await firstArea.locator('[name=quantity]').fill('11');
    await firstArea.getByRole('button',{name:'Сохранить операцию',exact:true}).click();
    await first.locator('#status').getByText('Операция сохранена.').waitFor();
   });
-  assert.equal((await readState()).state.operations.find(row=>row.reference==='Накладная 1000').quantity,'11');
+  const changed=(await readState()).state.operations.find(row=>row.reference==='Накладная 1000');
+  assert.deepEqual([changed.type,changed.code,changed.quantity],['packaging','16.24.11.110','11']);
+  assert.equal(changed.documentId,snapshot.state.operations.find(row=>row.reference==='Накладная 1000').documentId);
   await measure('calculation1000',async()=>{
    await first.locator('[data-section=calculation]').click();
    await firstArea.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();

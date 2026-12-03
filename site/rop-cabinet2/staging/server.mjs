@@ -70,7 +70,8 @@ const dateValue=value=>{
  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
 };
 function contractSnapshot(input){
- const text=(key,maximum)=>typeof input?.[key]==='string'&&input[key].trim().length>0&&input[key].trim().length<=maximum;
+ const text=(key,maximum)=>typeof input?.[key]==='string'&&input[key].trim().length>0&&input[key].trim().length<=maximum&&
+  !/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(input[key]);
  if(!text('number',80)||!text('partyName',150)||!text('partyInn',12)||
     !/^(?:\d{10}|\d{12})$/.test(input.partyInn.trim())||!dateValue(input.date)||
     !dateValue(input.start)||!dateValue(input.end)||input.start>input.end)return null;

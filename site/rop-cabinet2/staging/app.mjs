@@ -607,10 +607,10 @@ function contractDocuments(){
   const snapshot=entry?.snapshot??{};
   const submit=node('button','Сохранить договор');
   submit.type='submit';
-  const form=node('form',null,field('Номер договора','number',snapshot.number??''),
+  const form=node('form',null,requisite('Номер договора','number',snapshot.number??'',{maxLength:80}),
    field('Дата договора','date',snapshot.date??'','date'),
    field('Действует с','start',snapshot.start??'','date'),field('Действует по','end',snapshot.end??'','date'),
-   field('Контрагент','partyName',snapshot.partyName??''),field('ИНН контрагента','partyInn',snapshot.partyInn??''),
+   field('Контрагент','partyName',snapshot.partyName??''),requisite('ИНН контрагента','partyInn',snapshot.partyInn??'',{maxLength:12,pattern:'[0-9]{10}|[0-9]{12}'}),
    node('label','Оригинал договора',selectField('documentId',[['','Оригинал не выбран'],...documents.map(item=>[item.id,item.name])],snapshot.original?.id??'')),submit);
   form.addEventListener('submit',async event=>{
    event.preventDefault();
@@ -899,8 +899,10 @@ function operationEditor(entry,allowed,cancel){
  const quantity=field('Количество, кг или руб. для платежа','quantity',entry?.quantity??'','number');
  const quantityInput=quantity.querySelector('input');
  const updateQuantityUnit=()=>{
-  quantityInput.step=select.value==='payment'?0.01:1;
-  quantityInput.min=select.value==='payment'?0.01:1;
+  const payment=select.value==='payment';
+  quantityInput.step=payment?0.01:1;
+  quantityInput.min=payment?0.01:1;
+  quantityInput.max=payment?99999999.99:99999999;
  };
  select.addEventListener('change',updateQuantityUnit);
  updateQuantityUnit();

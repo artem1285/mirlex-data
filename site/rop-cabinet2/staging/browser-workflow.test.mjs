@@ -278,6 +278,15 @@ test('contracts retain original, counterparty and exact linked revision across e
  const data={number:'У-762/26',date:'2026-01-10',start:'2026-01-10',end:'2026-12-29',
   partyName:'ООО Переработка',partyInn:'1234567890',version:0};
  assert.equal((await put(client,path,{...data,partyInn:'not-an-inn'})).status,422);
+ for(const input of [
+  {number:''},{number:'я'.repeat(81)},{number:'Дог\u0000овор'},
+  {partyName:' '},{partyName:'я'.repeat(151)},{partyName:'Партнёр\ud800'},
+  {partyInn:'12345678901'},{date:'2026-02-29'},{start:'2026-04-31'},{end:'2026-01-09'}
+ ]){
+  const rejected=await put(client,path,{...data,...input});
+  assert.equal(rejected.status,422,JSON.stringify(input));
+  assert.equal((await rejected.json()).reason,'INVALID_CONTRACT');
+ }
  const creation=await put(client,path,data);
  assert.equal(creation.status,201,await creation.clone().text());
  const {id}=await creation.json();

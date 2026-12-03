@@ -120,7 +120,8 @@ async function run(){
   for(const [name,files,pattern] of [
    ['Адаптивность пяти разделов',['browser-layout.test.mjs'],'CSS px'],
    ['Пять разделов и восемь вкладок учёта',['browser-layout.test.mjs'],'Организация →|lookup|F001–F010'],
-   ['Карточка Word, импорт Excel и скачивание отчёта',['work-file-browser.test.mjs'],'.*'],
+   ['Проверка API кабинета и договоров',['browser-workflow.test.mjs'],'.*'],
+   ['Карточки Word, журнал до 1000 строк, повторный вход и выгрузка',['work-file-browser.test.mjs'],'.*'],
    ['Границы Word и Excel, форматы и поля',['work-file-stress.test.mjs'],'.*'],
    ['Модель переходов кабинета, 1296 последовательностей',['work-transition.test.mjs'],'.*'],
    ['Серверная матрица 120 профилей',['final-core.test.mjs'],'.*'],
