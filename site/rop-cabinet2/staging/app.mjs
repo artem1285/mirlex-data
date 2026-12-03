@@ -1424,31 +1424,34 @@ function technicalDossierEditor(){
  const sites=node('div'),attachments=node('div');
  const inputs=(spec)=>spec.map(([key,label,optional])=>{const wrapper=field(label,key,'',key==='commissioningDate'?'date':'text');const input=wrapper.querySelector('input');input.required=!optional;return {key,wrapper,input};});
  const read=items=>Object.fromEntries(items.map(({key,input})=>[key,input.value.trim()]));
+ const fill=(fields,values={})=>{for(const {key,input} of fields)input.value=values[key]??'';};
  let serial=0;
- function collection(title,spec,min=1){
+ function collection(title,spec,min=1,initial=null){
   const area=node('div'),rows=[];
-  const add=()=>{
-   const fields=inputs(spec),id='item-'+(++serial);
+  const add=(values={})=>{
+   const fields=inputs(spec),id=values.id||'item-'+(++serial);fill(fields,values);
    const item={id,fields};
    const remove=button('Удалить '+title,()=>{if(rows.length<=min)return;rows.splice(rows.indexOf(item),1);wrapper.remove();});
    const wrapper=node('fieldset',null,node('legend',title),...fields.map(f=>f.wrapper),remove);
    rows.push(item);area.append(wrapper);
   };
-  for(let i=0;i<min;i++)add();
+  if(Array.isArray(initial)&&initial.length)initial.forEach(add);
+  else for(let i=0;i<min;i++)add();
   return {element:node('div',null,area,button('Добавить '+title,add)),read:()=>rows.map(r=>({id:r.id,...read(r.fields)}))};
  }
  const siteRows=[];
- function addSite(){
-  const id='site-'+(++serial);
+ function addSite(values={}){
+  const id=values.id||'site-'+(++serial);
   const fields=inputs([['address','Адрес площадки'],['oktmo','ОКТМО'],['cadastralNumber','Кадастровый номер (при наличии)',true],['recyclerRegistryNumber','Номер записи реестра утилизаторов (при наличии)',true]]);
-  const license=selectField('technicalLicense',[['no','Не требуется'],['yes','Требуется']],'no');
+  fill(fields,values);
+  const license=selectField('technicalLicense',[['no','Не требуется'],['yes','Требуется']],values.licenseRequired?'yes':'no');
   const licenses=field('Номера реестровых записей лицензий / разрешений (через точку с запятой)','technicalLicenseNumbers','');
-  const licenseInput=licenses.querySelector('input');
+  const licenseInput=licenses.querySelector('input');licenseInput.value=(values.licenseRegistryNumbers??[]).join(';');
   const syncLicense=()=>{licenses.hidden=license.value!=='yes';licenseInput.disabled=licenses.hidden;licenseInput.required=!licenses.hidden;};
   license.addEventListener('change',syncLicense);syncLicense();
-  const equipment=collection('оборудование',[['name','Наименование оборудования'],['operation','Технологическая операция'],['capacity','Производственная мощность'],['capacityUnit','Единица мощности'],['commissioningDate','Дата ввода в эксплуатацию']]);
-  const materials=collection('сырьё',[['name','Наименование вторсырья'],['okpd2','ОКПД 2 вторсырья']]);
-  const products=collection('продукцию',[['name','Наименование продукции'],['okpd2','ОКПД 2 продукции']]);
+  const equipment=collection('оборудование',[['name','Наименование оборудования'],['operation','Технологическая операция'],['capacity','Производственная мощность'],['capacityUnit','Единица мощности'],['commissioningDate','Дата ввода в эксплуатацию']],1,values.equipment);
+  const materials=collection('сырьё',[['name','Наименование вторсырья'],['okpd2','ОКПД 2 вторсырья']],1,values.materials);
+  const products=collection('продукцию',[['name','Наименование продукции'],['okpd2','ОКПД 2 продукции']],1,values.products);
   const item={read:()=>({id,...read(fields),licenseRequired:license.value==='yes',licenseRegistryNumbers:license.value==='yes'?licenseInput.value.split(';').map(x=>x.trim()).filter(Boolean):[],equipment:equipment.read(),materials:materials.read(),products:products.read()})};
   const panel=node('fieldset',null,node('legend','Производственная площадка'),...fields.map(f=>f.wrapper),node('label','Лицензии / разрешения',license),licenses,equipment.element,materials.element,products.element,button('Удалить площадку',()=>{if(siteRows.length<=1)return;siteRows.splice(siteRows.indexOf(item),1);panel.remove();}));
   siteRows.push(item);sites.append(panel);
@@ -1460,15 +1463,41 @@ function technicalDossierEditor(){
  ['operatingModesHoursAndStaff','Режим работы, часы, персонал'],['productSpecifications','Документация продукции'],['energyMeterDocumentsIfInstalled','Документы приборов учёта'],
  ['staffList','Список персонала'],['premisesRightsOrEgrnReferences','Права на помещения / сведения ЕГРН'],['additional','Дополнительный документ']];
  const attachmentRows=[];
- function addAttachment(){
-  const type=selectField('technicalAttachmentKind',attachmentKinds,attachmentKinds[0][0]);
-  const document=selectField('technicalAttachmentDocument',[['','Выберите документ'],...current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version])],'');document.required=true;
+ function addAttachment(values={}){
+  const type=selectField('technicalAttachmentKind',attachmentKinds,values.kind||attachmentKinds[0][0]);
+  const document=selectField('technicalAttachmentDocument',[['','Выберите документ'],...current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version])],values.documentId?values.documentId+':'+values.version:'');document.required=true;
   const item={read:()=>{const [documentId,version]=document.value.split(':');return {documentId,version:Number(version),kind:type.value};}};
   const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();}));
   attachmentRows.push(item);attachments.append(panel);
  }
+ const versions=node('select');versions.setAttribute('aria-label','Сохранённая версия технической заявки');
+ const refreshVersions=()=>{
+  const formId='PP1991_'+procedure.value+'_TECHNICAL';
+  versions.replaceChildren(node('option','Выберите сохранённую версию'));
+  versions.firstChild.value='';
+  for(const entry of (current.history??[]).filter(h=>h.report_id===formId)){
+   const option=node('option','Версия '+entry.version+' · '+String(entry.created_at??'').slice(0,10));
+   option.value=String(entry.version);versions.append(option);
+  }
+ };
+ procedure.addEventListener('change',refreshVersions);refreshVersions();
+ const reopen=button('Открыть для редактирования',async()=>{
+  if(!versions.value||!sameScope())return;
+  reopen.disabled=true;
+  try{
+   const response=await request(endpoint('report',{form:'PP1991_'+procedure.value+'_TECHNICAL',version:versions.value,format:'json'},selected));
+   const draft=response?.payload?.prepared?.draft;
+   if(!sameScope())return;
+   if(response?.payload?.prepared?.formId!=='PP1991_'+procedure.value+'_TECHNICAL'||draft?.status!=='STAGING_DECLARED_TECHNICAL_DRAFT'||draft.organizationId!==owner||draft.year!==year||!Array.isArray(draft.fields?.sites)||!Array.isArray(draft.attachments))throw Error('Сохранённая версия не соответствует выбранной заявке.');
+   dateInput.value=draft.applicationDate;mode.value=draft.fields.assessmentMode;
+   capability.checked=draft.fields.remoteAssessmentCapability===true;syncMode();
+   sites.replaceChildren();siteRows.splice(0);draft.fields.sites.forEach(addSite);
+   attachments.replaceChildren();attachmentRows.splice(0);draft.attachments.forEach(addAttachment);
+   status.textContent='Открыта версия '+versions.value+'. Изменения будут сохранены новой версией.';
+  }catch(error){if(sameScope())showError(error);}finally{reopen.disabled=false;}
+ });
  const save=node('button','Сохранить техническую заявку');save.type='submit';
- const form=node('form',null,node('label','Процедура технической заявки',procedure),dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',addAttachment),save);
+ const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',addAttachment),save);
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(!sameScope())return;
   save.disabled=true;
