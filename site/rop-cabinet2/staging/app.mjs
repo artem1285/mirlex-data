@@ -9,7 +9,7 @@ if(root.dataset.authenticatedOnly==='true'){
  for(const option of [...selector.options])if(option.value!=='work')option.remove();
 }else if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
 const sections=[...root.querySelectorAll('[data-section]')];
-const formNames={PP1991_ROP_APP1:'Предварительный баланс · понижающий коэффициент РОП',PP1991_SHARE_APP1:'Предварительный баланс · доля вторсырья',PP1486_APP1:'Сведения о декларациях на товары · приложение № 1',PP1486_APP2:'Сведения о CN 23 · приложение № 2',PP1486_APP3:'Сведения о статистических формах · приложение № 3',PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
+const formNames={PP1991_ROP_TECHNICAL:'Техническая заявка · РОП',PP1991_SHARE_TECHNICAL:'Техническая заявка · доля вторсырья',PP1991_ROP_APP1:'Предварительный баланс · понижающий коэффициент РОП',PP1991_SHARE_APP1:'Предварительный баланс · доля вторсырья',PP1486_APP1:'Сведения о декларациях на товары · приложение № 1',PP1486_APP2:'Сведения о CN 23 · приложение № 2',PP1486_APP3:'Сведения о статистических формах · приложение № 3',PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
 const stateErrors={ORGANIZATION_CONTEXT_CHANGED:'Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',
@@ -1403,6 +1403,77 @@ function prepareReport(id){
  row.dataset.reportForm=id;
  return row;
 }
+
+function technicalDossierEditor(){
+ const selected=kind,year=workingYear,owner=current.profile.id;
+ const sameScope=()=>selected===kind&&year===workingYear&&current?.profile.id===owner;
+ const procedure=selectField('technicalProcedure',[['ROP','Понижающий коэффициент РОП'],['SHARE','Подтверждение доли вторсырья']],'ROP');
+ const mode=selectField('technicalMode',[['onsite','Выездная'],['remote','Дистанционная']],'onsite');
+ const capability=node('input');capability.type='checkbox';
+ const capabilityLabel=node('label','Техническая возможность дистанционной оценки',capability);
+ const syncMode=()=>{capabilityLabel.hidden=mode.value!=='remote';capability.disabled=capabilityLabel.hidden;capability.required=!capability.disabled;};
+ mode.addEventListener('change',syncMode);syncMode();
+ const dateField=field('Дата заявки','technicalDate',year+'-12-01','date');
+ const dateInput=dateField.querySelector('input');dateInput.min=year+'-01-01';dateInput.max=year+'-12-31';
+ const sites=node('div'),attachments=node('div');
+ const inputs=(spec)=>spec.map(([key,label,optional])=>{const wrapper=field(label,key,'',key==='commissioningDate'?'date':'text');const input=wrapper.querySelector('input');input.required=!optional;return {key,wrapper,input};});
+ const read=items=>Object.fromEntries(items.map(({key,input})=>[key,input.value.trim()]));
+ let serial=0;
+ function collection(title,spec,min=1){
+  const area=node('div'),rows=[];
+  const add=()=>{
+   const fields=inputs(spec),id='item-'+(++serial);
+   const item={id,fields};
+   const remove=button('Удалить '+title,()=>{if(rows.length<=min)return;rows.splice(rows.indexOf(item),1);wrapper.remove();});
+   const wrapper=node('fieldset',null,node('legend',title),...fields.map(f=>f.wrapper),remove);
+   rows.push(item);area.append(wrapper);
+  };
+  for(let i=0;i<min;i++)add();
+  return {element:node('div',null,area,button('Добавить '+title,add)),read:()=>rows.map(r=>({id:r.id,...read(r.fields)}))};
+ }
+ const siteRows=[];
+ function addSite(){
+  const id='site-'+(++serial);
+  const fields=inputs([['address','Адрес площадки'],['oktmo','ОКТМО'],['cadastralNumber','Кадастровый номер (при наличии)',true],['recyclerRegistryNumber','Номер записи реестра утилизаторов (при наличии)',true]]);
+  const license=selectField('technicalLicense',[['no','Не требуется'],['yes','Требуется']],'no');
+  const licenses=field('Номера реестровых записей лицензий / разрешений (через точку с запятой)','technicalLicenseNumbers','');
+  const licenseInput=licenses.querySelector('input');
+  const syncLicense=()=>{licenses.hidden=license.value!=='yes';licenseInput.disabled=licenses.hidden;licenseInput.required=!licenses.hidden;};
+  license.addEventListener('change',syncLicense);syncLicense();
+  const equipment=collection('оборудование',[['name','Наименование оборудования'],['operation','Технологическая операция'],['capacity','Производственная мощность'],['capacityUnit','Единица мощности'],['commissioningDate','Дата ввода в эксплуатацию']]);
+  const materials=collection('сырьё',[['name','Наименование вторсырья'],['okpd2','ОКПД 2 вторсырья']]);
+  const products=collection('продукцию',[['name','Наименование продукции'],['okpd2','ОКПД 2 продукции']]);
+  const item={read:()=>({id,...read(fields),licenseRequired:license.value==='yes',licenseRegistryNumbers:license.value==='yes'?licenseInput.value.split(';').map(x=>x.trim()).filter(Boolean):[],equipment:equipment.read(),materials:materials.read(),products:products.read()})};
+  const panel=node('fieldset',null,node('legend','Производственная площадка'),...fields.map(f=>f.wrapper),node('label','Лицензии / разрешения',license),licenses,equipment.element,materials.element,products.element,button('Удалить площадку',()=>{if(siteRows.length<=1)return;siteRows.splice(siteRows.indexOf(item),1);panel.remove();}));
+  siteRows.push(item);sites.append(panel);
+ }
+ addSite();
+ const attachmentKinds=[
+ ['equipmentTechnicalDocuments','Техническая документация оборудования'],['equipmentRightsIfAvailable','Права на оборудование'],['processDocumentation','Технологическая документация'],
+ ['licensesIfRequiredAndNotInRegistry','Лицензии / разрешения'],['chemicalSafetySheetsIfApplicable','Паспорта безопасности'],['secondaryMaterialCharacteristics','Характеристики вторсырья'],
+ ['operatingModesHoursAndStaff','Режим работы, часы, персонал'],['productSpecifications','Документация продукции'],['energyMeterDocumentsIfInstalled','Документы приборов учёта'],
+ ['staffList','Список персонала'],['premisesRightsOrEgrnReferences','Права на помещения / сведения ЕГРН'],['additional','Дополнительный документ']];
+ const attachmentRows=[];
+ function addAttachment(){
+  const type=selectField('technicalAttachmentKind',attachmentKinds,attachmentKinds[0][0]);
+  const document=selectField('technicalAttachmentDocument',[['','Выберите документ'],...current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version])],'');document.required=true;
+  const item={read:()=>{const [documentId,version]=document.value.split(':');return {documentId,version:Number(version),kind:type.value};}};
+  const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();}));
+  attachmentRows.push(item);attachments.append(panel);
+ }
+ const save=node('button','Сохранить техническую заявку');save.type='submit';
+ const form=node('form',null,node('label','Процедура технической заявки',procedure),dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',addAttachment),save);
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();if(!sameScope())return;
+  save.disabled=true;
+  try{
+   const saved=await request(endpoint('report',{form:'PP1991_'+procedure.value+'_TECHNICAL'},selected),'POST',{applicationDate:dateInput.value,assessmentMode:mode.value,remoteAssessmentCapability:capability.checked,sites:siteRows.map(r=>r.read()),attachments:attachmentRows.map(r=>r.read())},owner);
+   if(sameScope()){await load();if(sameScope())status.textContent='Сохранена версия '+saved.revision.version+'. Недостающих основных приложений: '+saved.prepared.draft.fields.missingAttachments.length+'.';}
+  }catch(error){if(sameScope())showError(error);}finally{save.disabled=false;}
+ });
+ return form;
+}
+
 function calendar(year){
  const title='Апрель '+(year+1);
  const first=new Date(Date.UTC(year+1,3,1)).getUTCDay();
@@ -1445,8 +1516,9 @@ function reporting({forms,history,year}){
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
     ...available.map(prepareReport),
+    ...(key==='capacity'&&isWorking()&&current.profile.roles.includes('producer')?[technicalDossierEditor()]:[]),
     ...(isWorking()&&available.length<ids.length?reportingSourceNotes(key,ids.filter(id=>!forms.includes(id))):
-     available.length?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
+     available.length||key==='capacity'&&isWorking()&&current.profile.roles.includes('producer')?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
    details.addEventListener('toggle',()=>{if(details.open)openedReports.add(key);else openedReports.delete(key);});
    children.push(details);
