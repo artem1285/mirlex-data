@@ -68,6 +68,7 @@ backup=$(mktemp -d /var/tmp/mirlex-cab2-https.XXXXXXXX)
 cp -a -- "$nginx_file" "$backup/nginx"
 if [[ -f "$dropfile" ]]; then cp -a -- "$dropfile" "$backup/dropin"; fi
 step=configure
+rollback_needed=1
 # No Basic Auth and no public demo fallback. Application enforces MIRLEX identity.
 # Proxy strips prefix, including for relative /api/... and /app.mjs requests.
 python3 - "$nginx_file" <<'PY'
@@ -95,7 +96,6 @@ assert m
 s=s[:m.end()]+'\n'+marker+routes+s[m.end():]
 open(p,'w').write(s)
 PY
-rollback_needed=1
 step=validate
 nginx -t || fail 'Candidate nginx invalid'
 step=reload
@@ -103,6 +103,22 @@ systemctl reload nginx || fail 'NGINX reload failed'
 step=probe
 status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
 [[ "$status" == 200 ]] || fail "HTTPS route returned $status"
+step=probe-assets
+for asset in app.mjs style.css organization-requisites.mjs guide.mjs; do
+ code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro/rop-cabinet2/$asset")
+ [[ "$code" == 200 ]] || fail "Cabinet asset $asset returned $code"
+done
+step=probe-isolation
+code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 'https://core.mirlex.pro/rop-cabinet2/api/state?scenario=training&year=2026')
+[[ "$code" == 404 ]] || fail "Training scenario exposed: HTTP $code"
+code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 'https://core.mirlex.pro/rop-cabinet2/api/state?scenario=work&year=2026')
+[[ "$code" == 401 ]] || fail "Unauthenticated organization state returned $code"
+step=probe-headers
+headers=$(curl -fsSI --max-time 10 https://core.mirlex.pro/rop-cabinet2/ || true)
+# The Node server may intentionally reject HEAD; inspect a GET response instead.
+headers=$(curl -fsS -D - -o /dev/null --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
+printf '%s' "$headers" | grep -qi 'frame-ancestors https://mirlex.pro' || fail 'Tilda framing policy missing'
+
 # Verify direct API and auth routes have NOT been exposed by the new location.
 for uri in /auth/ /api/test/; do
  code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro$uri")
