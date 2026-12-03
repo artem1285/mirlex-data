@@ -117,6 +117,23 @@ async function provisionAccounts(){
   await json(await send('state',cookie,'PUT',profile(name,(await state(cookie)).state.version)),200);
 }
 
+test('Malformed identity payloads deny access and never establish a session',async()=>{
+ const {createMirlexAuth}=await import('./mirlex-auth.mjs');
+ const token='a'.repeat(64), allowed=subjectIds[0];
+ for(const payload of [null,{},[],{organizations:null},{organizations:[null]},{organizations:[{id:subjectIds[1]}]},{organizations:[{id:allowed},{id:allowed}]}]){
+  const auth=createMirlexAuth('https://example.invalid',[allowed],async(url)=>
+   Response.json(url.pathname.endsWith('/login')?{session_token:token}:payload));
+  assert.equal(await auth.resolve(token),null);
+  assert.equal(await auth.login({email:'a@example.invalid',password:'synthetic'}),null);
+ }
+ const auth=createMirlexAuth('https://example.invalid',[allowed],async()=>Response.json(null));
+ assert.equal(await auth.login({email:'a@example.invalid',password:'synthetic'}),null);
+ const valid=createMirlexAuth('https://example.invalid',[allowed],async(url)=>
+  Response.json(url.pathname.endsWith('/login')?{session_token:token}:{organizations:[{id:allowed}]}));
+ assert.equal(await valid.login({email:'a@example.invalid',password:'synthetic'}),token);
+ assert.equal((await valid.resolve(token)).organizationId,'mirlex:'+allowed);
+});
+
 test('Authenticated HTTP scopes records, originals, drafts and expired sessions',async()=>{
  const root=await fetch(base);
  assert.equal(root.headers.get('set-cookie'),null);
