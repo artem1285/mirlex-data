@@ -186,12 +186,14 @@ migrations=(
  site/rop-cabinet2/server/act-originals.sql
  site/rop-cabinet2/staging/work-schema.sql
  site/rop-cabinet2/server/pp1990-750-accounting.sql
+ site/rop-cabinet2/staging/accounting-nomenclature.sql
 )
 approved=(
  c45a6c413a03ea4aa8e1bfae3c783dbcd06782b90a672e49b639dcc1b1dea2a2
  fdf9741c6dbbe07e76626d501d3c993c9d5adf20ced719efed91d4ef7b3d314f
  6903d2f75f6afbe818e6810ec0fbd5a7417dd19d4e273000b23078201de582ab
  e2b3870a7c814183e17adf0ec874ba606ec2c4b2d47a32e33764622f0c9a9f3d
+ 5bff2f13dafc7bff61dd7dc59a6ae20811fe48e6b427f67de4c47292677699f6
 )
 changed_migrations=()
 for index in "${!migrations[@]}"; do

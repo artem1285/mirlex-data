@@ -5,7 +5,7 @@ set -Eeuo pipefail
 [[ $EUID == 0 && -f /.dockerenv ]]
 source_repo=$(cd "$(dirname "$0")/../../.." && pwd -P)
 stage=site/rop-cabinet2/staging
-migration=site/rop-cabinet2/server/pp1990-750-accounting.sql
+migration=$stage/accounting-nomenclature.sql
 test_root=$(mktemp -d)
 chmod 755 "$test_root"
 export TEST_ROOT="$test_root" TEST_PORT=3116
@@ -50,7 +50,7 @@ git config user.name Tester
 git config user.email test@example.invalid
 cp "$migration" "$test_root/migration.sql"
 cp "$stage/server.mjs" "$test_root/server.mjs"
-sed -i "/readFile(new URL('..\/server\/pp1990-750-accounting.sql'/d" "$stage/server.mjs"
+sed -i "/readFile(new URL('.\/accounting-nomenclature.sql'/d" "$stage/server.mjs"
 git rm -q "$migration"
 git commit -qam 'Earlier staging version'
 branch=codex/cabinet2-browser-integration
@@ -104,6 +104,26 @@ cd "$TEST_CHECKOUT"
 npm ci --prefix "$stage" --ignore-scripts --no-audit --no-fund >/dev/null
 "$bin/systemctl" restart mirlex-cabinet2-staging.service
 for n in {1..30}; do curl -fsS "http://127.0.0.1:$TEST_PORT/healthz" 2>/dev/null && break; sleep .2; done
+if ! curl -fsS "http://127.0.0.1:$TEST_PORT/healthz" >/dev/null; then cat "$test_root/server.log" >&2; exit 40; fi
+stage_sql(){
+ runuser -u mirlex_cab2_stage -- env PGOPTIONS='-c search_path=cabinet2_staging' \
+  psql -w -XAt -v ON_ERROR_STOP=1 -d mirlex_cabinet2_test "$@"
+}
+# Simulate a test database already populated with a nomenclature item.
+stage_sql < "$test_root/migration.sql" >/dev/null
+stage_sql <<'SQL' >/dev/null
+insert into mirlex2_demo_scenario (organization_id,name,gross_kg,operations)
+values ('existing-org','Существующая организация',0,
+ (select jsonb_agg(jsonb_build_object('id',id,'quantity','1000','type','production')) from generate_series(1,1000) id));
+insert into mirlex2_nomenclature values
+ ('existing-org','00000000-0000-4000-8000-000000000001',7,'production','13.92.11.110','Одеяла','одеяла');
+SQL
+snapshot(){
+ runuser -u postgres -- psql -XAt -v ON_ERROR_STOP=1 -d "$1" -c  "select md5(operations::text) || ':' || jsonb_array_length(operations) from cabinet2_staging.mirlex2_demo_scenario where organization_id='existing-org';
+  select id || ':' || version || ':' || name from cabinet2_staging.mirlex2_nomenclature where organization_id='existing-org';"
+}
+data_before=$(snapshot mirlex_cabinet2_test)
+[[ $data_before == *:1000*$'\n'*:7:Одеяла ]]
 : > "$test_root/actions"
 baseline=$(git rev-parse HEAD)
 umask 077
@@ -138,7 +158,10 @@ backup=$(find "$test_root" -name staging.dump -print -quit)
 [[ -s $backup && $(stat -c '%a' "$backup") == 600 ]]
 if grep -qw public < <(pg_restore --list "$backup"); then exit 35; fi
 [[ $(public_hash) == "$public_before" ]]
-[[ $(runuser -u mirlex_cab2_stage -- psql -w -XAt -d mirlex_cabinet2_test -c "select to_regclass('cabinet2_staging.mirlex2_pp1990_750_accounting')") == cabinet2_staging.mirlex2_pp1990_750_accounting ]]
+[[ $(snapshot mirlex_cabinet2_test) == "$data_before" ]]
+runuser -u postgres -- createdb mirlex_restore_check
+runuser -u postgres -- pg_restore -w --exit-on-error -d mirlex_restore_check < "$backup"
+[[ $(snapshot mirlex_restore_check) == "$data_before" ]]
 : > "$test_root/actions"
 bash "$test_root/updater" "$target"
 [[ ! -s $test_root/actions ]]
@@ -153,4 +176,5 @@ if operator "$broken" "$broken"; then exit 32; fi
 [[ $(curl -fsS "http://127.0.0.1:$TEST_PORT/healthz") == '{"status":"ok"}' ]]
 [[ $(public_hash) == "$public_before" ]]
 [[ $(git -C "$test_root/primary" rev-parse HEAD) == "$baseline" ]]
+[[ $(snapshot mirlex_cabinet2_test) == "$data_before" ]]
 printf 'Linked root worktree, lock contention, real PostgreSQL peer, public isolation, umask and transient-unit restart/rollback passed.\n'

@@ -25,6 +25,39 @@ export function findProductionGoods(query,type,reportYear=year){
  }
  return results;
 }
+export function findImportGoods(query,reportYear){
+ const term=query.trim().toLocaleLowerCase('ru').replace(/\s*\/\s*/g,'/');
+ if(term.length<2||term.length>150)return [];
+ const digits=term.replace(/\s/g,'');
+ const mark=/^([a-z-]+)\/(\d+)$/.exec(term);
+ const results=[];
+ for(const row of catalog.data){
+  if(row.section===3){
+   if(!mark||!(mark[1]==='-'||row.markings?.includes(mark[1].toUpperCase())))continue;
+   const number=Number(mark[2]);
+   if(!row.packagingCodes?.some(code=>Number(code)===number)&&
+      !row.packagingRanges?.some(([start,end])=>number>=Number(start)&&number<=Number(end)))continue;
+   const group=catalog.groups[row.group];
+   results.push({code:mark[1].toUpperCase()+'/'+number,name:group.name,group:row.group,groupName:group.name,norm:workingNormPercent(row.group,reportYear)});
+  }else{
+   const numeric=/^\d{2,10}$/.test(digits);
+   for(const rule of row.tnRules??[]){
+    if(numeric?!(rule.codeDigits.startsWith(digits)||digits.startsWith(rule.codeDigits)):
+      !row.name.toLocaleLowerCase('ru').includes(term))continue;
+    const group=catalog.groups[row.group];
+    results.push({code:digits.length===10&&numeric?digits:rule.codeDigits,name:row.name,group:row.group,
+     groupName:group.name,norm:workingNormPercent(row.group,reportYear),candidate:Boolean(rule.isFrom||rule.codeDigits.length!==10)});
+   }
+  }
+  if(results.length>=30)break;
+ }
+ return [...new Map(results.map(item=>[JSON.stringify([item.code,item.name,item.group]),item])).values()].slice(0,30);
+}
+
+export function canLinkSupply(type,supplyType){
+ if(type==='secondary')return ['production','packaging'].includes(supplyType);
+ return ['export','recycling'].includes(type)&&activities.includes(supplyType);
+}
 export function validateSelections(values,allowed){
  return Array.isArray(values)&&new Set(values).size===values.length&&values.every(value=>allowed.includes(value));
 }

@@ -1,3 +1,4 @@
+import {duplicatesJournalPayment} from './accounting-nomenclature.mjs';
 import {workingSourceGuard} from '../core/pp1990-working-journal.mjs';
 import {draftXlsx} from '../core/draft-xlsx.mjs';
 import {createHash,createHmac,randomBytes,randomUUID} from 'node:crypto';
@@ -182,6 +183,7 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
  const seen=new Set(operations.map(op=>identity({...op,reportYear:operationYear(op)})));
  const recordSource=workingSourceGuard(operations.filter(op=>operationYear(op)===year));
  const rows=[];
+ const payments=operations.filter(op=>op.type==='payment');
  for(const sheet of sheets){
   const values=await readExcel.default(buffer,{sheet});
   const header=values.slice(0,10).findIndex(row=>row.some(cell=>lower(cell)===lower(columns.type)));
@@ -218,8 +220,9 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
    else if(type!=='payment'&&![...profile.activities,...profile.flags].includes(type))item.error='Операция недоступна для выбранных видов деятельности.';
    else if(!operation)item.error=operationInputError?.(input,profile,year)??'Проверьте дату и период, код, наименование, количество и документ по правилам журнала.';
    else if(line&&!/^[\p{L}\p{N}._/-]{1,40}$/u.test(line))item.error='Проверьте номер строки первичного документа.';
+   else if(duplicatesJournalPayment(operation,payments))item.error='Платёжный документ уже внесён.';
    else if(seen.has(identity(operation))||recordSource(operation))item.error='Дубль операции в журнале или файле.';
-   else{item.operation=operation;seen.add(identity(operation));}
+   else{item.operation=operation;seen.add(identity(operation));if(operation.type==='payment')payments.push(operation);}
    rows.push(item);
   }
  }
