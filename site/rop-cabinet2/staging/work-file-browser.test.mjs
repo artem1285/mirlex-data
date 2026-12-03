@@ -55,6 +55,11 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   const field=name=>area.locator('input[name="'+name+'"]');
   const button=(name,root=area)=>root.getByRole('button',{name,exact:true});
   const go=key=>page.locator('[data-section="'+key+'"]').click();
+  async function sessionHeaders(tab){
+   const cookie=(await tab.context().cookies()).find(item=>item.name==='mirlex_demo');
+   assert.ok(cookie?.value);
+   return {Cookie:'mirlex_demo='+cookie.value};
+  }
   const readState=()=>page.evaluate(async()=>await (await fetch('./api/state?scenario=training&year=2026')).json());
   const word=area.getByLabel('Карточка предприятия Word');
   await button('Загрузить карточку Word').click();
@@ -112,25 +117,28 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   const proof=(await (await pending).json()).proof;
   await button('Подтвердить импорт',importBox).click();
   await page.getByText('Импортировано операций: 3.').waitFor();
+  const headers=await sessionHeaders(page);
   const replay=await page.request.post(new URL('./api/journal-import?scenario=training&year=2026',base).href,
-   {data:{name:'Журнал.xlsx',file:workbook([production,supply],[payment]).buffer.toString('base64'),proof}});
+   {headers,data:{name:'Журнал.xlsx',file:workbook([production,supply],[payment]).buffer.toString('base64'),proof}});
   assert.equal(replay.status(),409);
   await page.reload();
   await area.getByText('2026-03-04 · Накладная XLSX').waitFor();
   const operation=area.locator('article').filter({hasText:'Накладная XLSX'});
   const fileLink=operation.getByRole('link',{name:'Журнал.xlsx'});
   const originalUrl=new URL(await fileLink.getAttribute('href'),base).href;
-  const original=await page.request.get(originalUrl);
+  const original=await page.request.get(originalUrl,{headers});
   assert.deepEqual(await original.body(),workbook([production,supply],[payment]).buffer);
   const foreign=await browser.newPage();
   await foreign.goto(base);
   const foreignState=new URL('./api/state?scenario=training&year=2026',base).href;
-  const {state:empty}=await (await foreign.request.get(foreignState)).json();
-  const saved=await foreign.request.put(foreignState,{data:{name:'ООО Другая организация',grossKg:'0',version:empty.version,
+  const foreignHeaders=await sessionHeaders(foreign);
+  assert.notDeepEqual(foreignHeaders,headers);
+  const {state:empty}=await (await foreign.request.get(foreignState,{headers:foreignHeaders})).json();
+  const saved=await foreign.request.put(foreignState,{headers:foreignHeaders,data:{name:'ООО Другая организация',grossKg:'0',version:empty.version,
    profileDetails:{inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Испытательный адрес',
     preparerName:'Эколог',activities:['production']}}});
   assert.equal(saved.status(),200);
-  assert.equal((await foreign.request.get(originalUrl)).status(),404);
+  assert.equal((await foreign.request.get(originalUrl,{headers:foreignHeaders})).status(),404);
   await foreign.close();
   await button('История изменений',operation).click();
   await area.getByRole('cell',{name:'Накладная XLSX'}).waitFor();

@@ -210,7 +210,9 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal(anonymous.status(),401);
   assert.equal((await anonymous.json()).reason,'DEMO_SESSION_REQUIRED');
   await other.goto(base);
-  const foreign=await other.request.get(base+oldRoute);
+  const otherCookie=(await other.context().cookies()).find(item=>item.name==='mirlex_demo');
+  assert.ok(otherCookie?.value&&otherCookie.value!==cookie.value);
+  const foreign=await other.request.get(base+oldRoute,{headers:{Cookie:'mirlex_demo='+otherCookie.value}});
   assert.equal(foreign.status(),422);
   assert.equal((await foreign.json()).reason,'SAVED_REVISION_SCOPE');
  }finally{await browser.close();await pool.end();}

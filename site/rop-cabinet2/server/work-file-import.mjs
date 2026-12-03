@@ -195,4 +195,3 @@ export async function saveJournalImport(pool,{organizationId,year,version,subjec
   [organizationId,JSON.stringify(snapshots),version,year,documentId,file.name,digest(file.buffer),file.buffer,subjectId]);
  return result.rowCount;
 }
-
