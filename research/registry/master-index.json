@@ -1007,6 +1007,16 @@
       "ids": [
         "IND-WASTEOPS-001"
       ]
+    },
+    {
+      "path": "research/registry/radar-2026-12-03-nvospay001-external-damage-coefficient-zero-pp1621.json",
+      "cards": 1,
+      "status": "RESEARCH_ONLY_OFFICIAL_PUBLICATION_METADATA_VERIFIED_FULL_TEXT_GARANT_OFFICIAL_DIRECT_READ_PENDING",
+      "ids": [
+        "IND-NVOSPAY-001"
+      ],
+      "expert_target": "ECO_EXPERT",
+      "source_radar": "Жёсткий радар"
     }
   ],
   "permanent_id_policy": {
