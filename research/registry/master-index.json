@@ -1033,6 +1033,15 @@
       "ids": [
         "IND-WASTEOPS-001"
       ]
+    },
+    {
+      "path": "research/registry/radar-2026-12-03-air001-ndv-methodology-528-transition.json",
+      "cards": 1,
+      "status": "RESEARCH_ONLY_ENGINE_LIVE_PENDING",
+      "ids": [
+        "IND-AIR-001"
+      ],
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
