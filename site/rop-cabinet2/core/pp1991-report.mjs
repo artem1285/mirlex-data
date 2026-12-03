@@ -67,14 +67,14 @@ export function build1991DeclaredBalance({procedure,organizationId,year,organiza
    const received=gram(r.receivedKg),otherIn=gram(r.otherInKg),otherOut=gram(r.otherOutKg);
    if(raw===0n||eligible>used||used>raw||opening+received+otherIn!==used+closing+otherOut)return bad('STOCK_BALANCE_CONFLICT',r.id);
    if(procedure==='ROP'&&gram(r.ropBaseMassKg)===0n)return bad('ROP_BASE_REQUIRED',r.id);
-   const g=groups.get(r.productKey)||{raw,used:0n,eligible:0n,name:r.productName,code:r.productOkpd2,base:procedure==='ROP'?r.ropBaseMassKg:null};
+   const g=groups.get(r.productKey)||{raw,used:0n,eligible:0n,opening:0n,received:0n,otherIn:0n,otherOut:0n,closing:0n,name:r.productName,code:r.productOkpd2,base:procedure==='ROP'?r.ropBaseMassKg:null};
    if(g.raw!==raw||g.name!==r.productName||g.code!==r.productOkpd2||g.base!==(procedure==='ROP'?r.ropBaseMassKg:null))return bad('PRODUCT_TOTAL_CONFLICT',r.id);
-   g.used+=used;g.eligible+=eligible;if(g.used>raw)return bad('SECONDARY_MASS_EXCEEDS_RAW',r.id);
+   g.used+=used;g.eligible+=eligible;g.opening+=opening;g.received+=received;g.otherIn+=otherIn;g.otherOut+=otherOut;g.closing+=closing;if(g.used>raw)return bad('SECONDARY_MASS_EXCEEDS_RAW',r.id);
    groups.set(r.productKey,g);
   }
   const field=procedure==='ROP'?'secondaryShareRatio':'secondaryShare';
   const output=rows.map(r=>({id:r.id,sourceRefs:[r.sourceLineId],productKey:r.productKey,cells:columns.map(c=>({...c,value:c.key===field?fraction(groups.get(r.productKey).eligible,groups.get(r.productKey).raw):r[c.key]??null}))}));
-  const productBalances=[...groups.entries()].map(([productKey,g])=>({productKey,productName:g.name,productOkpd2:g.code,totalRawGrams:g.raw.toString(),usedSecondaryGrams:g.used.toString(),eligibleSecondaryGrams:g.eligible.toString(),secondaryShare:fraction(g.eligible,g.raw),sourceRefs:rows.filter(r=>r.productKey===productKey).map(r=>r.sourceLineId)}));
+  const productBalances=[...groups.entries()].map(([productKey,g])=>({productKey,productName:g.name,productOkpd2:g.code,totalRawGrams:g.raw.toString(),usedSecondaryGrams:g.used.toString(),eligibleSecondaryGrams:g.eligible.toString(),openingStockGrams:g.opening.toString(),receivedGrams:g.received.toString(),otherInflowGrams:g.otherIn.toString(),otherOutflowGrams:g.otherOut.toString(),closingStockGrams:g.closing.toString(),secondaryShare:fraction(g.eligible,g.raw),sourceRefs:rows.filter(r=>r.productKey===productKey).map(r=>r.sourceLineId)}));
   return {status:'STAGING_DECLARED_MATERIAL_BALANCE',productBalances,formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true};
  }catch{return bad('INVALID_MATERIAL_MASS');}
 }
