@@ -19,3 +19,8 @@ test('unverified active reservation rejected',()=>assert.equal(run({activeReserv
 test('foreign active reservation rejected',()=>assert.equal(run({activeReservations:[{...old,organizationId:'B'},other]}).reason,'UNVERIFIED_ACTIVE_RESERVATION'));
 test('current capacity still enforced after partition',()=>assert.equal(run({currentRows:[row('1','90','v2')]}).reason,'LOT_CAPACITY_EXCEEDED'));
 test('24-digit mass remains exact',()=>{const huge='999999999999999999999999';const r=run({lots:[{...base().lots[0],availableGrams:huge}],activeReservations:[row('1',huge)],previousRows:[row('1',huge)],otherReservations:[],currentRows:[row('1','1','v2')]});assert.equal(r.status,'STAGING');assert.equal(r.deltaGrams,'-999999999999999999999998')});
+
+test('current rows cannot be assigned to an unrelated revision',()=>assert.equal(run({currentRows:[row('1','70','v3')]}).reason,'CURRENT_REVISION_MISMATCH'));
+test('current rows must carry an explicit revision identity',()=>assert.equal(run({currentRows:[{...row('1','70','v2'),revisionId:''}]}).reason,'CURRENT_REVISION_MISMATCH'));
+test('same revision with whitespace variation cannot replace itself',()=>assert.equal(run({currentRevision:' v1 '}).reason,'INVALID_CONTEXT'));
+test('new rows must be verified before capacity preview',()=>assert.equal(run({currentRows:[{...row('1','70','v2'),evidenceVerified:false}]}).reason,'CURRENT_REVISION_MISMATCH'));
