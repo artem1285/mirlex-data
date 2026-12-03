@@ -55,12 +55,12 @@ nginx -t || fail 'Existing nginx config invalid'
 managed=$(python3 - "$nginx_file" <<'PY'
 import sys,re
 s=open(sys.argv[1]).read()
-if len(re.findall(r'(?m)^\\s*server\\s*\\{',s))!=1: raise SystemExit('Expected exactly one server block')
+if len(re.findall(r'(?m)^\s*server\s*\{',s))!=1: raise SystemExit('Expected exactly one server block')
 if 'core.mirlex.pro' not in s or 'ssl' not in s: raise SystemExit('Expected HTTPS core vhost')
-if not re.search(r'(?m)^\\s*location\\s+/auth/\\s*\\{',s): raise SystemExit('Missing /auth/ guard')
-if not re.search(r'(?m)^\\s*location\\s+/api/test/\\s*\\{',s): raise SystemExit('Missing /api/test/ guard')
+if not re.search(r'(?m)^\s*location\s+/auth/\s*\{',s): raise SystemExit('Missing /auth/ guard')
+if not re.search(r'(?m)^\s*location\s+/api/test/\s*\{',s): raise SystemExit('Missing /api/test/ guard')
 marker=s.count('# MIRLEX CABINET2 HTTPS - managed, isolated')
-routes=len(re.findall(r'(?m)^\\s*location\\s+(?:=\\s*)?/rop-cabinet2(?:/|\\s|\\{)',s))
+routes=len(re.findall(r'(?m)^\s*location\s+(?:(?:=|\^~)\s*)?/rop-cabinet2(?:/|\s|\{)',s))
 if marker==0 and routes==0: print('no')
 elif marker==1 and routes==2 and 'proxy_pass http://127.0.0.1:3000/;' in s:
  print('yes')
