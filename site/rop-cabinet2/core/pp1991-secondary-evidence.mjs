@@ -4,7 +4,7 @@ const id = v => typeof v === 'string' && v.trim().length > 0;
 const fail = reason => ({status:'BLOCKED',reason,officialConfirmation:false});
 export function reconcileSecondaryEvidence(context) {
  if(!context||typeof context!=='object'||Array.isArray(context))return fail('INVALID_CONTEXT');
- const {organizationId,year,openingGrams='0',receipts=[],consumption=[],otherOutflow=[],confirmedGrams='0'}=context;
+ const {organizationId,year,openingGrams='0',receipts=[],otherInflow=[],consumption=[],otherOutflow=[],confirmedGrams='0'}=context;
  if(!id(organizationId)||!Number.isInteger(year)||year<2024||year>2100||typeof openingGrams!=='string'||!/^\d{1,24}$/.test(openingGrams)||typeof confirmedGrams!=='string'||!/^\d{1,24}$/.test(confirmedGrams))return fail('INVALID_CONTEXT');
  const seen = new Set();
  function sum(rows,kind){
@@ -19,10 +19,10 @@ export function reconcileSecondaryEvidence(context) {
   return total;
  }
  try {
-  const received=sum(receipts,'RECEIPT'),used=sum(consumption,'CONSUMPTION'),other=sum(otherOutflow,'OTHER');
-  const available=BigInt(openingGrams)+received;
+  const received=sum(receipts,'RECEIPT'),otherIn=sum(otherInflow,'OTHER_IN'),used=sum(consumption,'CONSUMPTION'),other=sum(otherOutflow,'OTHER_OUT');
+  const available=BigInt(openingGrams)+received+otherIn;
   if(used+other>available)return fail('NEGATIVE_STOCK');
   if(BigInt(confirmedGrams)>used)return fail('CONFIRMATION_EXCEEDS_CONSUMPTION');
-  return {status:'STAGING',year,receivedGrams:received.toString(),consumedGrams:used.toString(),otherOutflowGrams:other.toString(),closingGrams:(available-used-other).toString(),confirmedGrams,officialConfirmation:false,requiresRegistryAndDocumentReview:true};
+  return {status:'STAGING',year,receivedGrams:received.toString(),otherInflowGrams:otherIn.toString(),consumedGrams:used.toString(),otherOutflowGrams:other.toString(),closingGrams:(available-used-other).toString(),confirmedGrams,officialConfirmation:false,requiresRegistryAndDocumentReview:true};
  } catch(e){return fail(e.message)}
 }
