@@ -1043,11 +1043,38 @@ function operationEditor(entry,allowed,cancel){
   transferLabel.hidden=!active||!route||thirdParty.value!=='yes';transfer.disabled=transferLabel.hidden;
  };
  select.addEventListener('change',syncCustoms);customsType.addEventListener('change',syncCustoms);extraUnit.addEventListener('change',syncCustoms);thirdParty.addEventListener('change',syncCustoms);syncCustoms();
+
+ const material=entry?.secondaryDetails??{};
+ const materialProcedure=selectField('materialProcedure',[['','Не заполнено'],['ROP','Понижающий коэффициент РОП'],['SHARE','Подтверждение доли вторсырья']],material.procedure??'');
+ const materialRows=[
+ ['sourceLineId','Строка производственной ведомости'],['secondaryName','Наименование вторсырья'],['secondaryOkpd2','ОКПД 2 вторсырья'],
+ ['grade','Марка, сорт'],['qualityCharacteristics','Качественные характеристики'],
+ ['totalRawMassKg','Общая масса сырья, кг'],['ropBaseMassKg','Масса базы РОП, кг'],
+ ['totalUsedSecondaryKg','Всего использовано вторсырья, кг'],['eligibleUsedSecondaryKg','Учитываемое вторсырьё, кг'],
+ ['usedEligibleSecondaryKg','Использовано учитываемого вторсырья, кг'],['openingStockKg','Остаток на начало, кг'],
+ ['receivedKg','Поступление, кг'],['otherInKg','Прочий приход, кг'],['otherOutKg','Прочий расход, кг'],['closingStockKg','Остаток на конец, кг'],
+ ['suppliers','Поставщики'],['receiptDocumentsAndUpstreamConfirmation','Документы поступления и подтверждения'],
+ ['receiptDocumentsAndUpstreamRegistry','Документы поступления и реестровые записи'],['note','Примечание']
+ ].map(([key,label])=>{const wrapper=field(label,'material_'+key,material[key]??'');const input=wrapper.querySelector('input');input.maxLength=1000;return {key,wrapper,input};});
+ const materialPanel=node('fieldset',null,node('legend','Материальный баланс · ПП № 1991'),node('label','Процедура',materialProcedure),
+ ...materialRows.map(r=>r.wrapper),node('p','Предварительный баланс. Не подтверждает право на понижающий коэффициент. Выберите исходную операцию производства.'));
+ const syncMaterial=()=>{
+  const active=select.value==='secondary',p=materialProcedure.value;
+  materialPanel.hidden=!active;materialPanel.disabled=!active;
+  for(const {key,wrapper,input} of materialRows){
+   const applicable=Boolean(p)&&(!['ropBaseMassKg','totalUsedSecondaryKg','eligibleUsedSecondaryKg','receiptDocumentsAndUpstreamConfirmation','usedEligibleSecondaryKg','receiptDocumentsAndUpstreamRegistry'].includes(key)||
+    p==='ROP'&&['ropBaseMassKg','totalUsedSecondaryKg','eligibleUsedSecondaryKg','receiptDocumentsAndUpstreamConfirmation'].includes(key)||
+    p==='SHARE'&&['usedEligibleSecondaryKg','receiptDocumentsAndUpstreamRegistry'].includes(key));
+   wrapper.hidden=!applicable;input.disabled=!applicable;
+   input.required=active&&applicable&&!['grade','qualityCharacteristics','suppliers','receiptDocumentsAndUpstreamConfirmation','receiptDocumentsAndUpstreamRegistry','note'].includes(key);
+  }
+ };
+ select.addEventListener('change',syncMaterial);materialProcedure.addEventListener('change',syncMaterial);syncMaterial();
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),field('Дата','date',entry?.date??'','date'),
   field('Наименование','name',entry?.name??''),code,quantity,
-  field('Реквизиты первичного документа','reference',entry?.reference??''),node('label','Сохранённый оригинал',document),node('label','Договор по операции',contract),sourceLabel,customsPanel,submit,button('Отмена',cancel));
+  field('Реквизиты первичного документа','reference',entry?.reference??''),node('label','Сохранённый оригинал',document),node('label','Договор по операции',contract),sourceLabel,customsPanel,materialPanel,submit,button('Отмена',cancel));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -1060,7 +1087,9 @@ function operationEditor(entry,allowed,cancel){
     additionalUnitApplicable:extraUnit.value==='yes',thirdParty:thirdParty.value==='yes',transferDocumentRefs:transfer.disabled?[]:[...transfer.selectedOptions].map(o=>o.value),
     ...Object.fromEntries(customsRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
-   await saveOperation({...values,exportDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
+   const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
+   for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
+   await saveOperation({...values,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
   }
   finally{submit.disabled=false;}
  });
