@@ -1,6 +1,7 @@
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
 import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
-import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,readOrganizationCard,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
+import {parseOrganizationCard} from '../server/word-import-worker.mjs';
+import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {duplicatesWorkingSource} from '../core/pp1990-working-journal.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
@@ -86,9 +87,22 @@ const sessionId=/^[a-f0-9-]{36}$/;
 const reply=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const blocked=(reason,status=400)=>Object.assign(Error(reason),{status});
 async function body(req,limit=4096){
- let raw='';
- for await(const part of req){raw+=part;if(raw.length>limit)throw blocked('INPUT_TOO_LARGE',413);}
- try{return JSON.parse(raw);}catch{throw blocked('INVALID_INPUT');}
+ const chunks=[];
+ let size=0;
+ for await(const part of req.iterator({destroyOnReturn:false})){
+  size+=part.length;
+  if(size>limit)throw blocked('INPUT_TOO_LARGE',413);
+  chunks.push(part);
+ }
+ try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,size)));}
+ catch{throw blocked('INVALID_INPUT');}
+}
+
+function databaseUnavailable(error){
+ return /^(08|57P0[123])/.test(error.code??'')||
+  ['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EPIPE'].includes(error.code)||
+  ['Connection terminated unexpectedly','Connection terminated due to connection timeout',
+   'timeout exceeded when trying to connect'].includes(error.message);
 }
 
 function sendReport(res,output,{preview=false}={}){
@@ -110,7 +124,12 @@ const authOrigin=process.env.MIRLEX_CABINET2_AUTH_ORIGIN;
 const authOrganizations=process.env.MIRLEX_CABINET2_AUTH_ORGANIZATIONS;
 if(Boolean(authOrigin)!==Boolean(authOrganizations))throw Error('MIRLEX_AUTH_CONFIGURATION_REQUIRED');
 const mirlexAuth=authOrigin?createMirlexAuth(authOrigin,authOrganizations.split(',').map(id=>id.trim())):null;
-const server=http.createServer(async(req,res)=>{
+const authenticatedOnly=process.env.MIRLEX_CABINET2_MODE==='authenticated';
+if(process.env.MIRLEX_CABINET2_MODE&&!['staging','authenticated'].includes(process.env.MIRLEX_CABINET2_MODE))
+ throw Error('CABINET2_MODE_INVALID');
+if(authenticatedOnly&&!mirlexAuth)throw Error('MIRLEX_AUTH_CONFIGURATION_REQUIRED');
+const authCookie=authenticatedOnly&&publicUrl?'__Host-mirlex2_session':'mirlex2_session';
+const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');
  res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors "+frameAncestors);
@@ -123,19 +142,22 @@ const server=http.createServer(async(req,res)=>{
   const asset=assets.get(url.pathname);
   let browser=req.headers.cookie?.match(/(?:^|;\s*)mirlex_demo=([^;]+)/)?.[1];
   if(asset&&req.method==='GET'){
-   if(url.pathname==='/'&&!sessionId.test(browser||'')){
+   if(!authenticatedOnly&&url.pathname==='/'&&!sessionId.test(browser||'')){
     browser=randomUUID();res.setHeader('Set-Cookie','mirlex_demo='+browser+'; Path=/; HttpOnly; '+cookieProtection);
    }
    res.writeHead(200,{'Content-Type':asset.mime+'; charset=utf-8','Cache-Control':'no-store'});
-   return res.end(asset.bytes);
+   return res.end(authenticatedOnly&&url.pathname==='/'?String(asset.bytes).replace(
+    '<main id="mirlex-cabinet2">','<main id="mirlex-cabinet2" data-authenticated-only="true">'):asset.bytes);
   }
-  if(!sessionId.test(browser||''))throw blocked('DEMO_SESSION_REQUIRED',401);
+  if(!authenticatedOnly&&!sessionId.test(browser||''))throw blocked('DEMO_SESSION_REQUIRED',401);
   if(req.method!=='GET'){
    const allowedOrigin=publicUrl?new URL(publicUrl).origin:'http://'+req.headers.host;
-   if(req.headers['sec-fetch-site']==='cross-site'||(req.headers.origin&&req.headers.origin!==allowedOrigin&&
-      req.headers.origin!=='http://'+req.headers.host))throw blocked('FORBIDDEN',403);
+   const origin=req.headers.origin;
+   if(req.headers['sec-fetch-site']==='cross-site'||(authenticatedOnly?origin!==allowedOrigin:
+      origin&&origin!==allowedOrigin&&origin!=='http://'+req.headers.host))throw blocked('FORBIDDEN',403);
   }
   const kind=url.searchParams.get('scenario')||'work';
+  if(authenticatedOnly&&kind!=='work')throw blocked('SCENARIO_UNAVAILABLE',404);
   const training=kind==='training';
   if(training&&url.pathname==='/api/training-file'&&req.method==='GET'){
    const name=url.searchParams.get('file');
@@ -149,21 +171,21 @@ const server=http.createServer(async(req,res)=>{
   const year=working&&selectedYear!==null?Number(selectedYear):defaultYear;
   if(![2026,2027].includes(year))throw blocked('REPORT_YEAR_UNSUPPORTED',422);
   if(!working&&!Object.hasOwn(scenarios,kind))throw blocked('UNKNOWN_SCENARIO',404);
-  if(working&&url.pathname==='/api/catalog'&&req.method==='GET')
+  if(!authenticatedOnly&&working&&url.pathname==='/api/catalog'&&req.method==='GET')
    return reply(res,200,{items:['eaeu','nonEaeu'].includes(url.searchParams.get('type'))?findImportGoods(url.searchParams.get('q')??'',year):
     findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});
-  const token=req.headers.cookie?.match(/(?:^|;\s*)mirlex2_session=([^;]+)/)?.[1];
+  const token=req.headers.cookie?.split(';').map(pair=>pair.trim()).find(pair=>pair.startsWith(authCookie+'='))?.slice(authCookie.length+1);
   if(!training&&working&&mirlexAuth&&url.pathname==='/api/session'&&req.method==='POST'){
    const data=await body(req);
    if(data?.logout===true){
-    res.setHeader('Set-Cookie','mirlex2_session=; Path=/; Max-Age=0; HttpOnly; '+cookieProtection);
+    res.setHeader('Set-Cookie',authCookie+'=; Path=/; Max-Age=0; HttpOnly; '+cookieProtection);
     try{await mirlexAuth.logout(token);}catch{}
     return reply(res,200,{authenticated:false});
    }
    let issued;
    try{issued=await mirlexAuth.login(data??{});}catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}
    if(!issued)throw blocked('MIRLEX_ACCESS_DENIED',403);
-   res.setHeader('Set-Cookie','mirlex2_session='+issued+'; Path=/; HttpOnly; '+cookieProtection);
+   res.setHeader('Set-Cookie',authCookie+'='+issued+'; Path=/; HttpOnly; '+cookieProtection);
    return reply(res,200,{authenticated:true});
   }
   let identity;
@@ -171,6 +193,9 @@ const server=http.createServer(async(req,res)=>{
    try{identity=await mirlexAuth.resolve(token);}catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}
    if(!identity)throw blocked('MIRLEX_LOGIN_REQUIRED',401);
   }
+  if(authenticatedOnly&&url.pathname==='/api/catalog'&&req.method==='GET')
+   return reply(res,200,{items:['eaeu','nonEaeu'].includes(url.searchParams.get('type'))?findImportGoods(url.searchParams.get('q')??'',year):
+    findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});
   if(working&&url.pathname==='/api/organization-lookup'&&req.method==='POST'){
    const {status,...result}=await organizationLookup(await body(req));
    return reply(res,status,result);
@@ -214,8 +239,9 @@ const server=http.createServer(async(req,res)=>{
    const file=importFile(await body(req,importBodyLimit),['doc','docx']);
    if(!file)throw blocked('INVALID_WORD_CARD',422);
    let extracted;
-   try{extracted=await readOrganizationCard(file);}
-   catch{throw blocked('INVALID_WORD_CARD',422);}
+   try{extracted=await parseOrganizationCard(file);}
+   catch(error){if(error.message==='WORD_IMPORT_BUSY')throw blocked(error.message,503);
+    throw blocked('INVALID_WORD_CARD',422);}
    return reply(res,200,extracted);
   }
   if(working&&url.pathname==='/api/journal-import-template'&&req.method==='GET'){
@@ -576,7 +602,17 @@ const server=http.createServer(async(req,res)=>{
    }
   }
   throw blocked('NOT_FOUND',404);
- }catch(error){reply(res,error.status??500,{reason:error.status?error.message:'STAGING_SERVER_ERROR'});if(!error.status)console.error(error.message);}
+ }catch(error){
+  if(req.destroyed&&!req.complete||res.destroyed)return;
+  const unavailable=!error.status&&databaseUnavailable(error);
+  if(error.status===413)res.setHeader('Connection','close');
+  if(unavailable)res.setHeader('Retry-After','5');
+  const status=error.status??(unavailable?503:500);
+  const reason=error.status?error.message:unavailable?'STAGING_DATABASE_UNAVAILABLE':'STAGING_SERVER_ERROR';
+  if(!error.status)console.error(reason);
+  if(!res.headersSent)reply(res,status,{reason});
+  else res.destroy();
+ }
 });
 const {values}=parseArgs({options:{port:{type:'string'},host:{type:'string'},strictPort:{type:'boolean'}}});
 const host=values.host||process.env.MIRLEX_STAGING_BIND||'127.0.0.1';

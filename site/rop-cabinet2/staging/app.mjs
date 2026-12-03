@@ -4,12 +4,18 @@ const root=document.querySelector('#mirlex-cabinet2');
 const workspace=root.querySelector('#workspace');
 const status=root.querySelector('#status');
 const selector=root.querySelector('#scenario');
-if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
+if(root.dataset.authenticatedOnly==='true'){
+ selector.value='work';
+ for(const option of [...selector.options])if(option.value!=='work')option.remove();
+}else if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
 const sections=[...root.querySelectorAll('[data-section]')];
 const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
-const stateErrors={REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный номер в подтверждении расходится с карточкой. Нужен актуальный подтверждённый источник.',
+const stateErrors={WORD_IMPORT_BUSY:'Сейчас обрабатываются другие карточки Word. Повторите попытку через несколько секунд.',
+STAGING_DATABASE_UNAVAILABLE:'Хранилище временно недоступно. Перед повтором проверьте, сохранилось ли изменение.',
+ MIRLEX_LOGIN_REQUIRED:'Сессия истекла. Войдите в кабинет в другой вкладке и повторите действие здесь.',
+REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный номер в подтверждении расходится с карточкой. Нужен актуальный подтверждённый источник.',
  REPORT_ORGANIZATION_REQUIRED:'Заполните отмеченные реквизиты в карточке организации.',
  VERIFIED_SURETY_PARTIES_REQUIRED:'Уточните подтверждённые реквизиты сторон договора поручительства.',
 INVALID_OPERATION_SOURCE:'Выберите допустимую исходную операцию в этом периоде.',DUPLICATE_PAYMENT:'Платёжный документ уже внесён.',

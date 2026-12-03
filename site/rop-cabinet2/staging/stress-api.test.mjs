@@ -158,7 +158,7 @@ test('terminated SQL transaction rolls back; PostgreSQL restart preserves data a
    if(!terminated)await tick(25);
   }
   assert.ok(terminated);
-  assert.equal((await pending).status,500);
+  assert.equal((await pending).status,503);
   assert.deepEqual((await current(client)).state.operations,[]);
   assert.equal((await current(client)).state.version,state.state.version);
   await json(await save(client,{...input,reference:'Повтор после сбоя'},state.state.version),200);
