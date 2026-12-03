@@ -77,3 +77,31 @@ export function build1991DeclaredBalance({procedure,organizationId,year,organiza
   return {status:'STAGING_DECLARED_MATERIAL_BALANCE',formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true};
  }catch{return bad('INVALID_MATERIAL_MASS');}
 }
+
+ // Applicant-declared technical dossier. No registry exemption or verified
+ // authority decision is inferred from a number or an uploaded document.
+export function build1991DeclaredTechnical({procedure,organizationId,year,organization,applicationDate,sites,assessmentMode,remoteAssessmentCapability,attachments=[]}={}){
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile||!profile.roles.includes('producer')||!Object.hasOwn(keys,procedure)||!Number.isInteger(year)||year<2026||year>2030||!date(applicationDate)||applicationDate<'2026-09-01'||Number(applicationDate.slice(0,4))!==year||!Array.isArray(sites)||!sites.length||sites.length>100||!['onsite','remote'].includes(assessmentMode)||assessmentMode==='remote'&&remoteAssessmentCapability!==true||!Array.isArray(attachments))return bad('TECHNICAL_APPLICATION_CONTEXT');
+ const seen=new Set(),equipment=new Set(),cleanSites=[];
+ const kinds=['equipmentTechnicalDocuments','equipmentRightsIfAvailable','processDocumentation','licensesIfRequiredAndNotInRegistry','chemicalSafetySheetsIfApplicable','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','energyMeterDocumentsIfInstalled','staffList','premisesRightsOrEgrnReferences','additional'];
+ const refs=new Set(),copies=[];
+ for(const a of attachments){
+  if(!a||a.organizationId!==organizationId||!str(a.documentId)||!Number.isSafeInteger(a.version)||a.version<1||!str(a.name)||!/^\w{64}$/.test(a.sha256||'')||!/^[a-f0-9]{64}$/.test(a.sha256)||!kinds.includes(a.kind))return bad('TECHNICAL_ATTACHMENT_SCOPE');
+  const ref=JSON.stringify([a.documentId,a.version,a.kind]);if(refs.has(ref))return bad('DUPLICATE_TECHNICAL_ATTACHMENT');refs.add(ref);
+  copies.push({documentId:a.documentId,version:a.version,name:a.name,sha256:a.sha256,kind:a.kind});
+ }
+ for(const s of sites){
+  if(!s||!str(s.id)||seen.has(s.id)||s.organizationId!==organizationId||!str(s.address)||!/^\d{8}(?:\d{3})?$/.test(s.oktmo||'')||!Array.isArray(s.equipment)||!s.equipment.length||!Array.isArray(s.materials)||!s.materials.length||!Array.isArray(s.products)||!s.products.length||[...s.materials,...s.products].some(x=>!x||!str(x.name)||!code(x.okpd2))||typeof s.licenseRequired!=='boolean'||s.licenseRequired&&(!Array.isArray(s.licenseRegistryNumbers)||!s.licenseRegistryNumbers.length||!s.licenseRegistryNumbers.every(str)))return bad('SITE_SCOPE_REQUIRED');
+  seen.add(s.id);
+  const items=[];
+  for(const e of s.equipment){
+   if(!e||!str(e.id)||equipment.has(e.id)||!str(e.name)||!str(e.operation)||!str(e.capacity)||!/^\d{1,15}(?:[.,]\d{1,6})?$/.test(e.capacity)||Number(e.capacity.replace(',','.'))<=0||!str(e.capacityUnit)||!date(e.commissioningDate)||e.commissioningDate>applicationDate)return bad('EQUIPMENT_FIELDS_REQUIRED');
+   equipment.add(e.id);items.push({id:e.id,name:e.name,operation:e.operation,capacity:e.capacity,capacityUnit:e.capacityUnit,commissioningDate:e.commissioningDate});
+  }
+  cleanSites.push({id:s.id,address:s.address,oktmo:s.oktmo,cadastralNumber:s.cadastralNumber??null,equipment:items,materials:s.materials.map(x=>({name:x.name,okpd2:x.okpd2})),products:s.products.map(x=>({name:x.name,okpd2:x.okpd2})),licenseRequired:s.licenseRequired,licenseRegistryNumbers:s.licenseRequired?s.licenseRegistryNumbers:[],recyclerRegistryNumber:s.recyclerRegistryNumber??null});
+ }
+ const required=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'];
+ const missingAttachments=required.filter(k=>!copies.some(a=>a.kind===k));
+ return {status:'STAGING_DECLARED_TECHNICAL_DRAFT',formId:'PP1991_'+procedure+'_TECHNICAL',organizationId,year,organization:profile,applicationDate,fields:{sites:cleanSites,assessmentMode,remoteAssessmentCapability:assessmentMode==='remote'?true:null,missingAttachments,registryExemption:null},attachments:copies,source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresOfficialLayoutReview:true,requiresTechnicalConfirmation:true};
+}
