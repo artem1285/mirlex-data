@@ -370,6 +370,15 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
     op.documentId=doc.original.documentId;
    }
+   if(edit.archive!==true&&op.exportDetails){
+    const refs=op.exportDetails.transferDocumentRefs??[];
+    for(const ref of refs){
+     const [documentId,version]=ref.split(':');
+     const doc=await readActOriginal({pool,session,authorize:documentAuth,
+      request:{organizationId,year,documentId,version:Number(version)}});
+     if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
+    }
+   }
    if(edit.archive!==true&&edit.contractId){
     if(!uuid.test(edit.contractId)||!Number.isSafeInteger(edit.contractVersion)||edit.contractVersion<1||edit.contractVersion>2147483647)
      throw blocked('CONTRACT_NOT_FOUND',404);
@@ -446,8 +455,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    return Object.fromEntries(PP1486_TABLES.map(t=>{
     const formId='PP1486_APP'+t.appendix;
     const rows=entries.filter(op=>op.exportDetails?.type===t.type);
-    // Third-party copies need an explicit, separately verified attachment mapping.
-    // A generic original or contract alone must not be interpreted as that mapping.
+    // Explicit, versioned transfer-document references were ownership-checked on save.
+    // The draft does not certify their legal sufficiency.
     const result=build1486UnconfirmedDrafts({organizationId,year,documents:rows.map(op=>({
      ...op.exportDetails,id:op.id,organizationId,actualExportDate:op.date
     }))});
