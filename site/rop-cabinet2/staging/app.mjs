@@ -1020,10 +1020,14 @@ function operationEditor(entry,allowed,cancel){
  });
  const extraUnit=selectField('customsUnit',[['no','Нет'],['yes','Да']],customs.additionalUnitApplicable?'yes':'no');
  const thirdParty=selectField('customsThirdParty',[['no','Самостоятельно'],['yes','Третьим лицом']],customs.thirdParty?'yes':'no');
+ const transfer=selectField('customsTransfer',current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version]));
+ transfer.multiple=true;
+ for(const option of transfer.options)option.selected=(customs.transferDocumentRefs??[]).includes(option.value);
+ const transferLabel=node('label','Копии документов о передаче третьему лицу',transfer);
  const customsPanel=node('fieldset',null,node('legend','Сведения о вывозе · ПП № 1486'),
   node('label','Вид таможенного документа',customsType),...customsRows.map(r=>r.wrapper),
   node('label','Предусмотрена дополнительная единица измерения',extraUnit),
-  node('label','Способ вывоза',thirdParty),
+  node('label','Способ вывоза',thirdParty),transferLabel,
   node('p','Заполнение сведений не подтверждает право на уменьшение экологического сбора.'));
  const syncCustoms=()=>{
   const active=select.value==='export',route=customsType.value;
@@ -1036,8 +1040,9 @@ function operationEditor(entry,allowed,cancel){
    wrapper.hidden=!applicable;input.disabled=!applicable;input.required=active&&applicable;
   }
   extraUnit.disabled=!route;thirdParty.disabled=!route;
+  transferLabel.hidden=!active||!route||thirdParty.value!=='yes';transfer.disabled=transferLabel.hidden;
  };
- select.addEventListener('change',syncCustoms);customsType.addEventListener('change',syncCustoms);extraUnit.addEventListener('change',syncCustoms);syncCustoms();
+ select.addEventListener('change',syncCustoms);customsType.addEventListener('change',syncCustoms);extraUnit.addEventListener('change',syncCustoms);thirdParty.addEventListener('change',syncCustoms);syncCustoms();
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),field('Дата','date',entry?.date??'','date'),
@@ -1052,7 +1057,7 @@ function operationEditor(entry,allowed,cancel){
    delete values.contract;
    const route=customsType.value;
    const exportDetails=select.value==='export'&&route?{type:route,destination:route==='STAT'?'EAEU':'NON_EAEU',
-    additionalUnitApplicable:extraUnit.value==='yes',thirdParty:thirdParty.value==='yes',
+    additionalUnitApplicable:extraUnit.value==='yes',thirdParty:thirdParty.value==='yes',transferDocumentRefs:transfer.disabled?[]:[...transfer.selectedOptions].map(o=>o.value),
     ...Object.fromEntries(customsRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
    await saveOperation({...values,exportDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
@@ -1333,7 +1338,7 @@ function reportingSourceNotes(key,missingForms){
   const reason=current.reviewedSourceIssues?.[form];
   if(reviewedMessages[reason])add(formNames[form]+' · '+reviewedMessages[reason]+'.');
  }
- if(key==='1486')add('Заполните реквизиты таможенных документов в журнале. Для вывоза третьими лицами дополнительно нужны документы о передаче; их автоматическая привязка пока не подключена.','accounting','Открыть учёт экспорта','Экспорт');
+ if(key==='1486')add('Заполните реквизиты таможенных документов в журнале. Для вывоза третьими лицами загрузите копии документов о передаче и выберите их в операции вывоза.','accounting','Открыть учёт экспорта','Экспорт');
  if(key==='742')add('Для отчёта нужен подтверждённый зачёт по обязательству. Исходные операции доступны в учёте.','accounting','Открыть учёт утилизации','Утилизация');
  if(key==='750'&&!sources.hasRelease)
   add('Для довыпускных документов укажите будущую поставку вне ЕАЭС, подпадающую под эксперимент.','accounting','Открыть учёт поставок','Поставки');
