@@ -74,11 +74,15 @@ function journalText(value,max,{required=false}={}){
  // Customs details are declared source data, never verified credit.
 export function normalizeExportDetails(value){
  if(!value||typeof value!=='object'||Array.isArray(value))return null;
- const keys=['type','destination','sourceLineKey','tnved','tnvedName','description','declarationNumber','cn23RegistrationNumber','postalTrackingNumber','statFormRegistrationNumber','grossKg','netKg','additionalQuantity','additionalUnitApplicable','thirdParty'];
+ const keys=['type','destination','sourceLineKey','tnved','tnvedName','description','declarationNumber','cn23RegistrationNumber','postalTrackingNumber','statFormRegistrationNumber','grossKg','netKg','additionalQuantity','additionalUnitApplicable','thirdParty','transferDocumentRefs'];
  if(Object.keys(value).some(k=>!keys.includes(k)))return null;
  const out={};
  for(const k of keys){
-  if(['additionalUnitApplicable','thirdParty'].includes(k)){
+  if(k==='transferDocumentRefs'){
+   const refs=value[k]??[];
+   if(!Array.isArray(refs)||refs.length>30||new Set(refs).size!==refs.length||refs.some(ref=>typeof ref!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}):[1-9][0-9]{0,8}$/i.test(ref)))return null;
+   out[k]=refs;
+  }else if(['additionalUnitApplicable','thirdParty'].includes(k)){
    if(typeof value[k]!=='boolean')return null;
    out[k]=value[k];
   }else if(value[k]!==undefined){
