@@ -92,8 +92,9 @@ async function run(){
   const cwd=join(scratch,stage);
   // A fresh database from run-local.sh, with no inherited application DSN or secrets.
 
+  const dbFile=join(scratch,'database.env');
   backend=processRun('bash',['run-local.sh','--port','3311'],{cwd,timeout:600000,
-   extra:{MIRLEX_STAGING_SCHEMA:'cabinet2_staging'}});
+   extra:{MIRLEX_STAGING_SCHEMA:'cabinet2_staging',MIRLEX_STAGING_DATABASE_URL_FILE:dbFile}});
   const boot=await Promise.race([
    backend.done.then(value=>({error:value.output})),
    (async()=>{for(let attempt=0;attempt<45;attempt++){
@@ -102,15 +103,19 @@ async function run(){
    }return {error:'Истекло время запуска испытательной PostgreSQL или приложения.'};})()
   ]);
   if(boot.error!==undefined)throw Error('Испытательная копия недоступна. '+boot.error.slice(-3000));
+  const dsn=(await readFile(dbFile,'utf8')).match(/^export MIRLEX_STAGING_DATABASE_URL=(postgres:\/\/postgres:[a-f0-9]+@127\.0\.0\.1:\d+\/mirlex_cabinet2_test)\n$/)?.[1];
+  if(!dsn)throw Error('Не получено подключение к новой испытательной базе.');
   const images=join(scratch,'images');
   for(const [name,files,pattern] of [
    ['Адаптивность пяти разделов',['browser-layout.test.mjs'],'CSS px'],
    ['Пять разделов и восемь вкладок учёта',['browser-layout.test.mjs'],'Организация →|lookup|F001–F010'],
+   ['Карточка Word, импорт Excel и скачивание отчёта',['work-file-browser.test.mjs'],'.*'],
+   ['Серверная матрица 120 профилей',['final-core.test.mjs'],'.*'],
    ['Импортёр вне ЕАЭС и выгрузка',['working-fee-browser.test.mjs'],'Non-EAEU importer']
   ]){
    const outcome=await processRun(process.execPath,['--test','--test-name-pattern='+pattern,...files],{cwd,extra:{
     MIRLEX_STAGING_TEST_URL:isolated,MIRLEX_LAYOUT_WIDTHS:'1200,960,640,480,320',
-    MIRLEX_SCREENSHOTS:images,MIRLEX_BROWSER_ENGINES:'chromium'
+    MIRLEX_SCREENSHOTS:images,MIRLEX_BROWSER_ENGINES:'chromium',MIRLEX_STAGING_DATABASE_URL:dsn
    }}).done;
    report.blocks.push({name,status:outcome.code?'FAIL':'PASS',reason:outcome.output});
   }

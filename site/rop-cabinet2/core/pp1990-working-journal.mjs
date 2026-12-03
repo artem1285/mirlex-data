@@ -59,22 +59,34 @@ function classify(entry){
  const row=groupsForName.size===1?confirmed[0]:direct.length===1&&candidates.length===1?direct[0]:null;
  return row?{...row,table:1,code:entry.code,tnved:entry.code,tnName:row.name,legalOkpd:row.okpd,okpd:null}:null;
 }
-function sourceLineKeys(entry,legal){
- const classification=[origin[entry.type],legal.table,legal.group,legal.code,legal.name];
- const keys=[JSON.stringify(['reference',normName(entry.reference),...classification])];
- if(entry.documentId)keys.push(JSON.stringify(['document',entry.documentId,entry.date,...classification]));
- return keys;
+function workingSourceIndex(){
+ const references=new Map(),documents=new Set(),explicitLines=new Set();
+ return (entry,legal=Object.hasOwn(origin,entry.type)?classify(entry):null)=>{
+  if(!legal||entry.archived)return false;
+  const classification=[origin[entry.type],legal.table,legal.group,legal.code,legal.name];
+  const reference=JSON.stringify([normName(entry.reference),...classification]);
+  const position=entry.sourceLine??null;
+  const positions=references.get(reference)??new Set();
+  const line=position===null?null:JSON.stringify([origin[entry.type],normName(entry.reference),entry.date,position]);
+  const document=entry.documentId&&!entry.importedFromWorkbook?
+   JSON.stringify([entry.documentId,entry.date,...classification]):null;
+  const duplicate=positions.has(null)||positions.has(position)||(position===null&&positions.size>0)||
+   Boolean(document&&documents.has(document)||line&&explicitLines.has(line));
+  positions.add(position);
+  references.set(reference,positions);
+  if(document)documents.add(document);
+  if(line)explicitLines.add(line);
+  return duplicate;
+ };
+}
+
+export function workingSourceGuard(operations,exceptId){
+ const record=workingSourceIndex();
+ for(const entry of operations)if(entry.id!==exceptId)record(entry);
+ return entry=>record(entry);
 }
 export function duplicatesWorkingSource(entry,operations){
- if(!Object.hasOwn(origin,entry.type))return false;
- const legal=classify(entry);
- if(!legal)return false;
- const keys=new Set(sourceLineKeys(entry,legal));
- return operations.some(other=>{
-  if(other.archived||other.id===entry.id||!Object.hasOwn(origin,other.type))return false;
-  const classified=classify(other);
-  return classified&&sourceLineKeys(other,classified).some(key=>keys.has(key));
- });
+ return workingSourceGuard(operations,entry.id)(entry);
 }
 const zeroMass={exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
  selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0'};
@@ -104,7 +116,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    classificationById.set(entry.operationId,entry);
   }
  }
- const seenIds=new Set(),seenLines=new Set(),lines=[];
+ const seenIds=new Set(),recordSource=workingSourceIndex(),lines=[];
  for(const entry of operations){
   if(!Object.hasOwn(origin,entry.type))continue;
   const legal=classify(entry),eventOrigin=origin[entry.type];
@@ -114,10 +126,8 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
      !entry.date.startsWith(year+'-')||typeof entry.quantity!=='string'||!/^\d{1,12}$/.test(entry.quantity)||BigInt(entry.quantity)<=0n){
    fail('INVALID_OPERATION_MASS_OR_PERIOD',entry.id);continue;
   }
-  const keys=sourceLineKeys(entry,legal);
-  if(seenIds.has(entry.id)||keys.some(key=>seenLines.has(key))){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
+  if(seenIds.has(entry.id)||recordSource(entry,legal)){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
   seenIds.add(entry.id);
-  for(const key of keys)seenLines.add(key);
   const confirmed=classificationById.get(entry.id);
   if(confirmed&&(confirmed.group!==legal.group||confirmed.code!==entry.code)){
    fail('VERIFIED_CLASSIFICATION_SCOPE',entry.id);continue;

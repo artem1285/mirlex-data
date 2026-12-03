@@ -1,7 +1,7 @@
 name: Cabinet 2 staging tests
 on:
   push:
-    branches: [cabinet2-development, codex/cabinet2-browser-integration]
+    branches: [cabinet2-development, codex/cabinet2-browser-integration, codex/cabinet2-final-ui]
     paths:
       - 'site/rop-cabinet2/**'
       - '.github/workflows/cabinet2-staging-tests.yml'
@@ -67,7 +67,7 @@ jobs:
           node site/rop-cabinet2/server/act-original-storage.integration.mjs
 
   browser-acceptance:
-    if: github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
+    if: github.ref == 'refs/heads/codex/cabinet2-final-ui' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +85,8 @@ jobs:
           MIRLEX_LAYOUT_WIDTHS: '320,480,640,960,1200,1920'
           MIRLEX_STAGING_TEST_URL: http://127.0.0.1:3039
           MIRLEX_STAGING_PORT: '3039'
+          MIRLEX_STAGING_SCHEMA: cabinet2_staging
+          PGOPTIONS: '-c search_path=cabinet2_staging'
           MIRLEX_STAGING_PUBLIC_URL: https://127.0.0.1:3040/cabinet2/
           MIRLEX_TILDA_ORIGIN: https://127.0.0.2:3040
           MIRLEX_TILDA_TEST_URL: https://127.0.0.2:3040
@@ -112,3 +114,5 @@ jobs:
           node --test browser-workflow.test.mjs
           node --test browser-layout.test.mjs
           node --test working-fee-browser.test.mjs
+          node --test work-file-browser.test.mjs
+          node --test final-core.test.mjs

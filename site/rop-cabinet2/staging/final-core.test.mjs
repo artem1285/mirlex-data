@@ -171,3 +171,28 @@ test('PostgreSQL: reviewed recycling publishes PP742 alongside the reconciled PP
   assert.equal((await client('report?form=PP742_APP1&version=1&format=xlsx')).status,200);
  }finally{await pool.end();}
 });
+
+test('PostgreSQL: Excel keeps distinct numbered source lines and rejects replay or a changed duplicate',async()=>{
+ const {draftXlsx}=await import('../core/draft-xlsx.mjs');
+ const client=await session();
+ await setup(client,await current(client),['production'],[]);
+ const headers=['Вид операции','Дата','Наименование','Код','Количество','Документ','Строка первичного документа'];
+ const first=['production','2026-03-04',goods,'13.92.11.110','1000','Накладная № 42','1'];
+ const second=[...first.slice(0,-1),'2'];
+ const file=rows=>({name:'Допустимые строки.xlsx',file:draftXlsx([{name:'Журнал',rows:[headers,...rows]}]).toString('base64')});
+ const request=data=>client('journal-import','POST',data).then(response=>json(response,200));
+ const original=file([first,second]);
+ const preview=await request(original);
+ assert.ok(preview.proof);
+ assert.equal((await request({...original,proof:preview.proof})).count,2);
+ const state=await current(client);
+ assert.deepEqual(state.state.operations.map(op=>op.sourceLine),['1','2']);
+ assert.equal(state.calculation.requiredKg,600);
+ assert.equal(mass(await draft(client,'PP741_APP1'),'grossKg'),2000);
+ assert.equal((await request(original)).proof,null);
+ const changed=[...first];changed[4]='999';
+ assert.equal((await request(file([changed]))).proof,null);
+ const ambiguous=[...first.slice(0,-1),''];
+ assert.equal((await request(file([ambiguous]))).proof,null);
+ assert.equal((await current(client)).state.version,state.state.version);
+});

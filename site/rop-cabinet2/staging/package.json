@@ -5,6 +5,10 @@
     "dev": "node server.mjs"
   },
   "dependencies": {
-    "pg": "8.16.3"
+    "pg": "8.16.3",
+    "read-excel-file": "5.8.8",
+    "saxes": "6.0.0",
+    "word-extractor": "1.0.4",
+    "yauzl": "3.2.0"
   }
 }
