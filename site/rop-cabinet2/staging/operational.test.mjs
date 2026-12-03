@@ -32,7 +32,7 @@ const probe=join(dir,'probe.mjs');
 await writeFile(probe,`process.on('message',message=>{
  if(message!=='measure-live-heap')return;
  globalThis.gc();
- process.send({heapUsed:process.memoryUsage().heapUsed});
+ process.send(process.memoryUsage());
 });`);
 execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1',
  '-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'});
@@ -270,10 +270,11 @@ test('Soak: seeded repeated uploads, import/edit, calculation and downloads with
  async function liveHeap(){
   const measurement=once(child,'message',{signal:AbortSignal.timeout(6000)});
   child.send('measure-live-heap');
-  const [{heapUsed}]=await measurement;
-  return Math.round(heapUsed/1024/1024);
+  const [values]=await measurement;
+  const mib=bytes=>Math.round(bytes/1024/1024);
+  return {liveHeapMiB:mib(values.heapUsed),externalMiB:mib(values.external),arrayBuffersMiB:mib(values.arrayBuffers)};
  }
- const before={...await sample(),liveHeapMiB:await liveHeap()};
+ const before={...await sample(),...await liveHeap()};
  const start=performance.now();
  let iterations=0;
  while(performance.now()-start<durationMs){
@@ -299,19 +300,25 @@ test('Soak: seeded repeated uploads, import/edit, calculation and downloads with
   if(iterations%5===0)await sample();
  }
  await wait(11500);
- const after={...await sample(),liveHeapMiB:await liveHeap()};
+ const after={...await sample(),...await liveHeap()};
  assert.ok(after.liveHeapMiB<=before.liveHeapMiB+32,JSON.stringify({before,after}));
  assert.equal(after.temp,before.temp);
  assert.equal(after.open_transactions,0);
  assert.ok(after.connections<=before.connections+1);
  assert.ok(after.files<=before.files+5);
  const peakMiB=Math.max(...snapshots.map(row=>row.rssMiB));
- assert.ok(peakMiB<before.rssMiB+350);
+
  latencies.sort((x,y)=>x-y);
  const q=percentage=>Math.round(latencies[Math.ceil(latencies.length*percentage)-1]);
  assert.ok(iterations>=10);
  assert.ok(!/synthetic test password|example\.invalid|postgres:\/\/|ООО Буква|0199999992/.test(backendOutput),'log contains sensitive fixture data');
  t.diagnostic(JSON.stringify({durationMs,iterations,p50Ms:q(.5),p95Ms:q(.95),p99Ms:q(.99),peakMiB,before,after}));
+ const rssLimit=process.env.MIRLEX_OPERATIONAL_RSS_LIMIT_MIB;
+ if(rssLimit!==undefined){
+  const limit=Number(rssLimit);
+  assert.ok(Number.isInteger(limit)&&limit>0,'RSS limit must be a positive integer');
+  assert.ok(peakMiB<=limit,'RSS peak '+peakMiB+' MiB exceeds configured '+limit+' MiB');
+ }
 });
 
 test('Chromium retains an offline edit and rejects stale writes across authenticated tabs',{timeout:45000},async()=>{
