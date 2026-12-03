@@ -28,3 +28,18 @@ test("lot identity is normalized consistently with capacity reconciliation",()=>
  assert.equal(r.lotTotals[0].grams,"1250");
  assert.equal(r.reservations[0].lotId,"lot1");
 });
+
+test("whitespace-only lot identity is rejected before reservation",()=>{
+ const r=reserveExportEvidence({organizationId:"org1",allocations:[a({lotId:"   "})]});
+ assert.equal(r.status,"BLOCKED");
+ assert.equal(r.reason,"UNVERIFIED_EVIDENCE");
+});
+test("only new rows are returned, never previously reserved rows",()=>{
+ const prior=a({documentLine:"1",grams:"500"});
+ const current=a({documentLine:"2",grams:"750"});
+ const r=reserveExportEvidence({organizationId:"org1",previouslyReserved:[prior],allocations:[current]});
+ assert.equal(r.status,"STAGING");
+ assert.equal(r.reservations.length,1);
+ assert.equal(r.reservations[0].grams,"750");
+ assert.equal(r.lotTotals[0].grams,"1250");
+});
