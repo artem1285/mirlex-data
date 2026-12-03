@@ -16,7 +16,9 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
     !edit.name.trim()||edit.name.trim().length>150||/[\p{Cc}\p{Cs}]/u.test(edit.name)||
     !Number.isSafeInteger(edit.version))return {status:422,reason:'INVALID_NOMENCLATURE'};
  const {type}=edit;
- const code=edit.code.trim().toUpperCase();
+ const rawCode=edit.code.trim().toUpperCase();
+ const mark=/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/.exec(rawCode);
+ const code=mark?mark[1]+'/'+Number(mark[2]):rawCode;
  const classified=['production','packaging'].includes(type)?
   findProductionGoods(code,type,year).find(item=>item.code===code):null;
  if(['production','packaging'].includes(type)?!classified:!/^\d{10}$|^[A-Z-]{1,10}\/\d{1,2}$/.test(code))
