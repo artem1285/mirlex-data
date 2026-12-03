@@ -20,11 +20,23 @@ function statutoryHeading(key,appendix){
  if(key==='tnvedName')return 'Наименование позиции '+fullTnved+' <'+note+'>';
  return statutoryLabels[key]||labels[key];
 }
+const commodityNote='Код и наименование каждого товара или упаковки берутся из ТН ВЭД ЕАЭС.';
+const quantityNote='Количество приводится в дополнительных единицах по ТН ВЭД ЕАЭС.';
+const sourceNotes={
+ 1:['Регистрационный номер полной ДТ при экспорте или реэкспорте берётся из графы А.',
+  commodityNote,'Описание берётся из графы 31 ДТ.',quantityNote],
+ 2:['Регистрационный номер CN 23 присваивает таможенный орган.',
+  'Номер почтового отправления берётся из CN 23 и соответствует 13-символьному буквенно-цифровому штрихкоду.',
+  commodityNote,quantityNote],
+ 3:['Номер присваивается при регистрации статистической формы таможенным органом.',
+  commodityNote,'Описание берётся из графы 12 статистической формы по ПП № 891.',
+  'Количество в дополнительной единице приводится, если она предусмотрена ЕТТ ЕАЭС для этого товара.']
+};
 const schema=[
  [1,'DT',['declarationNumber','tnved','tnvedName','description','grossKg','netKg','additionalQuantity'],'aaf1f62f0492d45c9d120135f3995428985adfe5'],
  [2,'CN23',['cn23RegistrationNumber','postalTrackingNumber','tnved','tnvedName','grossKg','netKg','additionalQuantity'],'0d79ac84e8c296cb7fcae33f1534f43e94c411ed'],
  [3,'STAT',['statFormRegistrationNumber','tnved','tnvedName','description','netKg','additionalQuantity'],'a199b0065d6bacce0670d2b6841ec43a7c910d1f']
-].map(([appendix,type,keys,url])=>({appendix,type,massHeader:'Данные о массе товаров, упаковки, которые были вывезены из Российской Федерации',columns:keys.map((key,i)=>({key,number:i+1,label:labels[key],statutoryHeading:statutoryHeading(key,appendix)})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
+].map(([appendix,type,keys,url])=>({appendix,type,notes:sourceNotes[appendix].map((text,index)=>({number:index+1,text})),massHeader:'Данные о массе товаров, упаковки, которые были вывезены из Российской Федерации',columns:keys.map((key,i)=>({key,number:i+1,label:labels[key],statutoryHeading:statutoryHeading(key,appendix)})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
 export const PP1486_TABLES=schema;
 const str=v=>typeof v==='string'&&v.trim().length>0;
 const bad=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
