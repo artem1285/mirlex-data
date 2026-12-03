@@ -56,6 +56,10 @@ test('PostgreSQL publishes, replaces, invalidates and revokes reviewed movements
   assert.equal((await calculation()).calculation.requiredKg,300);
   await assert.rejects(publish(null,makeReview('20'),()=>false),{reason:'FORBIDDEN'});
   await assert.rejects(publish(null,makeReview('201')),{reason:'REVIEWED_MOVEMENT_CAPACITY'});
+  const mismatchedDecision=makeReview('40',true);
+  mismatchedDecision.versions.decision='r2';
+  await assert.rejects(publish(null,mismatchedDecision),{reason:'SECONDARY_DECISION_VERSION_MISMATCH'});
+  assert.equal((await calculation()).calculation.requiredKg,300);
   const first=await publish(null,makeReview('40'));
   assert.equal((await calculation()).calculation.requiredKg,288);
   const contenders=await Promise.allSettled([publish(first.revision,makeReview('200',true)),
