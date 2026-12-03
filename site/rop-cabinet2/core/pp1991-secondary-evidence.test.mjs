@@ -17,3 +17,9 @@ test('malformed context fails closed instead of throwing',()=>{
   assert.deepEqual(run(value),{status:'BLOCKED',reason:'INVALID_CONTEXT',officialConfirmation:false});
  }
 });
+
+test('reject array masquerading as verified secondary source row',()=>{
+ const forged=Object.assign([],line());
+ assert.equal(run({...base,receipts:[forged]}).reason,'UNVERIFIED_SOURCE');
+ assert.equal(run({...base,consumption:[forged]}).reason,'UNVERIFIED_SOURCE');
+});
