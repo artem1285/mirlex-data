@@ -59,6 +59,23 @@ function classify(entry){
  const row=groupsForName.size===1?confirmed[0]:direct.length===1&&candidates.length===1?direct[0]:null;
  return row?{...row,table:1,code:entry.code,tnved:entry.code,tnName:row.name,legalOkpd:row.okpd,okpd:null}:null;
 }
+function sourceLineKeys(entry,legal){
+ const classification=[origin[entry.type],legal.table,legal.group,legal.code,legal.name];
+ const keys=[JSON.stringify(['reference',normName(entry.reference),...classification])];
+ if(entry.documentId)keys.push(JSON.stringify(['document',entry.documentId,entry.date,...classification]));
+ return keys;
+}
+export function duplicatesWorkingSource(entry,operations){
+ if(!Object.hasOwn(origin,entry.type))return false;
+ const legal=classify(entry);
+ if(!legal)return false;
+ const keys=new Set(sourceLineKeys(entry,legal));
+ return operations.some(other=>{
+  if(other.archived||other.id===entry.id||!Object.hasOwn(origin,other.type))return false;
+  const classified=classify(other);
+  return classified&&sourceLineKeys(other,classified).some(key=>keys.has(key));
+ });
+}
 const zeroMass={exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
  selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0'};
 function requiredText(kg,percent){
@@ -97,9 +114,10 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
      !entry.date.startsWith(year+'-')||typeof entry.quantity!=='string'||!/^\d{1,12}$/.test(entry.quantity)||BigInt(entry.quantity)<=0n){
    fail('INVALID_OPERATION_MASS_OR_PERIOD',entry.id);continue;
   }
-  const key=JSON.stringify([eventOrigin,entry.reference.trim().toLowerCase(),legal.table,legal.group,legal.code,legal.name]);
-  if(seenIds.has(entry.id)||seenLines.has(key)){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
-  seenIds.add(entry.id);seenLines.add(key);
+  const keys=sourceLineKeys(entry,legal);
+  if(seenIds.has(entry.id)||keys.some(key=>seenLines.has(key))){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
+  seenIds.add(entry.id);
+  for(const key of keys)seenLines.add(key);
   const confirmed=classificationById.get(entry.id);
   if(confirmed&&(confirmed.group!==legal.group||confirmed.code!==entry.code)){
    fail('VERIFIED_CLASSIFICATION_SCOPE',entry.id);continue;
@@ -293,11 +311,13 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
     table:Number(calculationRows.find(c=>c.id===r.id).formId.at(-1))}));
    let recyclingReport;
    if(annual.some(r=>approved.recycling.has(r.id))){
-    recyclingReport=build742Draft({...verifiedContext,appendix:1,massReport,calculation:bundle,
+    const recyclingInput={...verifiedContext,appendix:1,massReport,calculation:bundle,
      rows:annual.map((r,index)=>({id:'recycle:'+r.id,organizationId,year,group:r.group,...mapping[index],
       sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'0',priorKg:'0',selfRecycledKg:'0',contractRecycledKg:'0',
-      ...approved.recycling.get(r.id)}))});
+      ...approved.recycling.get(r.id)}))};
+    recyclingReport=build742Draft(recyclingInput);
     if(recyclingReport.status==='BLOCKED'){fail(recyclingReport.reason,recyclingReport.rowId);return result;}
+    add('PP742_APP1',recyclingInput,annual);
    }
    add('PP1990_APP1',{...verifiedContext,submissionDate,massReport,recyclingReport,calculation:bundle,rows:mapping},annual);
   }

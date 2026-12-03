@@ -114,6 +114,9 @@ test('confirmed export and reserved recycling flow through annual fee and eviden
   assert.equal(output.calculation.remainingKg,remaining);
   assert.equal(output.calculation.positions[0].nextYearCandidateKg.numerator,excess);
   assert.ok(output.reportSources.PP1990_APP1.includes(r.documentId));
+  assert.ok(output.reportSources.PP742_APP1.includes(r.documentId));
+  const recyclingReport=await report(output,'PP742_APP1');
+  assert.equal(recyclingReport.status,'STAGING_PREPARED_REPORT',recyclingReport.reason);
   assert.equal((await report(output,'PP1990_APP1')).status,'STAGING_PREPARED_REPORT');
   const duplicate=prepare([source],{verifiedEvidence:{...evidence,allocationControl:{
    ...evidence.allocationControl,allocations:[r.allocation,{...r.allocation,id:'duplicate'}]}}});

@@ -1,4 +1,5 @@
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
+import {duplicatesWorkingSource} from '../core/pp1990-working-journal.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
 import {trainingFiles,trainingRegistry} from './training-files.mjs';
 import {createMirlexAuth} from './mirlex-auth.mjs';
@@ -296,6 +297,8 @@ const server=http.createServer(async(req,res)=>{
     op.contract={id:contract.id,version:contract.version};
    }
    const snapshot={...op,id};
+   if(!snapshot.archived&&duplicatesWorkingSource(snapshot,workingPeriod(state,year)))
+    throw blocked('DUPLICATE_OPERATION_LINE',422);
    const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
    if(operations.length>1000)throw blocked('OPERATIONS_LIMIT',422);
    const result=await pool.query(`with updated as (
