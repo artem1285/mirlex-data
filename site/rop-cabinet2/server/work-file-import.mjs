@@ -11,6 +11,14 @@ const zip=require('yauzl');
 const {SaxesParser}=require('saxes');
 const secret=randomBytes(32);
 const maxBytes=2*1024*1024;
+export const journalRowLimit=500;
+export class WorkbookImportError extends Error {
+ constructor(reason,context={}){
+  super(reason);
+  this.reason=reason;
+  this.context=context;
+ }
+}
 export const importBodyLimit=3*1024*1024;
 
 export function importFile(data,extensions){
@@ -21,18 +29,29 @@ export function importFile(data,extensions){
  return buffer.length&&buffer.length<=maxBytes?{name:data.name,extension,buffer}:null;
 }
 
-function checkWorksheetSize(xml){
- const parser=new SaxesParser();
- parser.on('opentag',({name,attributes})=>{
-  const tag=name.split(':').at(-1);
-  const reference=tag==='dimension'?attributes.ref:tag==='c'?attributes.r:null;
+function checkWorkbookPart(xml,part){
+ const parser=new SaxesParser({xmlns:true});
+ let currentRow;
+ parser.on('closetag',({local})=>{if(local==='row')currentRow=undefined;});
+ parser.on('opentag',({local,attributes})=>{
+  const attr=name=>attributes[name]?.value;
+  if(local==='row')currentRow=Number(attr('r'))||undefined;
+  const reject=reason=>{throw new WorkbookImportError(reason,{part,row:currentRow,sheet:local==='sheet'?attr('name'):undefined});};
+  if(local==='Relationship'&&attr('TargetMode')?.toLowerCase()==='external')reject('WORKBOOK_EXTERNAL_LINK');
+  if(local==='sheet'&&['hidden','veryHidden'].includes(attr('state')))reject('WORKBOOK_HIDDEN_DATA');
+  if((['row','col'].includes(local)&&['1','true'].includes(attr('hidden')))||
+     (local==='sheetFormatPr'&&['1','true'].includes(attr('zeroHeight'))))reject('WORKBOOK_HIDDEN_DATA');
+  if(local==='mergeCell')reject('WORKBOOK_MERGED_CELLS');
+  if(local==='f')reject('WORKBOOK_FORMULA');
+  if(local==='c'&&attr('t')==='e')reject('WORKBOOK_CELL_ERROR');
+  const reference=local==='dimension'?attr('ref'):local==='c'?attr('r'):null;
   if(!reference)return;
   for(const point of reference.split(':')){
-   const match=/^([A-Z]{1,2})([1-9]\d{0,3})$/.exec(point);
-   if(!match||Number(match[2])>2000)throw Error('Worksheet dimensions exceed import limits');
+   const match=/^([A-Z]{1,2})([1-9]\d{0,6})$/.exec(point);
+   if(!match||Number(match[2])>2000)reject('WORKBOOK_RANGE_LIMIT');
   }
  });
- parser.on('doctype',()=>{throw Error('Unexpected XML declaration');});
+ parser.on('doctype',()=>{throw new WorkbookImportError('WORKBOOK_UNSUPPORTED_XML',{part});});
  parser.write(xml).close();
 }
 
@@ -42,40 +61,47 @@ function checkZip(buffer,required,{spreadsheet=false}={}){
    if(error){reject(error);return;}
    let expanded=0;
    let found=false;
+   const names=new Set();
    archive.on('error',reject);
    archive.on('entry',entry=>{
     expanded+=entry.uncompressedSize;
-    if(expanded>16*1024*1024||entry.isEncrypted()){
+    if(expanded>16*1024*1024||entry.isEncrypted()||names.has(entry.fileName)){
      archive.close();
-     reject(Error('Unsupported archive'));
+     reject(new WorkbookImportError('WORKBOOK_ARCHIVE_LIMIT'));
      return;
     }
     found||=entry.fileName===required;
-    if(!spreadsheet||!entry.fileName.endsWith('.xml')){archive.readEntry();return;}
+    names.add(entry.fileName);
+    if(spreadsheet&&/(?:^|\/)(?:externalLinks|activeX|embeddings|vbaProject[.]bin)(?:\/|$)/i.test(entry.fileName)){
+     archive.close();
+     reject(new WorkbookImportError('WORKBOOK_ACTIVE_CONTENT',{part:entry.fileName}));
+     return;
+    }
+    if(!spreadsheet||!/[.](?:xml|rels)$/i.test(entry.fileName)){archive.readEntry();return;}
     archive.openReadStream(entry,async (error,stream)=>{
      try{
       if(error)throw error;
       const chunks=[];
       for await(const part of stream)chunks.push(part);
       const xml=Buffer.concat(chunks).toString('utf8');
-      if(/<(?:[\w.-]+:)?worksheet[\s>]/.test(xml))checkWorksheetSize(xml);
+      checkWorkbookPart(xml,entry.fileName);
       archive.readEntry();
      }catch(failure){archive.close();reject(failure);}
     });
    });
    archive.on('end',()=>found?resolve():reject(Error('Missing document')));
-   if(archive.entryCount>256){archive.close();reject(Error('Unsupported archive'));return;}
+   if(archive.entryCount>256){archive.close();reject(new WorkbookImportError('WORKBOOK_ARCHIVE_LIMIT'));return;}
    archive.readEntry();
   });
  });
 }
 
 const labels={
- name:'полное наименование организации|полное наименование|наименование организации или ип|наименование организации|наименование юридического лица|наименование',
- inn:'инн',kpp:'кпп',ogrn:'огрн\\s*/\\s*огрнип|огрнип|огрн',address:'юридический адрес|адрес места нахождения',
+ name:'полное наименование организации|полное наименование|наименование организации или ип|наименование организации|наименование юридического лица|наим\\.? организации|наим\\.?|наименование',
+ inn:'инн',kpp:'кпп',ogrn:'огрн\\s*/\\s*огрнип|огрнип|огрн',address:'юридический адрес|адрес места нахождения|юр\\.?\\s*адрес',
  preparerName:'ответственный за отч[её]тность',legalForm:'организационно-правовая форма',
- registrationDocument:'регистрационный документ',okved:'основной оквэд|оквэд',okpo:'окпо',okato:'окато',oktmo:'октмо',
- phone:'контактный телефон|телефон',preparerPosition:'должность составителя'
+ registrationDocument:'регистрационный документ',okved:'основной оквэд|код оквэд|оквэд',okpo:'окпо',okato:'окато',oktmo:'октмо',
+ phone:'контактный телефон|телефон|тел\\.?',preparerPosition:'должность составителя'
 };
 const labelPattern=new RegExp('^('+Object.values(labels).join('|')+')(?:\\s*[:=–—]\\s*|\\s+|$)(.*)$','iu');
 const fieldsByLabel=Object.entries(labels).map(([key,pattern])=>[key,new RegExp('^(?:'+pattern+')$','iu')]);
@@ -83,24 +109,31 @@ const fieldsByLabel=Object.entries(labels).map(([key,pattern])=>[key,new RegExp(
 export function recognizeOrganizationText(text){
  const normalized=text.replace(/^\s*ИНН\s*\/\s*КПП\s*[:=]?\s*(\d{10})\s*[/,;\t ]+\s*(\d{4}[0-9A-Z]{2}\d{3})\s*$/gimu,
   'ИНН: $1\nКПП: $2');
- const cells=normalized.split(/[\r\n\t\u0007\u000b]+/u).map(cell=>cell.replace(/\u00a0/g,' ').trim()).filter(Boolean);
+ const lines=normalized.split(/\r\n|[\r\n\u000b]/u);
+ const cells=[];
+ for(const raw of lines){
+  const line=raw.replace(/\u00a0/g,' ');
+  if(!/[\t\u0007]/u.test(line)){cells.push({text:line.trim(),table:false});continue;}
+  const parts=line.split(/[\t\u0007]/u);
+  for(const [index,part] of parts.entries())cells.push({text:part.trim(),table:true,nextInRow:index+1<parts.length});
+ }
  const fields={},warnings={},conflicts=new Set();
  for(let index=0;index<cells.length;index++){
-  const match=labelPattern.exec(cells[index]);
+  const cell=cells[index];
+  const match=labelPattern.exec(cell.text);
   if(!match)continue;
   const [key]=fieldsByLabel.find(([,pattern])=>pattern.test(match[1]));
   let value=match[2].trim();
-  if(!value&&cells[index+1]&&!labelPattern.test(cells[index+1]))value=cells[++index];
+  const next=cells[index+1];
+  if(!value&&next&&(cell.table?cell.nextInRow:!next.table)&&!labelPattern.test(next.text))value=next.text;
+  const rule=organizationFields[key];
+  if(rule.uppercase)value=value.toUpperCase();
   if(!value||conflicts.has(key))continue;
   if(fields[key]&&fields[key]!==value){
    conflicts.add(key);
    delete fields[key];
    warnings[key]='В документе указаны разные значения.';
   }else fields[key]=value;
- }
- for(const [key,value] of Object.entries(fields)){
-  const rule=organizationFields[key];
-  fields[key]=rule.uppercase?value.toUpperCase():value;
  }
  const validation={...fields};
  // Validate an isolated ОГРНИП even when the document omits ИНН.
@@ -129,17 +162,23 @@ const lower=value=>String(value??'').trim().toLocaleLowerCase('ru').replaceAll('
 const types=new Map(Object.entries(operationLabels).flatMap(([key,label])=>[[lower(key),key],[lower(label),key]]));
 const identity=op=>JSON.stringify([op.reportYear,op.type,op.date,lower(op.name),op.code,
  op.type==='payment'?Number(op.quantity.replace(',','.')):op.quantity,lower(op.reference),op.sourceLine??null]);
+const inputQuantity=(value,type)=>{
+ const valueText=String(value??'').trim();
+ const compact=/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?$/u.test(valueText)?
+  valueText.replace(/[ \u00a0\u202f]/gu,''):valueText;
+ return type==='payment'&&/^\d+,\d{1,2}$/.test(compact)?compact.replace(',','.'):compact;
+};
 const inputDate=value=>{
- if(value instanceof Date)return value.toISOString().slice(0,10);
+ if(value instanceof Date)return Number.isFinite(value.getTime())?value.toISOString().slice(0,10):'';
  const text=String(value??'').trim();
  const parts=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(text);
  return parts?parts.slice(1).reverse().join('-'):text;
 };
 
-export async function prepareJournalImport(buffer,{profile,operations,year,operationYear,normalizeOperation}){
+export async function prepareJournalImport(buffer,{profile,operations,year,operationYear,normalizeOperation,operationInputError}){
  await checkZip(buffer,'xl/workbook.xml',{spreadsheet:true});
  const sheets=await readExcel.readSheetNames(buffer);
- if(sheets.length>12)throw Error('Too many sheets');
+ if(sheets.length>12)throw new WorkbookImportError('WORKBOOK_SHEET_LIMIT');
  const seen=new Set(operations.map(op=>identity({...op,reportYear:operationYear(op)})));
  const recordSource=workingSourceGuard(operations.filter(op=>operationYear(op)===year));
  const rows=[];
@@ -147,7 +186,7 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
   const values=await readExcel.default(buffer,{sheet});
   const header=values.slice(0,10).findIndex(row=>row.some(cell=>lower(cell)===lower(columns.type)));
   if(header<0){
-   if(values.some(row=>row.some(cell=>cell!==null)))rows.push({sheet,row:1,error:'В первых десяти строках нет заголовка «Вид операции».'});
+   if(values.some(row=>row.some(cell=>cell!==null&&String(cell).trim())))rows.push({sheet,row:1,error:'В первых десяти строках нет заголовка «Вид операции».'});
    continue;
   }
   const headings=values[header].map(lower);
@@ -160,21 +199,24 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
   if(lineColumn!==headings.lastIndexOf(lower(lineHeading))){
    rows.push({sheet,row:header+1,error:'Колонка «'+lineHeading+'» должна быть уникальна.'});continue;
   }
+  const selectedColumns=new Set([...Object.values(indexes),lineColumn]);
   for(const [offset,cells] of values.slice(header+1).entries()){
-   if(!cells.some(cell=>cell!==null))continue;
-   if(rows.length>=500)throw Error('Too many rows');
+   if(!cells.some(cell=>cell!==null&&String(cell).trim()))continue;
+   if(rows.length>=journalRowLimit)throw new WorkbookImportError('WORKBOOK_ROW_LIMIT',{sheet,row:header+offset+2});
    const raw=Object.fromEntries(Object.entries(indexes).map(([key,index])=>[key,cells[index]??'']));
    const type=types.get(lower(raw.type));
    const input={type,date:inputDate(raw.date),name:String(raw.name),code:String(raw.code),
-    quantity:String(raw.quantity).trim(),reference:String(raw.reference)};
+    quantity:inputQuantity(raw.quantity,type),reference:String(raw.reference)};
    const operation=normalizeOperation(input,profile,year);
    const line=String(cells[lineColumn]??'').normalize('NFKC').trim().toLowerCase();
    if(operation&&line)operation.sourceLine=line;
    if(operation)operation.importedFromWorkbook=true;
-   const item={sheet,row:header+offset+2,input};
-   if(!type)item.error='Неизвестный вид операции.';
+   const item={sheet,row:header+offset+2,input,sourceLine:line};
+   if(cells.some((cell,column)=>cell!=null&&String(cell).trim()&&!selectedColumns.has(column)))
+    item.error='В строке заполнены колонки вне шаблона. Перенесите нужные сведения в колонки импорта.';
+   else if(!type)item.error='Неизвестный вид операции.';
    else if(type!=='payment'&&![...profile.activities,...profile.flags].includes(type))item.error='Операция недоступна для выбранных видов деятельности.';
-   else if(!operation)item.error='Проверьте дату и период, код, наименование, количество и документ по правилам журнала.';
+   else if(!operation)item.error=operationInputError?.(input,profile,year)??'Проверьте дату и период, код, наименование, количество и документ по правилам журнала.';
    else if(line&&!/^[\p{L}\p{N}._/-]{1,40}$/u.test(line))item.error='Проверьте номер строки первичного документа.';
    else if(seen.has(identity(operation))||recordSource(operation))item.error='Дубль операции в журнале или файле.';
    else{item.operation=operation;seen.add(identity(operation));}

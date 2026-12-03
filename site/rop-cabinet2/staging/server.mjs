@@ -1,4 +1,4 @@
-import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,readOrganizationCard,saveJournalImport} from '../server/work-file-import.mjs';
+import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,readOrganizationCard,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {duplicatesWorkingSource} from '../core/pp1990-working-journal.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
@@ -22,7 +22,7 @@ import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
 import {loadWorkingPayments} from '../server/pp1990-working-payments.mjs';
-import {activities,flags,findProductionGoods,normalizeOperation,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
+import {activities,flags,findProductionGoods,normalizeOperation,operationInputError,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
 import {availableForms,scenarioContext,scenarios,year as defaultYear} from './scenario.mjs';
 
 const require=createRequire(import.meta.url);
@@ -222,10 +222,16 @@ const server=http.createServer(async(req,res)=>{
    if(data.proof!==undefined&&data.proof!==proof)throw blocked('STATE_CONFLICT',409);
    const profile=workContext(organizationId,state,[],{},year).profile;
    let rows;
-   try{rows=await prepareJournalImport(file.buffer,{profile,operations:state.operations,year,operationYear,normalizeOperation});}
-   catch{throw blocked('INVALID_JOURNAL_FILE',422);}
-   const ready=rows.length>0&&rows.every(row=>row.operation)&&state.operations.length+rows.length<=1000;
-   if(data.proof===undefined)return reply(res,200,{rows,proof:ready?proof:null,
+   try{rows=await prepareJournalImport(file.buffer,{profile,operations:state.operations,year,operationYear,normalizeOperation,operationInputError});}
+   catch(error){
+    if(error instanceof WorkbookImportError)return reply(res,422,{reason:error.reason,...error.context});
+    throw blocked('INVALID_JOURNAL_FILE',422);
+   }
+   const valid=rows.filter(row=>row.operation).length;
+   const invalid=rows.filter(row=>row.input&&!row.operation).length;
+   const unreadSheets=rows.filter(row=>!row.input).length;
+   const ready=valid>0&&!invalid&&!unreadSheets&&state.operations.length+valid<=1000;
+   if(data.proof===undefined)return reply(res,200,{rows,proof:ready?proof:null,summary:{valid,invalid,unreadSheets},
     issue:!rows.length?'В книге нет строк операций.':state.operations.length+rows.length>1000?'Превышен лимит журнала в 1000 операций.':null});
    if(!ready)throw blocked('INVALID_JOURNAL_FILE',422);
    if(!await authorize({organizationId,year,subjectId:session.subjectId,permission:'rop:document:write'}))
@@ -316,7 +322,7 @@ const server=http.createServer(async(req,res)=>{
     if(flags.includes(existing.type))profile.flags=[...profile.flags,existing.type];
    }
    const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,profile,year);
-   if(!op)throw blocked('INVALID_OPERATION',422);
+   if(!op)return reply(res,422,{reason:'INVALID_OPERATION',detail:operationInputError(edit,profile,year)});
    const id=existing?.id??randomUUID();
    if(edit.archive!==true&&edit.documentId){
     const doc=await readActOriginal({pool,session,authorize:documentAuth,
@@ -531,4 +537,4 @@ const host=values.host||process.env.MIRLEX_STAGING_BIND||'127.0.0.1';
 if(!['127.0.0.1','0.0.0.0'].includes(host)||host==='0.0.0.0'&&!publicUrl)
  throw Error('LOCAL_STAGING_HOST_REQUIRED');
 const port=Number(values.port||process.env.MIRLEX_STAGING_PORT||process.env.PORT||3000);
-server.listen(port,host,()=>console.log('MIRLEX staging listening on '+host+':'+port));
+server.listen(port,host,()=>console.log('MIRLEX staging listening on '+host+':'+server.address().port));

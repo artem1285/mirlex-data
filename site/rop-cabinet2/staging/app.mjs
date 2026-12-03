@@ -11,6 +11,17 @@ const formNames={PP741_APP1:'Отчётность о массе товаров �
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
 const stateErrors={INVALID_WORD_CARD:'Не удалось прочитать карточку Word. Проверьте формат DOC или DOCX.',
  INVALID_JOURNAL_FILE:'Не удалось прочитать книгу Excel. Используйте XLSX до 2 МБ и до 500 строк.',
+ WORKBOOK_ROW_LIMIT:'В книге больше 500 строк операций. Разделите её на несколько файлов до 500 строк и импортируйте их по очереди.',
+ WORKBOOK_RANGE_LIMIT:'Размер листа превышает технический предел. Перенесите данные в чистый шаблон и разделите их на файлы до 500 строк.',
+ WORKBOOK_SHEET_LIMIT:'В книге больше 12 листов. Разделите её на несколько файлов.',
+ WORKBOOK_HIDDEN_DATA:'Обнаружены скрытые строки, колонки или листы. Отобразите их и удалите лишнее перед импортом.',
+ WORKBOOK_MERGED_CELLS:'Найдены объединённые ячейки. Разъедините их и заполните реквизиты в каждой строке.',
+ WORKBOOK_FORMULA:'Найдена формула. Замените формулы проверенными значениями перед импортом.',
+ WORKBOOK_CELL_ERROR:'Обнаружена ячейка с ошибкой Excel. Исправьте значение перед импортом.',
+ WORKBOOK_ACTIVE_CONTENT:'В книге есть встроенные объекты, макросы или внешние связи. Перенесите значения в чистый шаблон.',
+ WORKBOOK_EXTERNAL_LINK:'В книге есть внешние ссылки. Удалите их или перенесите значения в чистый шаблон.',
+ WORKBOOK_ARCHIVE_LIMIT:'Книга содержит неподдерживаемый архив. Сохраните данные в новом XLSX по шаблону.',
+ WORKBOOK_UNSUPPORTED_XML:'Книга содержит неподдерживаемую разметку XML. Перенесите данные в чистый шаблон.',
  STATE_CONFLICT:'Данные изменились. Обновите страницу перед сохранением.',
  EXPERIMENT_MASS_PRECISION:'Для учебной поставки укажите массу, кратную 10 кг.',
  ACTIVITY_REQUIRED:'Выберите хотя бы один вид деятельности.',
@@ -58,7 +69,7 @@ function endpoint(path,params={},scenario=kind){
 async function request(path,method='GET',data){
  const response=await fetch(path,{method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
  const value=await response.json();
- if(!response.ok)throw Object.assign(Error(stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields});
+ if(!response.ok)throw Object.assign(Error(value.reason==='INVALID_OPERATION'&&value.detail?value.detail:stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields,sheet:value.sheet,part:value.part,row:value.row});
  return value;
 }
 const showError=error=>{status.textContent=error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;};
@@ -743,7 +754,11 @@ function filePreview(label,accept,route,onPreview){
    message.textContent='';
    await onPreview(result,output,{url,payload,valid:()=>token===sequence&&input.isConnected});
   }catch(error){
-   if(token===sequence)message.textContent=error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;
+   if(token===sequence){
+    const location=[error.sheet??error.part,error.row?'строка '+error.row:null].filter(Boolean).join(' · ');
+    message.textContent=error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':
+     error.message+(location?' '+location+'.':'');
+   }
   }finally{if(token===sequence)preview.disabled=false;}
  });
  preview.disabled=true;
@@ -756,28 +771,51 @@ function filePreview(label,accept,route,onPreview){
  return styled('div','mx-card',null,node('label',label,input),preview,message,output);
 }
 function journalImport(){
- const instructions=node('p','Колонки XLSX: Вид операции, Дата, Наименование, Код, Количество, Документ. Дата — ячейка Excel, ГГГГ-ММ-ДД или ДД.ММ.ГГГГ. Коды с ведущими нулями храните как текст. Укажите целые килограммы, для платежа — рубли.');
+ const instructions=node('p','Колонки XLSX: Вид операции, Дата, Наименование, Код, Количество, Документ. Дата — ячейка Excel, ГГГГ-ММ-ДД или ДД.ММ.ГГГГ. Коды с ведущими нулями храните как текст. Укажите целые килограммы, для платежа — рубли. Не более 500 строк за один импорт.');
  const types=node('p','Виды операций: '+Object.entries(operationLabels).map(([id,label])=>label+' ('+id+')').join(', ')+'.');
- const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue},output,{url,payload,valid})=>{
+ const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue,summary},output,{url,payload,valid})=>{
+  if(summary)output.append(node('p','Прошли проверку: '+summary.valid+'. Отклонено строк: '+summary.invalid+
+   '. Листов с ошибкой структуры: '+summary.unreadSheets+'. К импорту: '+(proof?summary.valid:0)+'.'));
   if(issue)output.append(node('p',issue));
-  if(rows.length)output.append(table(['Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Результат'],
-   rows.map(({sheet,row,input,error})=>[sheet,String(row),operationLabels[input?.type]??'',input?.date,input?.name,input?.code,
-    input?.quantity,input?.reference,error??'Готово к импорту'])));
+  const previewRows=rows.map(({sheet,row,input,error,sourceLine})=>[sheet,String(row),operationLabels[input?.type]??'',input?.date,input?.name,input?.code,
+   input?.quantity,input?.reference,sourceLine,error??'Готово к импорту']);
+  if(rows.length){
+   const results=node('div');
+   const draw=(offset,focus)=>{
+    const limit=50;
+    const back=button('Предыдущие строки',()=>draw(offset-limit,'back'));
+    const next=button('Следующие строки',()=>draw(offset+limit,'next'));
+    back.disabled=offset===0;
+    next.disabled=offset+limit>=rows.length;
+    const range=node('p','Строки предпросмотра '+(offset+1)+'–'+Math.min(offset+limit,rows.length)+' из '+rows.length);
+    range.setAttribute('role','status');
+    results.replaceChildren(table(['Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Результат'],
+     previewRows.slice(offset,offset+limit)));
+    if(rows.length>limit){
+     results.append(styled('div','mx-pills',null,back,range,next));
+     if(focus)(focus==='next'&&!next.disabled?next:!back.disabled?back:next).focus();
+    }
+   };
+   draw(0);
+   output.append(results);
+  }
   if(!proof)return;
   const message=node('p');
   message.setAttribute('role','status');
   const commit=button('Подтвердить импорт',async()=>{
    if(!valid())return;
    commit.disabled=true;
+   cancel.disabled=true;
    try{
     const {count}=await request(url,'POST',{...payload,proof});
     if(valid()){await load();status.textContent='Импортировано операций: '+count+'.';}
    }catch(error){
     if(valid())message.textContent=error.reason==='STATE_CONFLICT'?'Журнал изменился. Откройте предпросмотр заново.':
      error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;
-   }finally{commit.disabled=false;}
+   }finally{commit.disabled=false;cancel.disabled=false;}
   });
-  output.append(commit,button('Отменить импорт',()=>output.replaceChildren()),message);
+  const cancel=button('Отменить импорт',()=>output.replaceChildren());
+  output.append(commit,cancel,message);
  });
  return node('details',null,node('summary','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template')),instructions,types,panel);
 }
