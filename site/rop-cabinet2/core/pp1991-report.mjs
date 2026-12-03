@@ -49,3 +49,31 @@ export function build1991TechnicalDraft({procedure,organizationId,organization,a
  if(!exempt&&required.some(k=>!attachments.some(a=>a.kind===k)))return bad('TECHNICAL_ATTACHMENTS_REQUIRED');
  return {status:'STAGING_APPLICATION_DRAFT',formId:'PP1991_'+procedure+'_TECHNICAL',organizationId,applicationDate,organization:profile,fields:{sites,assessmentMode,remoteAssessmentCapability:assessmentMode==='remote'?true:null,registryExemption:exempt?registryExemption.registryNumber:null},attachments,source,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
+
+ // A declared annual material balance is a draft, not proof of eligibility.
+ // Keep it independent of the verified production builder and credit publisher.
+export function build1991DeclaredBalance({procedure,organizationId,year,organization,rows}={}){
+ const profile=reportOrganization(organization,organizationId);
+ if(!profile||!profile.roles.includes('producer')||!Object.hasOwn(keys,procedure)||!Number.isInteger(year)||year<2026||year>2030||!Array.isArray(rows)||!rows.length)return bad('APPLICATION_CONTEXT_REQUIRED');
+ const columns=keys[procedure].map((key,i)=>({number:i+1,key,label:labels[key]}));
+ const groups=new Map(),ids=new Set(),sources=new Set();
+ try{
+  for(const r of rows){
+   if(!r||!str(r.id)||ids.has(r.id)||!str(r.sourceLineId)||sources.has(r.sourceLineId)||r.organizationId!==organizationId||r.year!==year||r.procedure!==procedure||!str(r.productKey)||!str(r.productName)||!code(r.productOkpd2)||!str(r.secondaryName)||!code(r.secondaryOkpd2))return bad('PRODUCT_OR_MATERIAL_SCOPE_REQUIRED',r?.id);
+   ids.add(r.id);sources.add(r.sourceLineId);
+   const raw=gram(r.totalRawMassKg),opening=gram(r.openingStockKg),closing=gram(r.closingStockKg);
+   const used=gram(procedure==='ROP'?r.totalUsedSecondaryKg:r.usedEligibleSecondaryKg);
+   const eligible=procedure==='ROP'?gram(r.eligibleUsedSecondaryKg):used;
+   const received=gram(r.receivedKg),otherIn=gram(r.otherInKg),otherOut=gram(r.otherOutKg);
+   if(raw===0n||eligible>used||used>raw||opening+received+otherIn!==used+closing+otherOut)return bad('STOCK_BALANCE_CONFLICT',r.id);
+   if(procedure==='ROP'&&gram(r.ropBaseMassKg)===0n)return bad('ROP_BASE_REQUIRED',r.id);
+   const g=groups.get(r.productKey)||{raw,used:0n,eligible:0n,name:r.productName,code:r.productOkpd2,base:procedure==='ROP'?r.ropBaseMassKg:null};
+   if(g.raw!==raw||g.name!==r.productName||g.code!==r.productOkpd2||g.base!==(procedure==='ROP'?r.ropBaseMassKg:null))return bad('PRODUCT_TOTAL_CONFLICT',r.id);
+   g.used+=used;g.eligible+=eligible;if(g.used>raw)return bad('SECONDARY_MASS_EXCEEDS_RAW',r.id);
+   groups.set(r.productKey,g);
+  }
+  const field=procedure==='ROP'?'secondaryShareRatio':'secondaryShare';
+  const output=rows.map(r=>({id:r.id,sourceRefs:[r.sourceLineId],productKey:r.productKey,cells:columns.map(c=>({...c,value:c.key===field?fraction(groups.get(r.productKey).eligible,groups.get(r.productKey).raw):r[c.key]??null}))}));
+  return {status:'STAGING_DECLARED_MATERIAL_BALANCE',formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true};
+ }catch{return bad('INVALID_MATERIAL_MASS');}
+}
