@@ -4,7 +4,7 @@ import {create1990Or750Accounting} from './pp1990-750-accounting.mjs';
 const forms=['PP1990_APP4','PP1990_APP6','PP1990_APP8','PP750_APP3','PP750_INTENT_NOTICE','SURETY_299'];
 export const isReviewedWorkingForm=form=>forms.includes(form);
 export const workingJournalBinding=entry=>snapshotDigest(Object.fromEntries(
- ['id','type','date','code','name','reference','quantity','documentId','contract','archived','reportYear',...(entry.sourceOperationId?['sourceOperationId']:[])].map(key=>[key,entry[key]??null])
+ ['id','type','date','code','name','reference','quantity','documentId','contract','archived','reportYear',...(entry.sourceOperationId?['sourceOperationId']:[]),...(entry.exportDetails?['exportDetails']:[]),...(entry.secondaryDetails?['secondaryDetails']:[])].map(key=>[key,entry[key]??null])
 ));
 
 // Accounting may publish one reviewed source set per form for the active
