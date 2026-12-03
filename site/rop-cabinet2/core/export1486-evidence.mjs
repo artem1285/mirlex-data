@@ -8,7 +8,7 @@ export function reserveExportEvidence(context) {
  if(typeof organizationId!=="string"||!organizationId.trim()||!Array.isArray(allocations)||!Array.isArray(previouslyReserved))return blocked("INVALID_CONTEXT");
  const seen=new Set(), totals=new Map(), result=[];
  for(const [rows,isNew] of [[previouslyReserved,false],[allocations,true]])for(const a of rows){
-  if(!a||typeof a!=="object"||Array.isArray(a)||a.organizationId!==organizationId||!["DT","CN23","STAT"].includes(a.documentType)||typeof a.documentNumber!=="string"||!a.documentNumber.trim()||typeof a.documentLine!=="string"||!a.documentLine.trim()||typeof a.lotId!=="string"||!a.lotId.trim()||!validMass(a.grams)||a.evidenceVerified!==true)return blocked("UNVERIFIED_EVIDENCE");
+  if(!a||typeof a!=="object"||Array.isArray(a)||![Object.prototype,null].includes(Object.getPrototypeOf(a))||a.organizationId!==organizationId||!["DT","CN23","STAT"].includes(a.documentType)||typeof a.documentNumber!=="string"||!a.documentNumber.trim()||typeof a.documentLine!=="string"||!a.documentLine.trim()||typeof a.lotId!=="string"||!a.lotId.trim()||!validMass(a.grams)||a.evidenceVerified!==true)return blocked("UNVERIFIED_EVIDENCE");
   const documentKey=key([organizationId,a.documentType,a.documentNumber.trim(),a.documentLine.trim()]);
   if(seen.has(documentKey))return blocked("DOCUMENT_LINE_REUSED");
   seen.add(documentKey);
