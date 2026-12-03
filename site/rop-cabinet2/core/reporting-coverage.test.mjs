@@ -86,3 +86,48 @@ test('mass declaration survives a separately blocked fractional fee quote',async
  const report=await saved(context,'PP741_APP2',2026);
  assert.equal(report.status,'STAGING_PREPARED_REPORT',report.reason);
 });
+
+const exportDocument=(type)=>({
+ id:'document-'+type,organizationId:'org',sourceLineKey:'row-'+type,
+ type,destination:type==='STAT'?'EAEU':'NON_EAEU',actualExportDate:'2026-03-01',
+ tnved:'3923210000',tnvedName:'Упаковка',description:'Пакеты',
+ declarationNumber:'DT-test',cn23RegistrationNumber:'CN23-test',
+ postalTrackingNumber:'AB123456789RU',statFormRegistrationNumber:'STAT-test',
+ netKg:'40.125',grossKg:'41.250',additionalUnitApplicable:false,thirdParty:false
+});
+test('PP1486 prepares three unconfirmed attachments without granting deductions',async()=>{
+ const {build1486UnconfirmedDrafts}=await import('./pp1486-report.mjs');
+ const documents=['DT','CN23','STAT'].map(exportDocument);
+ const result=build1486UnconfirmedDrafts({organizationId:'org',year:2026,documents});
+ assert.equal(result.status,'STAGING_UNCONFIRMED_EXPORT_DRAFTS',result.reason);
+ assert.deepEqual(result.forms.map(f=>f.formId),['PP1486_APP1','PP1486_APP2','PP1486_APP3']);
+ for(const form of result.forms){
+  assert.equal(form.table.rows.length,1);
+  assert.equal(form.table.rows[0].cells.find(c=>c.key==='netKg').value,'40.125');
+ }
+ assert.equal(result.publicationAllowed,false);
+ assert.equal(result.officialReportAllowed,false);
+ assert.equal(result.canFileWithAuthority,false);
+ assert.equal(result.allocation,undefined);
+});
+test('PP1486 unconfirmed draft rejects invalid scopes and document rows',async()=>{
+ const {build1486UnconfirmedDrafts}=await import('./pp1486-report.mjs');
+ const doc=exportDocument('DT');
+ const cases=[
+  [{...doc,organizationId:'other'},'DOCUMENT_SCOPE_OR_MAPPING'],
+  [{...doc,actualExportDate:'2027-01-01'},'EXPORT_PERIOD_MISMATCH'],
+  [{...doc,actualExportDate:'2026-02-30'},'EXPORT_PERIOD_MISMATCH'],
+  [{...doc,destination:'EAEU'},'DOCUMENT_ROUTE_CONFLICT'],
+  [{...doc,thirdParty:true},'TRANSFER_EVIDENCE_REQUIRED'],
+  [{...doc,declarationNumber:''},'DOCUMENT_REQUIRED_FIELDS'],
+  [{...doc,netKg:'42'},'DOCUMENT_MASS_OR_UNIT'],
+  [{...doc,additionalUnitApplicable:true},'DOCUMENT_MASS_OR_UNIT']
+ ];
+ for(const [input,reason] of cases){
+  const result=build1486UnconfirmedDrafts({organizationId:'org',year:2026,documents:[input]});
+  assert.equal(result.reason,reason);
+  assert.equal(result.canFileWithAuthority,false);
+ }
+ const duplicate=build1486UnconfirmedDrafts({organizationId:'org',year:2026,documents:[doc,{...doc,id:'other'}]});
+ assert.equal(duplicate.reason,'DUPLICATE_DOCUMENT_LINE');
+});
