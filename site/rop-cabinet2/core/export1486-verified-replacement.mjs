@@ -13,7 +13,7 @@ export function previewExport1486VerifiedReplacement(input={}){
  // Revision identities are checked here before downstream capacity gates can release old rows.
  for(const r of currentRows){if(!valid(r)||!id(r.revisionId)||r.revisionId.trim()!==currentRevision.trim())return fail('SNAPSHOT','CURRENT_REVISION_MISMATCH');}
  const active=new Map();
- for(const r of activeReservations){if(!valid(r))return fail('SNAPSHOT','UNVERIFIED_ACTIVE_RESERVATION');const k=key(r);if(active.has(k))return fail('SNAPSHOT','DUPLICATE_ACTIVE_RESERVATION');active.set(k,signature(r));}
+ for(const r of activeReservations){if(!valid(r))return fail('SNAPSHOT','UNVERIFIED_ACTIVE_RESERVATION');if(r.revisionId.trim()===currentRevision.trim())return fail('SNAPSHOT','CURRENT_REVISION_ALREADY_ACTIVE');const k=key(r);if(active.has(k))return fail('SNAPSHOT','DUPLICATE_ACTIVE_RESERVATION');active.set(k,signature(r));}
  const covered=new Set();
  for(const [replaced,rows] of [[true,previousRows],[false,otherReservations]])for(const r of rows){
   if(!valid(r))return fail('SNAPSHOT','UNVERIFIED_PARTITION_RESERVATION');
