@@ -217,7 +217,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
       union
       select document_id::text as source_id from mirlex2_act_original
        where organization_id=$1 and report_year=$3 and document_id::text=any($2::text[])
-        and $4::text ~ '^PP1991_(ROP|SHARE)_TECHNICAL where organization_id=$1 and report_year=$3
+        and $4::text in ('PP1991_ROP_TECHNICAL','PP1991_SHARE_TECHNICAL')
+      union
+      select source_id from mirlex2_pp1990_750_source where organization_id=$1 and report_year=$3
        and source_id=any($2::text[]) and verified is true
       ) as sources`,[organizationId,sourceIds,year,scope.reportId]);
      return result.rows[0].count===sourceIds.length;
