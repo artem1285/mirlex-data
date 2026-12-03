@@ -998,11 +998,51 @@ function operationEditor(entry,allowed,cancel){
  }
  updateSources(entry?.sourceOperationId);
  select.addEventListener('change',()=>updateSources(source.value));
+
+ const customs=entry?.exportDetails??{};
+ const customsType=selectField('customsType',[['','Не заполнено'],['DT','Декларация на товары'],['CN23','CN 23'],['STAT','Статистическая форма']],customs.type??'');
+ const customsRows=[
+  ['sourceLineKey','Номер строки первичного документа'],
+  ['tnved','Код ТН ВЭД ЕАЭС (10 цифр)'],
+  ['tnvedName','Наименование позиции ТН ВЭД ЕАЭС'],
+  ['description','Описание товара или упаковки'],
+  ['declarationNumber','Регистрационный номер ДТ'],
+  ['cn23RegistrationNumber','Регистрационный номер CN 23'],
+  ['postalTrackingNumber','Почтовый идентификатор'],
+  ['statFormRegistrationNumber','Регистрационный номер статистической формы'],
+  ['grossKg','Масса брутто, кг'],['netKg','Масса нетто, кг'],
+  ['additionalQuantity','Количество в дополнительной единице']
+ ].map(([key,label])=>{
+  const wrapper=field(label,'customs_'+key,customs[key]??'');
+  const input=wrapper.querySelector('input');input.required=false;
+  input.maxLength=key==='description'?1000:250;
+  return {key,wrapper,input};
+ });
+ const extraUnit=selectField('customsUnit',[['no','Нет'],['yes','Да']],customs.additionalUnitApplicable?'yes':'no');
+ const thirdParty=selectField('customsThirdParty',[['no','Самостоятельно'],['yes','Третьим лицом']],customs.thirdParty?'yes':'no');
+ const customsPanel=node('fieldset',null,node('legend','Сведения о вывозе · ПП № 1486'),
+  node('label','Вид таможенного документа',customsType),...customsRows.map(r=>r.wrapper),
+  node('label','Предусмотрена дополнительная единица измерения',extraUnit),
+  node('label','Способ вывоза',thirdParty),
+  node('p','Заполнение сведений не подтверждает право на уменьшение экологического сбора.'));
+ const syncCustoms=()=>{
+  const active=select.value==='export',route=customsType.value;
+  customsPanel.hidden=!active;customsPanel.disabled=!active;
+  for(const {key,wrapper,input} of customsRows){
+   const applicable=Boolean(route)&&(!['declarationNumber','cn23RegistrationNumber','postalTrackingNumber','statFormRegistrationNumber','grossKg','description','additionalQuantity'].includes(key)||
+    key==='declarationNumber'&&route==='DT'||['cn23RegistrationNumber','postalTrackingNumber'].includes(key)&&route==='CN23'||
+    key==='statFormRegistrationNumber'&&route==='STAT'||key==='grossKg'&&route!=='STAT'||key==='description'&&route!=='CN23'||
+    key==='additionalQuantity'&&extraUnit.value==='yes');
+   wrapper.hidden=!applicable;input.disabled=!applicable;input.required=active&&applicable;
+  }
+  extraUnit.disabled=!route;thirdParty.disabled=!route;
+ };
+ select.addEventListener('change',syncCustoms);customsType.addEventListener('change',syncCustoms);extraUnit.addEventListener('change',syncCustoms);syncCustoms();
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),field('Дата','date',entry?.date??'','date'),
   field('Наименование','name',entry?.name??''),code,quantity,
-  field('Реквизиты первичного документа','reference',entry?.reference??''),node('label','Сохранённый оригинал',document),node('label','Договор по операции',contract),sourceLabel,submit,button('Отмена',cancel));
+  field('Реквизиты первичного документа','reference',entry?.reference??''),node('label','Сохранённый оригинал',document),node('label','Договор по операции',contract),sourceLabel,customsPanel,submit,button('Отмена',cancel));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -1010,7 +1050,12 @@ function operationEditor(entry,allowed,cancel){
    const values=Object.fromEntries(new FormData(form));
    const link=parseContract(values.contract);
    delete values.contract;
-   await saveOperation({...values,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
+   const route=customsType.value;
+   const exportDetails=select.value==='export'&&route?{type:route,destination:route==='STAT'?'EAEU':'NON_EAEU',
+    additionalUnitApplicable:extraUnit.value==='yes',thirdParty:thirdParty.value==='yes',
+    ...Object.fromEntries(customsRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
+   for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
+   await saveOperation({...values,exportDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
   }
   finally{submit.disabled=false;}
  });
