@@ -272,7 +272,7 @@ function organizationSearch(form,fields){
   if(!response.ok)throw Error('Поиск сейчас недоступен. Заполните реквизиты вручную.');
   return result.items;
  };
- const apply=(item,target=confirmation)=>{
+ const apply=(item,target=confirmation,warning='')=>{
   const entries=Object.entries(item).filter(([key,value])=>Object.hasOwn(organizationFields,key)&&
    typeof value==='string'&&value&&form.elements.namedItem(key));
   const conflicts=entries.filter(([key,value])=>{
@@ -290,7 +290,7 @@ function organizationSearch(form,fields){
    target.replaceChildren();
    results.replaceChildren();
    const note='Реквизиты подставлены. Проверьте их, при необходимости отредактируйте и сохраните карточку.';
-   if(target===confirmation)message.textContent=note;
+   if(target===confirmation)message.textContent=[warning,note].filter(Boolean).join(' ');
    else target.append(node('p',note));
   };
   if(!conflicts.length){write();return;}
@@ -314,7 +314,7 @@ function organizationSearch(form,fields){
     results.append(node('li',null,button(label,async()=>{
      const selection=++serial;
      confirmation.replaceChildren();
-     let chosen=item;
+     let chosen=item,warning='';
      if(query!==item.inn){
       try{
        const candidates=await lookup(item.inn,item.kpp);
@@ -324,10 +324,13 @@ function organizationSearch(form,fields){
         (!item.kpp||candidate.kpp===item.kpp)&&
         (!item.ogrn||candidate.ogrn===item.ogrn));
        if(match)chosen={...item,...match};
-       else message.textContent='Уточняющие реквизиты не совпали с выбранной организацией. Проверьте карточку вручную.';
-      }catch{message.textContent='Дополнительные реквизиты недоступны. Проверьте карточку вручную.';}
+       else warning='Уточняющие реквизиты не совпали с выбранной организацией. Проверьте карточку вручную.';
+      }catch{warning='Дополнительные реквизиты недоступны. Проверьте карточку вручную.';}
      }
-     if(selection===serial&&!panel.hidden&&form.isConnected)apply(chosen);
+     if(selection===serial&&!panel.hidden&&form.isConnected){
+      if(warning)message.textContent=warning;
+      apply(chosen,confirmation,warning);
+     }
     })));
    }
   }catch(error){if(token===serial)message.textContent=error.message;}
