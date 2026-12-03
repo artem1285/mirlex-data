@@ -49,3 +49,14 @@ test("reject whitespace-only organization scope even with no allocations",()=>{
  assert.equal(r.status,"BLOCKED");
  assert.equal(r.reason,"INVALID_CONTEXT");
 });
+
+test("malformed evidence context fails closed",()=>{
+ for(const value of [null,undefined,[],42,"invalid"]){
+  assert.deepEqual(reserveExportEvidence(value),{status:"BLOCKED",reason:"INVALID_CONTEXT",publicationAllowed:false});
+ }
+});
+test("array-shaped verified evidence records are rejected",()=>{
+ const forged=Object.assign([],a());
+ assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[forged]}).reason,"UNVERIFIED_EVIDENCE");
+ assert.equal(reserveExportEvidence({organizationId:"org1",allocations:[],previouslyReserved:[forged]}).reason,"UNVERIFIED_EVIDENCE");
+});
