@@ -74,7 +74,8 @@ export function build1991DeclaredBalance({procedure,organizationId,year,organiza
   }
   const field=procedure==='ROP'?'secondaryShareRatio':'secondaryShare';
   const output=rows.map(r=>({id:r.id,sourceRefs:[r.sourceLineId],productKey:r.productKey,cells:columns.map(c=>({...c,value:c.key===field?fraction(groups.get(r.productKey).eligible,groups.get(r.productKey).raw):r[c.key]??null}))}));
-  return {status:'STAGING_DECLARED_MATERIAL_BALANCE',formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true};
+  const productBalances=[...groups.entries()].map(([productKey,g])=>({productKey,productName:g.name,productOkpd2:g.code,totalRawGrams:g.raw.toString(),usedSecondaryGrams:g.used.toString(),eligibleSecondaryGrams:g.eligible.toString(),secondaryShare:fraction(g.eligible,g.raw),sourceRefs:rows.filter(r=>r.productKey===productKey).map(r=>r.sourceLineId)}));
+  return {status:'STAGING_DECLARED_MATERIAL_BALANCE',productBalances,formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true};
  }catch{return bad('INVALID_MATERIAL_MASS');}
 }
 
