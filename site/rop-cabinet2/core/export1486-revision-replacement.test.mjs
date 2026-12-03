@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {previewExport1486RevisionReplacement as check} from './export1486-revision-replacement.mjs';
+const org='A',year=2026;
+const lot={organizationId:org,year,lotId:'L',availableGrams:'100',sourceVerified:true};
+const row=(line,grams,lotId='L')=>({organizationId:org,year,lotId,documentType:'DT',documentNumber:'N',documentLine:line,grams,evidenceVerified:true});
+const run=(extra={})=>check({organizationId:org,year,lots:[lot],previousRevision:'v1',currentRevision:'v2',previousRows:[row('1','90')],currentRows:[row('1','80')],otherReservations:[],...extra});
+test('replacement releases old allocation, no double count',()=>{const r=run();assert.equal(r.status,'STAGING');assert.equal(r.deltaGrams,'-10');assert.equal(r.lotBalances[0].remainingGrams,'20');assert.equal(r.publicationAllowed,false)});
+test('other reservations remain allocated',()=>assert.equal(run({otherReservations:[row('2','30')]}).reason,'LOT_CAPACITY_EXCEEDED'));
+test('old revision may not release unrelated reservation',()=>assert.equal(run({otherReservations:[row('1','10')]}).reason,'DOCUMENT_LINE_REUSED'));
+test('rejects unverified new document',()=>assert.equal(run({currentRows:[{...row('1','80'),evidenceVerified:false}]}).status,'BLOCKED'));
+test('rejects overcapacity replacement',()=>assert.equal(run({currentRows:[row('1','101')]}).reason,'LOT_CAPACITY_EXCEEDED'));
+test('rejects duplicate document lines',()=>assert.equal(run({currentRows:[row('1','30'),row('1','40')]}).reason,'DOCUMENT_LINE_REUSED'));
+test('rejects foreign organization',()=>assert.equal(run({currentRows:[{...row('1','80'),organizationId:'B'}]}).status,'BLOCKED'));
+test('rejects invalid previous revision',()=>assert.equal(run({previousRevision:'v2'}).stage,'REVISION'));
+test('rejects empty replacement',()=>assert.equal(run({currentRows:[]}).reason,'INVALID_CONTEXT'));
+test('exact large integer delta',()=>{const huge='999999999999999999999999';const r=run({lots:[{...lot,availableGrams:huge}],previousRows:[row('1',huge)],currentRows:[row('1','1')]});assert.equal(r.status,'STAGING');assert.equal(r.deltaGrams,'-999999999999999999999998')});
