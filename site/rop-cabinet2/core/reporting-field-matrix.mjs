@@ -111,5 +111,54 @@ for(const [form,fields] of Object.entries(sections))for(const field of fields)re
   (form==='ACT762'?'Реквизиты проверенного акта и договора':form==='SURETY_299'?'Подтверждённые реквизиты стороны договора':'Карточка предприятия и документы производственной площадки'),
  '',field==='amount'?'руб.':field.endsWith('Kopecks')?'коп. на входе; руб. при печати':'по реквизиту','Технический контракт; полнота официальной формы открыта'
 ]);
-console.log(['НПА','Форма','Таблица','Графа','Ключ','Источник и контроль','Сноски','Единица','Статус проверки'].join('\t'));
-for(const row of result)console.log(row.join('\t'));
+const testPointers={
+ PP741_APP1:'pp741-742-report.test.mjs: учёт, агрегация, выгрузка; reporting-coverage.test.mjs: сумма массы',
+ PP741_APP2:'reporting-core.test.mjs: привязка поставки, масса, версии XLSX',
+ PP742_APP1:'final-core.test.mjs: зачтённая масса и остаток; pp741-742-report.test.mjs: раздельные строки актов',
+ PP742_APP2:'pp742-import-sources.test.mjs: точная масса и документы; reporting-coverage.test.mjs: приостановка',
+ PP750_APP2:'reporting-coverage.test.mjs: масса; pp1990-750-documents.test.mjs: структура',
+ PP750_APP3:'pp1990-working-journal.test.mjs: подтверждённая утилизация; pp1990-750-documents.test.mjs: структура',
+ PP1990_APP1:'reporting-coverage.test.mjs: контрольная сумма; pp741-742-report.test.mjs: связь с массой и зачётом',
+ PP1990_APP2:'reporting-coverage.test.mjs: отказ при дробных копейках; pp741-742-report.test.mjs: база, ставка',
+ PP1990_APP3:'reporting-coverage.test.mjs: контрольная сумма; pp1990-750-documents.test.mjs: сноска 4 и редакция',
+ PP1990_APP4:'pp741-742-report.test.mjs: состав заявления и разделение полномочий',
+ PP1990_APP6:'pp741-742-report.test.mjs: состав заявления и разделение полномочий',
+ PP1990_APP8:'pp741-742-report.test.mjs: состав заявления и разделение полномочий',
+ PP750_INTENT_NOTICE:'pp1990-750-documents.test.mjs: комплект подтверждений до выпуска',
+ SURETY_299:'pp1990-750-documents.test.mjs: стороны, срок и подтверждение',
+ ACT762:'pp750-1486-1991-762-report.test.mjs: акт, точность и источник; act762-intake.test.mjs: поля'
+};
+const operationsFor=new Map([
+ ['grossKg','Проверка уникальности источника и суммирование; формат вывода по форме'],
+ ['requiredKg','Масса обязательства × применимый норматив; подтверждённый коэффициент по маршруту'],
+ ['exportKg','Сумма подтверждённого вывоза по источникам'],
+ ['feeMassKg','Обязательство минус применимый зачёт; округление зависит от формы'],
+ ['feeRub','Масса для сбора в тоннах × ставка с коэффициентом; точная сумма'],
+ ['baseRubPerTonne','Выбор ставки по группе и году'],
+ ['netFeeRub','Начисление минус документально подтверждённый вычет'],
+ ['secondaryShare','Подтверждённая масса вторсырья / масса всех использованных материалов'],
+ ['reductionCoefficient','Единица минус применимая подтверждённая доля вторсырья'],
+ ['remainingObligationKg','Обязательство минус подтверждённое исполнение'],
+ ['obligationKg','Сверка баланса исходной массы и применимых исключений'],
+ ['creditedKg','Распределение подтверждённой массы в пределах обязательства'],
+ ['number','Нумерация после группировки']
+]);
+const direct={
+ PP741_APP1:new Set(['grossKg']),PP741_APP2:new Set(['grossKg']),PP742_APP1:new Set(['creditedKg']),
+ PP750_APP2:new Set(['grossKg']),PP1990_APP1:new Set(['feeMassKg','feeRub']),PP1990_APP2:new Set(['feeRub']),
+ PP1990_APP3:new Set(['grossKg'])
+};
+console.log(['НПА','Форма','Таблица','Графа','Ключ','Источник и контроль','Сноски','Единица','Статус проверки',
+ 'Основание','Преобразование','Обязательность','Тест и предел покрытия'].join('\t'));
+for(const row of result){
+ const [,form,table,number,key]=row;
+ const section=number==='—';
+ const basis=section?form+' — реквизиты или приложение':form+' — табл. '+table+', графа '+number;
+ const transform=operationsFor.get(key)??(section?'Перенос проверенного реквизита по контракту':'Перенос или форматирование по построителю; отдельная сверка открыта');
+ const rule=form==='PP1990_APP3'&&['grossKg','exportKg','componentsKg'].includes(key)?
+  'Не заполняется при применимой сноске 4':'Зависит от вида строки или документального основания; обязательность графы отдельно не подтверждена';
+ const tests=testPointers[form]??(form.startsWith('PP1486')||form.startsWith('PP1991')?
+  'pp750-1486-1991-762-report.test.mjs: контракт построителя':'Отдельный тест графы отсутствует');
+ const verdict=direct[form]?.has(key)?'Проверен указанный показатель в сценарии':'Отдельная проверка значения этой графы не заявлена';
+ console.log([...row,basis,transform,rule,tests+'. '+verdict].join('\t'));
+}
