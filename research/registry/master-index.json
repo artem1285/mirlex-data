@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-03",
+  "updated_on": "2026-12-04",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1073,6 +1073,17 @@
       "status": "RESEARCH_ONLY_PUBLISHED_MINISTRY_LETTER_PRIMARY_NPA_NOT_RECHECKED",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT_ONLY"
+    },
+    {
+      "path": "research/registry/radar-2026-12-04-aqua001-salmon-release-law391.json",
+      "cards": 1,
+      "existing_id": "IND-AQUA-001",
+      "ids": [
+        "IND-AQUA-001"
+      ],
+      "status": "RESEARCH_ONLY_PRIMARY_DIRECT_READ_PENDING",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
