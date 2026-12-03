@@ -1,3 +1,4 @@
+import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,readOrganizationCard,saveJournalImport} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
 import {trainingFiles,trainingRegistry} from './training-files.mjs';
@@ -197,6 +198,41 @@ const server=http.createServer(async(req,res)=>{
   const loadState=async()=> (await pool.query('select operations,profile_details as "profileDetails",name,gross_kg as "grossKg",version,visited from mirlex2_demo_scenario where organization_id=$1',[organizationId])).rows[0];
   let state=await loadState();
   const documentAuth=(_client,scope)=>authorize(scope);
+  if(working&&url.pathname==='/api/organization-card'&&req.method==='POST'){
+   const file=importFile(await body(req,importBodyLimit),['doc','docx']);
+   if(!file)throw blocked('INVALID_WORD_CARD',422);
+   let extracted;
+   try{extracted=await readOrganizationCard(file);}
+   catch{throw blocked('INVALID_WORD_CARD',422);}
+   return reply(res,200,extracted);
+  }
+  if(working&&url.pathname==='/api/journal-import-template'&&req.method==='GET'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition':'attachment; filename="mirlex-journal.xlsx"','Cache-Control':'no-store'});
+   return res.end(journalTemplate());
+  }
+  if(working&&url.pathname==='/api/journal-import'&&req.method==='POST'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   const data=await body(req,importBodyLimit);
+   const file=importFile(data,['xlsx']);
+   if(!file)throw blocked('INVALID_JOURNAL_FILE',422);
+   const proof=journalProof(file,organizationId,year,state.version);
+   if(data.proof!==undefined&&data.proof!==proof)throw blocked('STATE_CONFLICT',409);
+   const profile=workContext(organizationId,state,[],{},year).profile;
+   let rows;
+   try{rows=await prepareJournalImport(file.buffer,{profile,operations:state.operations,year,operationYear,normalizeOperation});}
+   catch{throw blocked('INVALID_JOURNAL_FILE',422);}
+   const ready=rows.length>0&&rows.every(row=>row.operation)&&state.operations.length+rows.length<=1000;
+   if(data.proof===undefined)return reply(res,200,{rows,proof:ready?proof:null,
+    issue:!rows.length?'В книге нет строк операций.':state.operations.length+rows.length>1000?'Превышен лимит журнала в 1000 операций.':null});
+   if(!ready)throw blocked('INVALID_JOURNAL_FILE',422);
+   if(!await authorize({organizationId,year,subjectId:session.subjectId,permission:'rop:document:write'}))
+    throw blocked('FORBIDDEN',403);
+   const count=await saveJournalImport(pool,{organizationId,year,version:state.version,subjectId:session.subjectId,file,rows});
+   if(count!==rows.length)throw blocked('STATE_CONFLICT',409);
+   return reply(res,200,{count});
+  }
   if(working&&url.pathname==='/api/document'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    if(req.method==='POST'){
