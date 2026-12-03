@@ -6,7 +6,7 @@ const status=root.querySelector('#status');
 const selector=root.querySelector('#scenario');
 if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
 const sections=[...root.querySelectorAll('[data-section]')];
-const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
+const formNames={PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
 const stateErrors={REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный номер в подтверждении расходится с карточкой. Нужен актуальный подтверждённый источник.',
@@ -1221,7 +1221,7 @@ function settlement({record,calculation,year},amount,remaining){
  return [...children,card];
 }
 const reportCatalog=[
- ['741','Отчётность о массе товаров и упаковки','ПП № 741','Росприроднадзор',['PP741_APP1']],
+ ['741','Отчётность о массе товаров и упаковки','ПП № 741','Росприроднадзор',['PP741_APP1','PP741_APP2']],
  ['742','Отчётность об утилизации','ПП № 742','Росприроднадзор',['PP742_APP1']],
  ['fee','Расчёт экологического сбора','ПП № 1990','Росприроднадзор',['PP1990_APP1']],
  ['1486','Подтверждение экспорта','ПП № 1486','Росприроднадзор',[]],
@@ -1280,7 +1280,7 @@ function reportingSourceNotes(key,missingForms){
  return notes.length?notes:[node('p','За выбранный год нет данных, применимых к этой форме.')];
 }
 function prepareReport(id){
- const choices=isWorking()?(id==='PP1990_APP2'?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
+ const choices=isWorking()?(['PP741_APP2','PP1990_APP2'].includes(id)?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
  let release;
  if(choices.length>1){
   release=node('select');

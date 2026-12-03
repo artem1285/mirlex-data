@@ -14,7 +14,7 @@ const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3080';
 const roles=['production','packaging','eaeu','nonEaeu'];
 const flags=['export','secondary','recycling'];
 const descriptions={
- PP741_APP1:'Отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',
+ PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',
  PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',
  PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
@@ -438,14 +438,16 @@ test('Reporting transition model preserves scoped form availability and history 
   await app.entry('production');
   await app.go('reports');
   const original=await app.prepare('PP741_APP1');
-  const actions=['reports','accounting','year','reload'];
+  const headings={organization:'Организация',overview:'Обзор',accounting:'РОП-Учёт',
+   calculation:'РОП-Расчёт',reports:'РОП-Отчётность'};
+  const actions=[...Object.keys(headings),'year','reload'];
   const words=n=>n?actions.flatMap(action=>words(n-1).map(suffix=>[action,...suffix])):[[]];
   const four=words(4),three=new Set(four.flatMap(seq=>[seq.slice(0,3).join('/'),seq.slice(1).join('/')]));
-  assert.equal(three.size,64);
-  assert.equal(four.length,256);
+  assert.equal(three.size,343);
+  assert.equal(four.length,2401);
   const selected=new Set();
   let seed=0x5ae6121b;
-  while(selected.size<10){
+  while(selected.size<16){
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
    selected.add(Math.floor(seed/0x100000000*four.length));
   }
@@ -460,8 +462,7 @@ test('Reporting transition model preserves scoped form availability and history 
      else await app.area.getByText(/В журнале за 2027 год/).first().waitFor({state:'attached'});
     }else if(action==='reload'){
      await app.page.reload();
-     const heading=section==='reports'?'РОП-Отчётность':'РОП-Учёт';
-     await app.area.getByRole('heading',{name:heading,exact:true}).waitFor();
+     await app.area.getByRole('heading',{name:headings[section],exact:true}).waitFor();
     }else{
      await app.go(action);
      section=action;
@@ -476,5 +477,46 @@ test('Reporting transition model preserves scoped form availability and history 
    }
   }
   t.diagnostic(JSON.stringify({threeWay:three.size,fourWay:four.length,browserTraces:selected.size}));
+ }finally{await browser.close();}
+});
+
+test('PP741 appendix 2 selects the exact release and preserves scoped exports',{timeout:60000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const name='ООО Довыпускной учёт';
+  const app=await open(browser,name,['nonEaeu']);
+  const a=await app.entry('nonEaeu',{date:'2026-12-29',reference:'ДТ первая',quantity:'1200'});
+  await app.go('reports');
+  const first=await app.prepare('PP741_APP2');
+  assert.equal(first.revision.reportId,'PP741_APP2:'+a.id);
+  const old=await checkDeliverables(app,first,{name,quantity:'1200'});
+  await app.go('accounting');
+  const b=await app.entry('nonEaeu',{date:'2026-12-30',reference:'ДТ вторая',quantity:'1400'});
+  await app.go('reports');
+  const second=await app.prepare('PP741_APP2','2026-12-30 · ДТ вторая');
+  assert.equal(second.revision.reportId,'PP741_APP2:'+b.id);
+  assert.deepEqual(second.prepared.journalSources.map(row=>row.id),[b.id]);
+  assert.equal(second.prepared.draft.releaseDate,b.date);
+  await checkDeliverables(app,second,{name,quantity:'1400'});
+  const results=await app.page.evaluate(async ids=>{
+   const route='/api/report?scenario=training&form=PP741_APP2';
+   return Promise.all(ids.map(async query=>(await fetch(route+query,{method:'POST'})).status));
+  },['','&release=00000000-0000-4000-8000-000000000000','&release=outside','&year=2027&release='+a.id]);
+  assert.deepEqual(results,[422,422,422,422]);
+  const fuzz=await app.page.evaluate(async()=>{
+   let seed=127;
+   const badIds=Array.from({length:64},(_,i)=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return 'unknown-'+seed.toString(36)+'-'+i;
+   });
+   const endpoint='/api/report?scenario=training&form=PP741_APP2&release=';
+   return Promise.all(badIds.map(async id=>(await fetch(endpoint+encodeURIComponent(id),{method:'POST'})).status));
+  });
+  assert.ok(fuzz.every(status=>status===422));
+  assert.equal((await app.state()).history.filter(item=>item.report_id.startsWith('PP741_APP2')).length,2);
+  await app.page.reload();
+  await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
+  const older=await app.page.evaluate(async href=>await(await fetch(href)).text(),old.HTML.href);
+  assert.equal(older,old.HTML.bytes.toString());
  }finally{await browser.close();}
 });

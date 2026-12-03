@@ -19,7 +19,7 @@ import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
-import {savePreparedReport,exportSavedReport} from '../server/report-workflow.mjs';
+import {savePreparedReport,saveReleaseMassReport,exportSavedReport} from '../server/report-workflow.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
@@ -427,7 +427,7 @@ const server=http.createServer(async(req,res)=>{
    return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
-    ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[])
+    ...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP741_APP2','PP1990_APP2']:[])
    ])]});
   }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
@@ -532,13 +532,24 @@ const server=http.createServer(async(req,res)=>{
     return sendReport(res,{...output,status:'STAGING_EXPORT_PACKAGE',encoding:'utf8'},{preview:format==='preview'});
    }
   }
-  if(url.pathname==='/api/report'&&(Object.hasOwn(availableForms,formId)||working&&['PP1990_APP2','PP1990_APP3'].includes(formId))){
-   const release=working&&formId==='PP1990_APP2'?url.searchParams.get('release'):null;
+  if(url.pathname==='/api/report'&&(Object.hasOwn(availableForms,formId)||working&&['PP741_APP2','PP1990_APP2','PP1990_APP3'].includes(formId))){
+   const release=working&&['PP741_APP2','PP1990_APP2'].includes(formId)?url.searchParams.get('release'):null;
    if(release!==null&&!sessionId.test(release))throw blocked('INVALID_RELEASE_SCOPE',422);
    const reportRequest={organizationId,year,formId,reportId:release?formId+':'+release:formId,sourceIds:availableForms[formId]};
    if(req.method==='POST'){
-    const {reports,reportSources,releaseReports}=await context();
-    const selected=release&&Object.hasOwn(releaseReports,release)?releaseReports[release]:null;
+    const {reports,reportSources,releaseReports,releaseChoices}=await context();
+    const releaseId=release??(formId==='PP741_APP2'&&releaseChoices.length===1?releaseChoices[0].id:null);
+    const selected=releaseId&&Object.hasOwn(releaseReports,releaseId)?releaseReports[releaseId]:null;
+    if(formId==='PP741_APP2'){
+     const draft=selected?.input.massReport;
+     if(!draft)throw blocked('FORM_OUTSIDE_SCENARIO',422);
+     reportRequest.reportId=formId+':'+releaseId;
+     reportRequest.sourceIds=[...new Set(draft.tables.flatMap(table=>table.rows.flatMap(row=>row.sourceRefs)))];
+     const journalSources=await reportJournalSources({pool,organizationId,year,operations:scopedOperations,
+      sourceIds:reportRequest.sourceIds});
+     const saved=await saveReleaseMassReport({session,request:reportRequest,draft,authorize,database,journalSources});
+     return reply(res,saved.status==='STAGING_SAVED_REPORT'?201:422,saved);
+    }
     const input=release?selected?.input:reports[formId];
     if(!input)throw blocked('FORM_OUTSIDE_SCENARIO',422);
     if(working)reportRequest.sourceIds=selected?.sourceIds??reportSources[formId];

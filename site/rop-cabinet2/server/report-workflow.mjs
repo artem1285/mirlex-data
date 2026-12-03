@@ -11,6 +11,23 @@ export async function savePreparedReport({session,request,authorize,loadReportCo
  const base=await prepareProtectedReport({session,request,authorize,loadReportContext});
  if(base.status!=='STAGING_PREPARED_REPORT')return base;
  const prepared=journalSources?{...base,journalSources}:base;
+ return persistPreparedReport({session,request,prepared,database});
+}
+
+export async function saveReleaseMassReport({session,request,draft,authorize,database,journalSources}){
+ const {organizationId,year,reportId,sourceIds}=request;
+ if(!id(reportId)||!Array.isArray(sourceIds)||!sourceIds.length||!sourceIds.every(id)||
+    draft?.status!=='STAGING_REPORT_DRAFT'||draft.formId!=='PP741_APP2'||draft.organizationId!==organizationId||
+    draft.year!==year||draft.canFileWithAuthority!==false||draft.officialReportAllowed!==false)
+  return deny('REPORT_RESULT_SCOPE');
+ const scope={organizationId,year,reportId,subjectId:session.subjectId,permission:'rop:draft:read'};
+ if(await authorize(scope)!==true)return deny('FORBIDDEN');
+ const prepared={status:'STAGING_PREPARED_REPORT',organizationId,year,formId:draft.formId,sourceIds:[...sourceIds].sort(),
+  draft,journalSources,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ return persistPreparedReport({session,request,prepared,database});
+}
+
+async function persistPreparedReport({session,request,prepared,database}){
  try{
   const revision=await persistDraftInTransaction({session,organizationId:prepared.organizationId,year:prepared.year,reportId:request.reportId,body:prepared,sourceIds:prepared.sourceIds,database});
   return {status:'STAGING_SAVED_REPORT',prepared,revision,officialReportAllowed:false,canFileWithAuthority:false};
