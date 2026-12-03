@@ -68,3 +68,30 @@ export function build1486Drafts({organizationId,year,lots,exports,documents,serv
  }catch{return bad('INVALID_DOCUMENT_VALUES');}
  return {status:'STAGING_EXPORT_DRAFTS',organizationId,year,forms:tables.filter(t=>t.rows.length).map(t=>({formId:'PP1486_APP'+t.appendix,table:t})),allocation,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
+
+// Preparation before authority confirmation is deliberately separate from allocation.
+// The caller must load original document rows from its authorized organization context.
+// Nothing returned by this function is an approved deduction or evidence snapshot.
+export function build1486UnconfirmedDrafts({organizationId,year,documents}={}){
+ if(!str(organizationId)||!Number.isInteger(year)||year<2025||year>2030||!Array.isArray(documents)||!documents.length)return bad('REPORT_CONTEXT_REQUIRED');
+ const tables=schema.map(t=>({...t,rows:[]})),ids=new Set(),sources=new Set();
+ try{
+  for(const d of documents){
+   if(!d||!str(d.id)||ids.has(d.id)||d.organizationId!==organizationId||!str(d.sourceLineKey)||!str(d.tnvedName)||!/^\d{10}$/.test(d.tnved||''))return bad('DOCUMENT_SCOPE_OR_MAPPING');
+   const date=d.actualExportDate;
+   if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||Number(date.slice(0,4))!==year)return bad('EXPORT_PERIOD_MISMATCH');
+   const t=tables.find(x=>x.type===d.type);
+   if(!t||(d.type==='STAT'?d.destination!=='EAEU':d.destination!=='NON_EAEU'))return bad('DOCUMENT_ROUTE_CONFLICT');
+   if(typeof d.thirdParty!=='boolean'||(d.thirdParty&&(!Array.isArray(d.transferDocumentRefs)||!d.transferDocumentRefs.length||!d.transferDocumentRefs.every(str))))return bad('TRANSFER_EVIDENCE_REQUIRED');
+   const key=t.columns[0].key;
+   if(!str(d[key])||(d.type==='CN23'&&!/^[A-Za-z0-9]{13}$/.test(d.postalTrackingNumber||''))||(d.type!=='CN23'&&!str(d.description)))return bad('DOCUMENT_REQUIRED_FIELDS');
+   const net=massGrams(d.netKg,'kg'),gross=d.type==='STAT'?net:massGrams(d.grossKg,'kg');
+   if(net>gross||gross===0n||typeof d.additionalUnitApplicable!=='boolean'||(d.additionalUnitApplicable&&!str(d.additionalQuantity)))return bad('DOCUMENT_MASS_OR_UNIT');
+   const identity=JSON.stringify([d.type,d[key],d.sourceLineKey]);
+   if(sources.has(identity))return bad('DUPLICATE_DOCUMENT_LINE');
+   ids.add(d.id);sources.add(identity);
+   t.rows.push({id:d.id,sourceRefs:[d.sourceLineKey],cells:t.columns.map(c=>({...c,value:d[c.key]??null}))});
+  }
+ }catch{return bad('INVALID_DOCUMENT_VALUES');}
+ return {status:'STAGING_UNCONFIRMED_EXPORT_DRAFTS',organizationId,year,forms:tables.filter(t=>t.rows.length).map(t=>({formId:'PP1486_APP'+t.appendix,table:t})),officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresOfficialLayoutReview:true};
+}
