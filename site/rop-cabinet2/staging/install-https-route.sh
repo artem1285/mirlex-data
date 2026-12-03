@@ -52,21 +52,26 @@ printf '%s' "$envs" | grep -q 'MIRLEX_TILDA_ORIGIN=https://mirlex.pro' || fail '
 step=inspect-nginx
 nginx -t || fail 'Existing nginx config invalid'
 # Guard against unexpected layout, multiple vhosts, or existing conflicting route.
-python3 - "$nginx_file" <<'PY'
+managed=$(python3 - "$nginx_file" <<'PY'
 import sys,re
 s=open(sys.argv[1]).read()
-if len(re.findall(r'(?m)^\s*server\s*\{',s))!=1: raise SystemExit('Expected exactly one server block')
+if len(re.findall(r'(?m)^\\s*server\\s*\\{',s))!=1: raise SystemExit('Expected exactly one server block')
 if 'core.mirlex.pro' not in s or 'ssl' not in s: raise SystemExit('Expected HTTPS core vhost')
-if re.search(r'(?m)^\s*location\s+(?:=\s*)?/rop-cabinet2(?:/|\s|\{)',s):
- raise SystemExit('Existing cabinet2 route must be reviewed before replacing')
-if 'MIRLEX CABINET2 HTTPS' in s: raise SystemExit('Existing managed route')
-if not re.search(r'(?m)^\s*location\s+/auth/\s*\{',s): raise SystemExit('Missing /auth/ guard')
-if not re.search(r'(?m)^\s*location\s+/api/test/\s*\{',s): raise SystemExit('Missing /api/test/ guard')
+if not re.search(r'(?m)^\\s*location\\s+/auth/\\s*\\{',s): raise SystemExit('Missing /auth/ guard')
+if not re.search(r'(?m)^\\s*location\\s+/api/test/\\s*\\{',s): raise SystemExit('Missing /api/test/ guard')
+marker=s.count('# MIRLEX CABINET2 HTTPS - managed, isolated')
+routes=len(re.findall(r'(?m)^\\s*location\\s+(?:=\\s*)?/rop-cabinet2(?:/|\\s|\\{)',s))
+if marker==0 and routes==0: print('no')
+elif marker==1 and routes==2 and 'proxy_pass http://127.0.0.1:3000/;' in s:
+ print('yes')
+else: raise SystemExit('Existing or inconsistent cabinet2 route requires review')
 PY
+)
 step=backup
 backup=$(mktemp -d /var/tmp/mirlex-cab2-https.XXXXXXXX)
 cp -a -- "$nginx_file" "$backup/nginx"
 if [[ -f "$dropfile" ]]; then cp -a -- "$dropfile" "$backup/dropin"; fi
+if [[ "$managed" == no ]]; then
 step=configure
 rollback_needed=1
 # No Basic Auth and no public demo fallback. Application enforces MIRLEX identity.
@@ -100,6 +105,7 @@ step=validate
 nginx -t || fail 'Candidate nginx invalid'
 step=reload
 systemctl reload nginx || fail 'NGINX reload failed'
+fi
 step=probe
 status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
 [[ "$status" == 200 ]] || fail "HTTPS route returned $status"
