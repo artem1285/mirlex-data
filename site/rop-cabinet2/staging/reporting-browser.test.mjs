@@ -418,8 +418,12 @@ test('Mixed browser organization exports reviewed applications, release security
    await tab(section);
    await app.area.locator('article').filter({hasText:reference}).getByRole('button',{name:'Изменить',exact:true}).click();
    await app.fill({quantity});
+   const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
    await app.button('Сохранить операцию').click();
-   await app.page.getByText('Операция сохранена.',{exact:true}).waitFor();
+   const response=await pending;
+   assert.equal(response.status(),200,await response.text());
+   assert.equal((await response.json()).state.operations.find(op=>op.reference===reference).quantity,quantity);
+   await app.area.locator('button').filter({hasText:'Сохранить операцию'}).waitFor({state:'detached'});
    assert.equal((await app.state()).state.operations.find(op=>op.reference===reference).quantity,quantity);
   }
   await app.go('reports');
