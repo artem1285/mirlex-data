@@ -658,3 +658,19 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
   assert.equal((await app.state()).history.filter(x=>x.report_id.endsWith('_TECHNICAL')).length,2);
  }finally{await browser.close();}
 });
+
+test('trusted journal binding invalidates changed PP1486 and PP1991 details without invalidating unchanged legacy rows',()=>{
+ const row={id:'a',type:'secondary',date:'2026-03-04',code:'',name:'Сырье',reference:'Документ',quantity:'30',reportYear:2026,sourceOperationId:'p'};
+ const before=workingJournalBinding(row);
+ const changed={...row,secondaryDetails:{procedure:'ROP',eligibleUsedSecondaryKg:'20',totalRawMassKg:'100'}};
+ assert.notEqual(workingJournalBinding(changed),before);
+ for(const key of Object.keys(changed.secondaryDetails)){
+  const edited={...changed,secondaryDetails:{...changed.secondaryDetails,[key]:'changed'}};
+  assert.notEqual(workingJournalBinding(edited),workingJournalBinding(changed),key);
+ }
+ const exported={...row,type:'export',exportDetails:{type:'DT',declarationNumber:'DT1',netKg:'30',transferDocumentRefs:['doc:1']}};
+ for(const [key,value] of [['declarationNumber','DT2'],['netKg','29'],['transferDocumentRefs',['doc:2']]]){
+  assert.notEqual(workingJournalBinding({...exported,exportDetails:{...exported.exportDetails,[key]:value}}),workingJournalBinding(exported),key);
+ }
+ assert.equal(workingJournalBinding({...row}),before);
+});
