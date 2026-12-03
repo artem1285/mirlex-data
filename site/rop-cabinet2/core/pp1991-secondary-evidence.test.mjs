@@ -23,3 +23,10 @@ test('reject array masquerading as verified secondary source row',()=>{
  assert.equal(run({...base,receipts:[forged]}).reason,'UNVERIFIED_SOURCE');
  assert.equal(run({...base,consumption:[forged]}).reason,'UNVERIFIED_SOURCE');
 });
+
+test('reject non-plain objects masquerading as verified evidence',()=>{
+ for(const row of [Object.assign(new Date('2026-01-01'),line()),Object.assign(new Map(),line()),Object.assign(new String('x'),line())]){
+  assert.equal(run({...base,receipts:[row]}).reason,'UNVERIFIED_SOURCE');
+  assert.equal(run({...base,consumption:[row]}).reason,'UNVERIFIED_SOURCE');
+ }
+});
