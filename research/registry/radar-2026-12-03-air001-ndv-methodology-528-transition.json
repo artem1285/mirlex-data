@@ -1,0 +1,68 @@
+{
+  "id": "IND-AIR-001",
+  "date": "2026-12-03",
+  "sector": "Atmospheric emissions / НДВ / stationary sources",
+  "status": "RESEARCH_ONLY_ENGINE_LIVE_PENDING",
+  "document": {
+    "title": "Приказ Минприроды России от 15.10.2026 № 528",
+    "registration": "Минюст 30.11.2026 №89386",
+    "publication": "30.11.2026 №0001202611300148",
+    "effective": "2027-03-01",
+    "expires": "2033-03-01",
+    "replaces": "Приказ Минприроды №581 от 11.08.2020"
+  },
+  "source_urls": [
+    "https://publication.pravo.gov.ru/document/0001202611300148",
+    "https://www.consultant.ru/document/cons_doc_LAW_550153/attach_LAW_550153_1/",
+    "https://www.consultant.ru/law/hotdocs/96534.html"
+  ],
+  "confirmed_facts": [
+    "New methodology for calculation and establishment of permitted air emission limits, effective 01.03.2027",
+    "Previous Order 581 repealed on same date",
+    "Applies to stationary sources; category of NVOС object considered; radioactive and emergency emissions excluded from methodology"
+  ],
+  "physical_chain": "Inventory of stationary sources → substance list and background concentrations → dispersion modeling → emission limits g/s and t/year → documentation / KER or other applicable process",
+  "legal_validity_gate": "ADOPTED_NOT_YET_EFFECTIVE; detailed comparison and regression needed before expert rule activation",
+  "uncertainties": [
+    "Whether individual prior calculations require revision depends on separate grounds; no automatic revision inferred solely from replacement",
+    "Exact comparison of all 31 pages with Order 581 pending"
+  ],
+  "red_flag": "After 01.03.2027, developer uses repealed Order 581 for new НДВ calculations",
+  "three_diagnostic_questions": [
+    "When will the НДВ calculation be developed or updated, before or after 01.03.2027?",
+    "Which stationary sources and regulated pollutants are included, and is source inventory current?",
+    "What category and authorization regime applies to the site, and which modeling inputs and background data are documented?"
+  ],
+  "mirlex_checks": [
+    "Audit active НДВ project templates and calculation methodology for projects planned after 01.03.2027",
+    "Cross-check source inventory and calculation inputs with factual equipment and operating modes",
+    "Run legal and regression checks before enabling automated ECO_EXPERT advice"
+  ],
+  "related_ids": [
+    "IND-AIR-001"
+  ],
+  "services": [
+    "Air emission permitting",
+    "MIRLEX /services/air diagnostic",
+    "ECO_EXPERT"
+  ],
+  "score_components": {
+    "rarity": 8,
+    "enterprise_risk": 20,
+    "repeatability": 20,
+    "diagnostic_commercial_value": 19,
+    "novelty_to_core": 9
+  },
+  "score_total": 76,
+  "next_hypotheses": [
+    {
+      "status": "HYPOTHESIS_UNVERIFIED",
+      "text": "A project initiated under Order 581 but completed after 01.03.2027 may require a transition-specific review of its calculations and submission timing"
+    }
+  ],
+  "expert_routing": {
+    "ECO_EXPERT": "primary",
+    "ROP_EXPERT": "not applicable"
+  },
+  "engine_status": "ENGINE_LIVE_PENDING"
+}
