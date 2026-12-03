@@ -106,6 +106,7 @@ async function run(){
   for(const [name,files,pattern] of [
    ['Адаптивность пяти разделов',['browser-layout.test.mjs'],'CSS px'],
    ['Пять разделов и восемь вкладок учёта',['browser-layout.test.mjs'],'Организация →|lookup|F001–F010'],
+   ['Карточка Word, импорт Excel и скачивание отчёта',['work-file-browser.test.mjs'],'.*'],
    ['Импортёр вне ЕАЭС и выгрузка',['working-fee-browser.test.mjs'],'Non-EAEU importer']
   ]){
    const outcome=await processRun(process.execPath,['--test','--test-name-pattern='+pattern,...files],{cwd,extra:{
