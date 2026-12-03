@@ -1051,6 +1051,17 @@
         "IND-WASTEOPS-001"
       ],
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-03-wastecontract001-bestkhim-reclamation-soil.json",
+      "cards": 1,
+      "existing_id": "IND-WASTECONTRACT-001",
+      "ids": [
+        "IND-WASTECONTRACT-001"
+      ],
+      "status": "OFFICIAL_RPN_SOURCE_VERIFIED_COURT_ACT_PENDING_RESEARCH_ONLY",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY"
     }
   ],
   "permanent_id_policy": {
