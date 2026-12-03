@@ -1025,6 +1025,14 @@
       "ids": [
         "IND-TKO-003"
       ]
+    },
+    {
+      "path": "research/registry/radar-2026-12-03-wasteops001-tatarstan-pseudo-reclamation-soil.json",
+      "cards": 1,
+      "status": "RESEARCH_ONLY_PRIMARY_RPN_NEWS_VERIFIED_COURT_ACT_NOT_READ",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ]
     }
   ],
   "permanent_id_policy": {
