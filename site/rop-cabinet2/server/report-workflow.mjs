@@ -57,3 +57,20 @@ export async function compareSavedReportVersions({session,request,authorize,read
   return compareReportRevisions({before,after});
  }catch{return deny('DRAFT_READ_FAILED');}
 }
+
+export async function saveExportDraft({session,request,result,authorize,database,journalSources}={}){
+ const {organizationId,year,reportId,formId,sourceIds}=request??{};
+ const form=result?.forms?.find(f=>f.formId===formId);
+ if(session?.authenticated!==true||!id(session.subjectId)||!id(organizationId)||reportId!==formId||
+    !/^PP1486_APP[123]$/.test(formId)||!Array.isArray(sourceIds)||!sourceIds.length||!sourceIds.every(id)||
+    result?.status!=='STAGING_UNCONFIRMED_EXPORT_DRAFTS'||result.organizationId!==organizationId||result.year!==year||
+    result.publicationAllowed!==false||result.officialReportAllowed!==false||result.canFileWithAuthority!==false||!form||
+    !Array.isArray(form.table?.rows)||form.table.rows.length!==sourceIds.length||
+    new Set(sourceIds).size!==sourceIds.length||form.table.rows.some(row=>!sourceIds.includes(row.id)))
+  return deny('REPORT_RESULT_SCOPE');
+ if(await authorize({organizationId,year,reportId,subjectId:session.subjectId,permission:'rop:draft:read'})!==true)return deny('FORBIDDEN');
+ const draft={formId,year,forms:[form],officialReportAllowed:false,canFileWithAuthority:false};
+ const prepared={status:'STAGING_PREPARED_REPORT',organizationId,year,formId,sourceIds:[...sourceIds].sort(),draft,journalSources,
+  officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ return persistPreparedReport({session,request,prepared,database});
+}
