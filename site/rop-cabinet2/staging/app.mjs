@@ -1669,8 +1669,18 @@ function technicalDossierEditor(lockedProcedure){
  const reviewAttachments=()=>{
   const selectedKinds=new Set(attachmentRows.filter(row=>row.read().documentId).map(row=>row.read().kind));
   const missing=requiredTechnicalKinds.filter(key=>!selectedKinds.has(key));
+  const used=new Set(),duplicates=new Set();
+  for(const row of attachmentRows){
+   const {documentId,version}=row.read();
+   if(!documentId||!Number.isInteger(version)||version<1)continue;
+   const identity=documentId+':'+version;
+   if(used.has(identity))duplicates.add(identity);
+   used.add(identity);
+  }
   attachmentReview.replaceChildren(node('p',missing.length?'Не приложены основные документы ('+missing.length+'):':'Все основные категории документов выбраны. Проверка содержания и подлинности не выполнена.'));
   if(missing.length){const names=new Map(attachmentKinds);attachmentReview.append(node('p',missing.map(key=>names.get(key)||key).join('; ')));}
+  if(duplicates.size)attachmentReview.append(node('p','Одна версия оригинала выбрана несколько раз ('+duplicates.size+'). Для каждого приложения выберите отдельный оригинал или версию. Сервер отклонит повтор.'));
+  save.disabled=duplicates.size>0;
  };
  attachments.addEventListener('change',reviewAttachments);
  const save=node('button','Сохранить техническую заявку');save.type='submit';
