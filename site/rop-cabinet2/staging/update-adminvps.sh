@@ -134,8 +134,37 @@ install_dependencies() (
  [[ -x ${node%/*}/npm ]] || return 1
  "${node%/*}/npm" ci --prefix "$root/$stage" --ignore-scripts --no-audit --no-fund >&2
 )
+read_running_auth_origin() {
+ local pid
+ pid=$(systemctl show "$unit" -p MainPID --value)
+ [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+ "$node" --input-type=module - "$pid" <<'JS'
+import {readFileSync} from 'node:fs';
+const key='MIRLEX_CABINET2_AUTH_ORIGIN=';
+const value=readFileSync('/proc/'+process.argv[2]+'/environ','utf8').split('\0').find(entry=>entry.startsWith(key));
+if(value)process.stdout.write(value.slice(key.length));
+JS
+}
+discover_auth_organization() {
+ local email password choices approved
+ set +x
+ IFS= read -rp 'Почта действующей учётной записи MIRLEX: ' email </dev/tty
+ IFS= read -rsp 'Пароль MIRLEX (ввод скрыт): ' password </dev/tty
+ printf '\n' >&2
+ choices=$(printf '%s\n' "$email" "$password" |
+  "$node" "$root/$stage/read-auth-organizations.mjs" "$auth_origin") ||
+  die 'MIRLEX не вернул доступные организации. Список допуска не изменён.'
+ unset password
+ [[ "$choices" != *$'\n'* ]] ||
+  die 'Учётная запись возвращает несколько организаций. Кабинету нужна сессия одной организации.'
+ printf 'UUID организации из сессии MIRLEX: %s\n' "$choices" >&2
+ IFS= read -rp 'Для допуска в кабинет № 2 повторите этот UUID: ' approved </dev/tty
+ [[ "$approved" == "$choices" ]] || die 'Допуск организации не подтверждён.'
+ auth_organizations=$approved
+}
 configure_auth_dropin() {
  local name candidate
+ if [[ -z "$auth_organizations" ]]; then discover_auth_organization; fi
  # Render and validate with the same provider contract as the new backend.
  auth_backup=$(mktemp -d /var/tmp/mirlex-cabinet2-auth.XXXXXXXX)
  printf '%s\n' "$auth_origin" "$auth_organizations" "$register_url" "$recovery_url" |
@@ -274,8 +303,14 @@ printf 'Для обновления только тестового кабине
 IFS= read -r approval </dev/tty || die 'Подтверждение не получено.'
 [[ $approval == "$target" ]] || die 'Обновление не подтверждено.'
 if $configure_auth; then
- IFS= read -rp 'HTTPS-origin провайдера MIRLEX: ' auth_origin </dev/tty
- IFS= read -rp 'UUID допущенных организаций через запятую: ' auth_organizations </dev/tty
+ IFS= read -rp 'Адрес провайдера MIRLEX (Enter — использовать существующий сервис): ' auth_origin </dev/tty
+ if [[ -z "$auth_origin" ]]; then auth_origin=$(read_running_auth_origin); fi
+ if [[ -z "$auth_origin" ]] && systemctl is-active --quiet mirlex-auth.service; then
+  identity_status=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 5 http://127.0.0.1:10001/auth/session) || identity_status=''
+  if [[ "$identity_status" == 401 ]]; then auth_origin=http://127.0.0.1:10001; fi
+ fi
+ [[ -n "$auth_origin" ]] || die 'У работающего сервиса нет MIRLEX_CABINET2_AUTH_ORIGIN. Нужен утверждённый адрес действующего провайдера.'
+ IFS= read -rp 'UUID допущенных организаций через запятую (Enter — получить из учётной записи): ' auth_organizations </dev/tty
  IFS= read -rp 'HTTPS-страница регистрации, Enter если адрес неизвестен: ' register_url </dev/tty
  IFS= read -rp 'HTTPS-страница восстановления, Enter если адрес неизвестен: ' recovery_url </dev/tty
 fi

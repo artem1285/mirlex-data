@@ -73,7 +73,7 @@ try {
  const env=readFileSync('/proc/'+process.argv[2]+'/environ','utf8').split('\0');
  const key='MIRLEX_CABINET2_AUTH_ORIGIN=';
  const issuer=new URL(env.find(entry=>entry.startsWith(key))?.slice(key.length));
- const result=await fetch(new URL('/api/test/organizations',issuer),{
+ const result=await fetch(new URL(issuer.origin==='http://127.0.0.1:10001'?'/auth/session':'/api/test/organizations',issuer),{
   redirect:'error',signal:AbortSignal.timeout(6000)
  });
  if(![401,403].includes(result.status)) {

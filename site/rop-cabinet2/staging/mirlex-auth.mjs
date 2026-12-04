@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 
 const organizationId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+export const adminVpsAuthOrigin='http://127.0.0.1:10001';
 export const sessionToken=/^[A-Za-z0-9_-]{32,180}$/;
 
 // These are published user-facing pages of the existing provider.
@@ -18,42 +19,67 @@ export function accountLinks(issuer,registration,recovery,invalid=()=>{}){
  });
 }
 
-export function createMirlexAuth(origin,organizations,transport=fetch){
+export function createMirlexAuthProvider(origin,transport=fetch){
  const issuer=new URL(origin);
- const allowed=new Set(organizations);
- if(issuer.protocol!=='https:'||issuer.href!==issuer.origin+'/'||
-    issuer.username||issuer.password||!allowed.size||[...allowed].some(id=>!organizationId.test(id)))
+ const native=issuer.origin===adminVpsAuthOrigin;
+ if((issuer.protocol!=='https:'&&!native)||issuer.href!==issuer.origin+'/'||issuer.username||issuer.password)
   throw Error('MIRLEX_AUTH_CONFIGURATION_INVALID');
- const send=(path,options={})=>transport(new URL('/api/test/'+path,issuer),{
+ const send=(path,options={})=>transport(new URL((native?'/':'/api/test/')+path,issuer),{
   ...options,redirect:'error',signal:AbortSignal.timeout(6000)
  });
- async function resolve(token){
-  if(typeof token!=='string'||!sessionToken.test(token))return null;
-  const response=await send('organizations',{headers:{authorization:'Bearer '+token}});
-  if(response.status===401||response.status===403)return null;
-  if(!response.ok)throw Error('MIRLEX_AUTH_UNAVAILABLE');
-  const payload=await response.json();
-  const items=payload?.organizations;
-  if(!Array.isArray(items)||items.length!==1||!allowed.has(items[0]?.id))return null;
-  return {organizationId:'mirlex:'+items[0].id,subjectId:'session:'+createHash('sha256').update(token).digest('hex')};
- }
+ const tokenHeaders=token=>native?{cookie:'__Host-mirlex_session='+token}:{authorization:'Bearer '+token};
+ const originHeader=native?{origin:'https://mirlex.pro'}:{};
  return {
-  resolve,
-  async login({email,password}={}){
+  async organizations(token){
+   if(typeof token!=='string'||!sessionToken.test(token))return null;
+   const response=await send(native?'auth/session':'organizations',{headers:tokenHeaders(token)});
+   if(response.status===401||response.status===403)return null;
+   if(!response.ok)throw Error('MIRLEX_AUTH_UNAVAILABLE');
+   const payload=await response.json();
+   if((native&&payload?.authenticated!==true)||!Array.isArray(payload?.organizations)||payload.organizations.some(item=>
+    typeof item?.id!=='string'||!organizationId.test(item.id)))return null;
+   return payload.organizations;
+  },
+  async authenticate({email,password}={}){
    if(typeof email!=='string'||typeof password!=='string'||!email.trim()||email.length>254||!password||password.length>256)return null;
-   const response=await send('auth/login',{method:'POST',headers:{'content-type':'application/json'},
+   const response=await send('auth/login',{method:'POST',headers:{'content-type':'application/json',...originHeader},
     body:JSON.stringify({email:email.trim(),password})});
    if([400,401,403].includes(response.status))return null;
    if(!response.ok)throw Error('MIRLEX_AUTH_UNAVAILABLE');
    const payload=await response.json();
-   const token=payload?.session_token;
-   if(!await resolve(token))return null;
-   return token;
+   if(native&&payload?.ok!==true)return null;
+   const token=native?response.headers.getSetCookie().find(value=>value.startsWith('__Host-mirlex_session='))
+    ?.split(';')[0].slice('__Host-mirlex_session='.length):payload?.session_token;
+   return typeof token==='string'&&sessionToken.test(token)?token:null;
   },
   async logout(token){
    if(typeof token!=='string'||!sessionToken.test(token))return true;
-   const response=await send('auth/logout',{method:'POST',headers:{authorization:'Bearer '+token}});
+   const response=await send('auth/logout',{method:'POST',headers:{...tokenHeaders(token),...originHeader}});
    return response.ok||response.status===401;
   }
+ };
+}
+
+export function createMirlexAuth(origin,organizations,transport=fetch){
+ const provider=createMirlexAuthProvider(origin,transport);
+ const allowed=new Set(organizations);
+ if(!allowed.size||[...allowed].some(id=>!organizationId.test(id)))
+  throw Error('MIRLEX_AUTH_CONFIGURATION_INVALID');
+ async function resolve(token){
+  const items=await provider.organizations(token);
+  if(items?.length!==1||!allowed.has(items[0].id))return null;
+  return {organizationId:'mirlex:'+items[0].id,subjectId:'session:'+createHash('sha256').update(token).digest('hex')};
+ }
+ return {
+  resolve,
+  async login(credentials){
+   const token=await provider.authenticate(credentials);
+   if(!token)return null;
+   let identity;
+   try{identity=await resolve(token);}
+   finally{if(!identity)await provider.logout(token).catch(()=>{});}
+   return identity?token:null;
+  },
+  logout:provider.logout
  };
 }
