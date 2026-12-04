@@ -13,9 +13,14 @@ stage=site/rop-cabinet2/staging
 
 die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
 dry=false
-if [[ ${1:-} == --check ]]; then dry=true; shift; fi
+with_https=false
+case "${1:-}" in
+ --check) dry=true; shift ;;
+ --with-https) with_https=true; shift ;;
+esac
+if $with_https && ((EUID != 0)); then die 'Для установки HTTPS запустите от root.'; fi
 [[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] ||
- die 'Использование: mirlex-cab2-update [--check] <полный SHA PR № 6>'
+ die 'Использование: mirlex-cab2-update [--check | --with-https] <полный SHA PR № 6>'
 target=$1
 export GIT_OPTIONAL_LOCKS=0
 
@@ -216,7 +221,14 @@ if ! git "${inspect[@]}" diff --quiet "$previous" "$target" -- "$stage/package.j
    ! dependencies_ok; then dependency_install=true; fi
 printf 'Миграций: %s. Установка зависимостей: %s.\n' "${#changed_migrations[@]}" "$dependency_install"
 $dry && { printf 'Предварительная проверка пройдена.\n'; exit 0; }
-{ [[ $previous != "$target" ]] || $dependency_install; } || { printf 'Этот SHA уже установлен. Healthz OK.\n'; exit 0; }
+install_https() {
+ bash "$root/$stage/install-https-route.sh" 9>&- ||
+  die 'HTTPS не установлен. Проверьте этап HTTPS выше.'
+}
+if [[ $previous == "$target" ]] && ! $dependency_install && ! $with_https; then
+ printf 'Этот SHA уже установлен. Healthz OK.\n'
+ exit 0
+fi
 # Only an operator in a terminal can authorize the displayed release.
 [[ -t 0 ]] || die 'Подтверждение обновления доступно только в терминале владельца.'
 printf 'Для обновления только тестового кабинета введите показанный SHA целиком: ' >&2
@@ -231,6 +243,11 @@ flock -n 9 || die 'Уже идёт обновление.'
  die 'Ветка PR № 6 изменилась во время подтверждения. Повторите проверку.'
 health && [[ $(runtime) == "$db_connection" ]] && permissions ||
  die 'Состояние сервиса изменилось во время подтверждения.'
+if [[ $previous == "$target" ]] && ! $dependency_install; then
+ install_https
+ printf 'HTTPS проверен. SHA %s, healthz OK.\n' "$target"
+ exit 0
+fi
 if [[ -n $scratch ]]; then
  git fetch --quiet --no-tags "$scratch/repo" refs/heads/verified
 fi
@@ -254,5 +271,6 @@ if (("${#changed_migrations[@]}" > 0)); then
 fi
 restart_service
 verify_start "$target" || die 'Новая версия не прошла проверку healthz, Node.js или SHA.'
+if $with_https; then install_https; fi
 restart_required=false
 printf 'Обновлено: %s. Healthz OK.\n' "$target"

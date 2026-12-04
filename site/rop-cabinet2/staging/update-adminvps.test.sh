@@ -177,4 +177,19 @@ if operator "$broken" "$broken"; then exit 32; fi
 [[ $(public_hash) == "$public_before" ]]
 [[ $(git -C "$test_root/primary" rev-parse HEAD) == "$baseline" ]]
 [[ $(snapshot mirlex_cabinet2_test) == "$data_before" ]]
+# Exercise the combined updater with a controlled failure after successful healthz.
+: > "$test_root/actions"
+cd "$test_root/upstream"
+git checkout -q "$target"
+printf '#!/bin/sh\necho fixture-https-failure >&2\nexit 41\n' > "$stage/install-https-route.sh"
+git commit -qam 'Working backend with a rejected HTTPS installation'
+git branch -f "$branch" HEAD
+https_failure=$(git rev-parse HEAD)
+cd "$TEST_CHECKOUT"
+if printf '%s\n' "$https_failure" | script -qec "bash '$test_root/updater' --with-https '$https_failure'" /dev/null > "$test_root/https.log"; then exit 41; fi
+grep -q 'fixture-https-failure' "$test_root/https.log"
+grep -q 'Откат выполнен' "$test_root/https.log"
+[[ $(git rev-parse HEAD) == "$target" && $(wc -l < "$test_root/actions") == 2 ]]
+[[ $(public_hash) == "$public_before" ]]
+[[ $(snapshot mirlex_cabinet2_test) == "$data_before" ]]
 printf 'Linked root worktree, lock contention, real PostgreSQL peer, public isolation, umask and transient-unit restart/rollback passed.\n'

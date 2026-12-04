@@ -6,6 +6,7 @@ umask 077
 step=preflight
 rollback_needed=0
 backup=
+candidate=
 nginx_file=/etc/nginx/sites-enabled/mirlex-core
 unit=mirlex-cabinet2-staging.service
 root=/opt/mirlex-cabinet2-staging
@@ -13,7 +14,8 @@ diag() { printf '[%s] %s\n' "$step" "$*" >&2; }
 fail() { diag "ERROR: $*"; exit 1; }
 restore() {
  local status=$?
- trap - EXIT ERR
+ trap - EXIT ERR INT TERM
+ [[ -z "$candidate" ]] || rm -f -- "$candidate"
  if ((status != 0)); then
   diag "FAILED exit=$status"
   if ((rollback_needed)); then
@@ -26,6 +28,8 @@ restore() {
  exit "$status"
 }
 trap restore EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 trap 'diag "command failed line $LINENO: $BASH_COMMAND"' ERR
 step=preflight
 ((EUID==0)) || fail 'Run as root'
@@ -60,6 +64,28 @@ for key,expected in {
     if values.get(key)!=expected:
         raise SystemExit(key.decode()+' missing or invalid in the running process')
 PYRUN
+step=auth-provider
+# Send no credentials. Check the same membership route the application uses.
+# Node reads the running service's provider URL without logging its value.
+/opt/mirlex-node/bin/node --input-type=module - "$pid" <<'JSPROBE'
+import {readFileSync} from 'node:fs';
+try {
+ const env=readFileSync('/proc/'+process.argv[2]+'/environ','utf8').split('\0');
+ const key='MIRLEX_CABINET2_AUTH_ORIGIN=';
+ const issuer=new URL(env.find(entry=>entry.startsWith(key))?.slice(key.length));
+ const result=await fetch(new URL('/api/test/organizations',issuer),{
+  redirect:'error',signal:AbortSignal.timeout(6000)
+ });
+ if(![401,403].includes(result.status)) {
+  console.error('Membership route rejected preflight: HTTP '+result.status);
+  process.exitCode=1;
+ }
+ await result.body?.cancel();
+} catch {
+ console.error('Membership route unavailable from AdminVPS');
+ process.exitCode=1;
+}
+JSPROBE
 step=inspect-nginx
 nginx -t || fail 'Existing nginx config invalid'
 backup=$(mktemp -d /var/tmp/mirlex-cab2-https.XXXXXXXX)
