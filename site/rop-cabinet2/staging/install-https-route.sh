@@ -141,28 +141,32 @@ nginx -t || fail 'Candidate nginx invalid'
 step=reload
 systemctl reload nginx || fail 'NGINX reload failed'
 fi
+# Probe the local HTTPS vhost with the real hostname/SNI. Public DNS hairpin routing
+# is not guaranteed on AdminVPS and must not cause a false installation failure.
+# --resolve keeps TLS certificate and Host verification enabled.
+https_local=(--noproxy '*' --resolve core.mirlex.pro:443:127.0.0.1)
 step=probe
-status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
+status=$(curl "${https_local[@]}" --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
 [[ "$status" == 200 ]] || fail "HTTPS route returned $status"
 step=probe-assets
 for asset in app.mjs style.css organization-requisites.mjs guide.mjs; do
- code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro/rop-cabinet2/$asset")
+ code=$(curl "${https_local[@]}" -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro/rop-cabinet2/$asset")
  [[ "$code" == 200 ]] || fail "Cabinet asset $asset returned $code"
 done
 step=probe-isolation
-code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 'https://core.mirlex.pro/rop-cabinet2/api/state?scenario=training&year=2026')
+code=$(curl "${https_local[@]}" -sS -o /dev/null -w '%{http_code}' --max-time 10 'https://core.mirlex.pro/rop-cabinet2/api/state?scenario=training&year=2026')
 [[ "$code" == 404 ]] || fail "Training scenario exposed: HTTP $code"
-code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 'https://core.mirlex.pro/rop-cabinet2/api/state?scenario=work&year=2026')
+code=$(curl "${https_local[@]}" -sS -o /dev/null -w '%{http_code}' --max-time 10 'https://core.mirlex.pro/rop-cabinet2/api/state?scenario=work&year=2026')
 [[ "$code" == 401 ]] || fail "Unauthenticated organization state returned $code"
 step=probe-headers
-headers=$(curl -fsSI --max-time 10 https://core.mirlex.pro/rop-cabinet2/ || true)
+headers=$(curl "${https_local[@]}" -fsSI --max-time 10 https://core.mirlex.pro/rop-cabinet2/ || true)
 # The Node server may intentionally reject HEAD; inspect a GET response instead.
-headers=$(curl -fsS -D - -o /dev/null --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
+headers=$(curl "${https_local[@]}" -fsS -D - -o /dev/null --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
 printf '%s' "$headers" | grep -qi 'frame-ancestors https://mirlex.pro' || fail 'Tilda framing policy missing'
 
 # Verify direct API and auth routes have NOT been exposed by the new location.
 for uri in /auth/ /api/test/; do
- code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro$uri")
+ code=$(curl "${https_local[@]}" -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro$uri")
  [[ "$code" == 403 || "$code" == 404 ]] || fail "Protected route $uri returned $code"
 done
 rollback_needed=0
