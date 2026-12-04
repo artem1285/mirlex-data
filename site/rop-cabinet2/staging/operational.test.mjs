@@ -56,11 +56,11 @@ const issuer=createServer({key:await readFile(key),cert:await readFile(cert)},as
 issuer.listen(0,'127.0.0.1');
 await once(issuer,'listening');
 let child,base,backendOutput='';
-async function start(){
+async function start(extra={}){
  child=spawn(process.execPath,['--expose-gc','--import',probe,'server.mjs','--port','0'],{env:{PATH:process.env.PATH,TMPDIR:dir,
   MIRLEX_STAGING_DATABASE_URL:dsn,MIRLEX_STAGING_SCHEMA:'cabinet2_staging',MIRLEX_CABINET2_MODE:'authenticated',
   MIRLEX_CABINET2_AUTH_ORIGIN:'https://127.0.0.1:'+issuer.address().port,MIRLEX_CABINET2_AUTH_ORGANIZATIONS:subjectIds.join(','),
-  NODE_EXTRA_CA_CERTS:cert},stdio:['ignore','pipe','pipe','ipc']});
+  NODE_EXTRA_CA_CERTS:cert,...extra},stdio:['ignore','pipe','pipe','ipc']});
  child.stderr.on('data',data=>{backendOutput+=String(data);});
  base=await new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>reject(Error('Backend startup timed out')),10000);
@@ -382,5 +382,53 @@ test('Chromium retains an offline edit and rejects stale writes across authentic
   await first.getByText('Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',{exact:true}).waitFor();
   assert.equal((await state(b)).state.version,previousB.state.version);
   assert.equal((await state(b)).profile.name,previousB.profile.name);
+ }finally{await browser.close();}
+});
+
+test('T123 login modal keeps the HTTPS session through redirect, reload and logout',{timeout:45000},async()=>{
+ await stop();
+ const site='https://mirlex.pro',core='https://core.mirlex.pro',prefix='/rop-cabinet2/';
+ await start({MIRLEX_STAGING_PUBLIC_URL:core+prefix,MIRLEX_TILDA_ORIGIN:site,
+  MIRLEX_CABINET2_REGISTER_URL:site+'/fixture-register',MIRLEX_CABINET2_RECOVERY_URL:site+'/fixture-recovery'});
+ const {chromium}=await import(process.env.MIRLEX_PLAYWRIGHT_PACKAGE||'playwright');
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const context=await browser.newContext();
+  const entry=await readFile(new URL('./t123-rop-uchet.html',import.meta.url),'utf8');
+  const cabinet=await readFile(new URL('./t123-rop-cabinet2.html',import.meta.url),'utf8');
+  await context.route(site+'/**',route=>route.fulfill({contentType:'text/html; charset=utf-8',body:
+   new URL(route.request().url()).pathname==='/rop-uchet'?'<a href="#mirlex-cabinet2-login">Начать учёт</a>'+entry:cabinet}));
+  await context.route(core+prefix+'**',async route=>{
+   const request=route.request(),url=new URL(request.url());
+   const response=await fetch(base+'/'+url.pathname.slice(prefix.length)+url.search,{method:request.method(),
+    headers:await request.allHeaders(),body:request.postDataBuffer()??undefined});
+   const headers=Object.fromEntries(response.headers);
+   delete headers['transfer-encoding'];
+   await route.fulfill({status:response.status,headers,body:Buffer.from(await response.arrayBuffer())});
+  });
+  const page=await context.newPage();
+  page.setDefaultTimeout(7500);
+  await page.goto(site+'/rop-uchet');
+  await page.getByText('Начать учёт').click();
+  const frame=page.frameLocator('dialog iframe');
+  assert.equal(await frame.getByRole('link',{name:'Регистрация'}).getAttribute('href'),site+'/fixture-register');
+  assert.equal(await frame.getByRole('link',{name:'Восстановить пароль'}).getAttribute('href'),site+'/fixture-recovery');
+  await frame.getByLabel('Электронная почта MIRLEX').fill('a@example.invalid');
+  await frame.getByLabel('Пароль MIRLEX').fill('wrong');
+  await frame.getByRole('button',{name:'Войти'}).click();
+  await frame.getByRole('status').getByText('Проверьте реквизиты входа и право на кабинет № 2.').waitFor();
+  await frame.getByLabel('Пароль MIRLEX').fill('synthetic test password');
+  await frame.getByRole('button',{name:'Войти'}).click();
+  await page.waitForURL(site+'/rop-cabinet2');
+  const app=page.frameLocator('iframe');
+  await app.getByRole('button',{name:'Выйти',exact:true}).waitFor();
+  const [cookie]=await context.cookies(core);
+  assert.equal(cookie.name,'__Host-mirlex2_session');
+  assert.equal(cookie.httpOnly,true);
+  assert.equal(cookie.secure,true);
+  await page.reload();
+  await app.getByRole('button',{name:'Выйти',exact:true}).click();
+  await app.getByRole('heading',{name:'Вход в MIRLEX'}).waitFor();
+  assert.equal((await context.cookies(core)).length,0);
  }finally{await browser.close();}
 });

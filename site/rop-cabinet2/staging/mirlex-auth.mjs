@@ -3,6 +3,18 @@ import {createHash} from 'node:crypto';
 const organizationId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 export const sessionToken=/^[A-Za-z0-9_-]{32,180}$/;
 
+// These are published user-facing pages of the existing provider.
+export function accountLinks(issuer,registration,recovery){
+ const allowed=new Set(['https://mirlex.pro',new URL(issuer).origin]);
+ return [registration,recovery].map(raw=>{
+  if(!raw)return null;
+  const url=new URL(raw);
+  if(url.protocol!=='https:'||!allowed.has(url.origin)||url.username||url.password||url.search||url.hash)
+   throw Error('MIRLEX_ACCOUNT_LINK_INVALID');
+  return url.href;
+ });
+}
+
 export function createMirlexAuth(origin,organizations,transport=fetch){
  const issuer=new URL(origin);
  const allowed=new Set(organizations);

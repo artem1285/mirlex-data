@@ -8,7 +8,7 @@ import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {duplicatesWorkingSource} from '../core/pp1990-working-journal.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
 import {trainingFiles,trainingRegistry} from './training-files.mjs';
-import {createMirlexAuth} from './mirlex-auth.mjs';
+import {accountLinks,createMirlexAuth} from './mirlex-auth.mjs';
 import {httpsStagingUrl} from './t123.mjs';
 import http from 'node:http';
 import {parseArgs} from 'node:util';
@@ -61,7 +61,7 @@ async function matchStoredRegistry(act,training){
  }catch{return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_UNAVAILABLE'};}
 }
 const assets=new Map(await Promise.all([
- ['/','index.html','text/html'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/style.css','style.css','text/css']
+ ['/','index.html','text/html'],['/auth-entry','auth-entry.html','text/html'],['/auth-entry.mjs','auth-entry.mjs','text/javascript'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
 const organizationLookup=createOrganizationLookup(process.env.DADATA_API_KEY,fetch,code=>console.warn('DaData: '+code));
 const profileFields={
@@ -130,6 +130,11 @@ const authenticatedOnly=process.env.MIRLEX_CABINET2_MODE==='authenticated';
 if(process.env.MIRLEX_CABINET2_MODE&&!['staging','authenticated'].includes(process.env.MIRLEX_CABINET2_MODE))
  throw Error('CABINET2_MODE_INVALID');
 if(authenticatedOnly&&!mirlexAuth)throw Error('MIRLEX_AUTH_CONFIGURATION_REQUIRED');
+const accountActions=mirlexAuth?accountLinks(authOrigin,process.env.MIRLEX_CABINET2_REGISTER_URL,
+ process.env.MIRLEX_CABINET2_RECOVERY_URL):[];
+const accountMarkup=accountActions.flatMap((url,index)=>url?
+ ['<p><a target="_blank" rel="noopener noreferrer" href="'+url.replaceAll('&','&amp;').replaceAll('"','&quot;')+'">'+
+ ['Регистрация','Восстановить пароль'][index]+'</a></p>']:[]).join('');
 const authCookie=authenticatedOnly&&publicUrl?'__Host-mirlex2_session':'mirlex2_session';
 const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');
@@ -137,17 +142,24 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
  res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors "+frameAncestors);
  try{
   const url=new URL(req.url,'http://staging.local');
+  // An installed HTTPS proxy must stay closed if the service restarts in staging mode.
+  if(/^core\.mirlex\.pro(?::443)?$/i.test(req.headers.host??'')&&(!authenticatedOnly||!publicUrl))
+   throw blocked('NOT_FOUND',404);
   if(url.pathname==='/healthz'&&req.method==='GET'){
    await pool.query('select 1 from mirlex2_demo_scenario limit 1');
    return reply(res,200,{status:'ok'});
   }
+  if(url.pathname==='/auth-entry'&&(!authenticatedOnly||!publicUrl))throw blocked('NOT_FOUND',404);
   const asset=assets.get(url.pathname);
   let browser=req.headers.cookie?.match(/(?:^|;\s*)mirlex_demo=([^;]+)/)?.[1];
   if(asset&&req.method==='GET'){
    if(!authenticatedOnly&&url.pathname==='/'&&!sessionId.test(browser||'')){
     browser=randomUUID();res.setHeader('Set-Cookie','mirlex_demo='+browser+'; Path=/; HttpOnly; '+cookieProtection);
    }
+   if(url.pathname==='/auth-entry')
+    res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+"; form-action 'none'");
    res.writeHead(200,{'Content-Type':asset.mime+'; charset=utf-8','Cache-Control':'no-store'});
+   if(url.pathname==='/auth-entry')return res.end(String(asset.bytes).replace('<!-- ACCOUNT_LINKS -->',accountMarkup));
    return res.end(authenticatedOnly&&url.pathname==='/'?String(asset.bytes).replace(
     '<main id="mirlex-cabinet2">','<main id="mirlex-cabinet2" data-authenticated-only="true">'):asset.bytes);
   }
@@ -177,6 +189,10 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    return reply(res,200,{items:['eaeu','nonEaeu'].includes(url.searchParams.get('type'))?findImportGoods(url.searchParams.get('q')??'',year):
     findProductionGoods(url.searchParams.get('q')??'',url.searchParams.get('type'),year)});
   const token=req.headers.cookie?.split(';').map(pair=>pair.trim()).find(pair=>pair.startsWith(authCookie+'='))?.slice(authCookie.length+1);
+  if(authenticatedOnly&&working&&url.pathname==='/api/session'&&req.method==='GET'){
+   try{return reply(res,200,{authenticated:Boolean(await mirlexAuth.resolve(token))});}
+   catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}
+  }
   if(!training&&working&&mirlexAuth&&url.pathname==='/api/session'&&req.method==='POST'){
    const data=await body(req);
    if(data?.logout===true){
