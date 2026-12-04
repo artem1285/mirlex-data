@@ -1854,9 +1854,20 @@ function technicalDossierEditor(lockedProcedure){
    capability.checked=draft.fields.remoteAssessmentCapability===true;syncMode();
    sites.replaceChildren();siteRows.splice(0);draft.fields.sites.forEach(addSite);
    attachments.replaceChildren();attachmentRows.splice(0);draft.attachments.forEach(addAttachment);
-   reviewAttachments();status.textContent='Открыта версия '+versions.value+'. Изменения будут сохранены новой версией.';
+   reviewAttachments();showTechnicalExports();status.textContent='Открыта версия '+versions.value+'. Изменения будут сохранены новой версией.';
   }catch(error){if(sameScope())showError(error);}finally{reopen.disabled=false;}
  });
+ const technicalExports=node('div');technicalExports.setAttribute('aria-live','polite');
+ const showTechnicalExports=()=>{
+  technicalExports.replaceChildren();
+  if(!versions.value)return;
+  const form='PP1991_'+procedure.value+'_TECHNICAL',version=versions.value;
+  const file=format=>endpoint('report',{form,version,format},selected);
+  technicalExports.append(node('p','Выгрузка сохранённой версии '+version+' (черновик заявителя, не ведомственное решение)'),
+   ...[['HTML','html'],['XLSX','xlsx'],['XML','xls'],['JSON','json']].map(([label,format])=>link(label,file(format))));
+ };
+ versions.addEventListener('change',showTechnicalExports);
+ procedure.addEventListener('change',()=>{versions.value='';showTechnicalExports();});
  const attachmentReview=node('div');attachmentReview.setAttribute('aria-live','polite');
  let savingTechnical=false;
  const requiredTechnicalKinds=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'];
@@ -1878,7 +1889,7 @@ function technicalDossierEditor(lockedProcedure){
  };
  attachments.addEventListener('change',reviewAttachments);
  const save=node('button','Сохранить техническую заявку');save.type='submit';
- const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',()=>{addAttachment();reviewAttachments();}),attachmentReview,save);
+ const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',()=>{addAttachment();reviewAttachments();}),attachmentReview,save,technicalExports);
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(!sameScope()||savingTechnical)return;
   // Changes to attachments can fire while POST is in flight. Do not allow
@@ -1894,7 +1905,7 @@ function technicalDossierEditor(lockedProcedure){
     if(!current.history.some(h=>h.report_id===formId&&String(h.version)===String(saved.revision.version))){
      current.history.unshift({report_id:formId,version:saved.revision.version,created_at:saved.revision.created_at??new Date().toISOString()});
     }
-    refreshVersions();versions.value=String(saved.revision.version);
+    refreshVersions();versions.value=String(saved.revision.version);showTechnicalExports();
     status.textContent='Сохранена версия '+saved.revision.version+'. Можно продолжить редактирование; следующее сохранение создаст новую версию. Недостающих основных приложений: '+saved.prepared.draft.fields.missingAttachments.length+'.';
    }
   }catch(error){if(sameScope())showError(error);}finally{
