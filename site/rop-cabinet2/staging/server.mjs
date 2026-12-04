@@ -409,6 +409,20 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      op.securityOriginal={id:doc.original.documentId,version:Number(doc.original.version)};
     }
    }
+   if(edit.archive!==true&&op.type==='recycling'){
+    const actLink=edit.recyclingAct===undefined?existing?.recyclingAct:edit.recyclingAct;
+    if(actLink!=null){
+     const {id:actId,version}=actLink;
+     if(!/^[a-f0-9]{64}$/.test(actId??'')||!Number.isSafeInteger(version)||version<1||version>2147483647)
+      throw blocked('ACT_DRAFT_NOT_FOUND',404);
+     const {rows:[saved]}=await pool.query(`select snapshot->'act' as act from mirlex2_act_intake
+      where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 and act_id=$3 and version=$4`,
+     [organizationId,String(year),actId,version]);
+     if(!saved)throw blocked('ACT_DRAFT_NOT_FOUND',404);
+     if(op.date<saved.act.periodStart||op.date>saved.act.periodEnd)throw blocked('ACT_OPERATION_PERIOD_CONFLICT',422);
+     op.recyclingAct={id:actId,version,number:saved.act.actNumber};
+    }
+   }
    if(edit.archive!==true&&op.exportDetails){
     const refs=op.exportDetails.transferDocumentRefs??[];
     for(const ref of refs){
@@ -527,7 +541,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
    const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind}=await context();
-   const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);
+   const {rows:history}=await pool.query(`select report_id,version,created_at,
+    case when split_part(report_id,':',1) in ('PP741_APP2','PP1990_APP2') then body#>>'{journalSources,0,reference}' end as shipment_reference
+    from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc`,[organizationId,year]);
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
@@ -552,9 +568,22 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(!saved)throw blocked('DOCUMENT_NOT_FOUND',404);
     return sendReport(res,exportAct762Intake(saved,format),{preview:url.searchParams.get('preview')==='1'});
    }
+   if(url.searchParams.get('summary')==='1'){
+    const {rows}=await pool.query(`select distinct on (act_id) act_id as id,version,
+     snapshot#>>'{act,actNumber}' as number,snapshot#>>'{act,actDate}' as date,
+     snapshot#>>'{act,periodStart}' as start,snapshot#>>'{act,periodEnd}' as end,
+     snapshot->'contract' as contract,case when snapshot#>>'{original,version}'='1'
+      then snapshot#>>'{original,documentId}' end as original_id
+     from mirlex2_act_intake where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2
+     order by act_id,version desc`,[organizationId,String(year)]);
+    return reply(res,200,{drafts:rows});
+   }
+   const offset=Number(url.searchParams.get('offset')??0);
+   if(!Number.isSafeInteger(offset)||offset<0||offset>2147483647)throw blocked('INVALID_INPUT',422);
    const {rows}=await pool.query(`select act_id as id,version,snapshot from mirlex2_act_intake
-    where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 order by created_at desc limit 100`,[organizationId,String(year)]);
-   return reply(res,200,{drafts:rows});
+    where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2
+    order by created_at desc,act_id,version desc limit 101 offset $3`,[organizationId,String(year),offset]);
+   return reply(res,200,{drafts:rows.slice(0,100),hasMore:rows.length>100});
   }
   if(working&&url.pathname==='/api/act-template'&&req.method==='GET'){
    res.writeHead(200,{'Content-Type':'text/tab-separated-values; charset=utf-8','Content-Disposition':'attachment; filename="mirlex-act762.tsv"'});

@@ -43,6 +43,8 @@ INVALID_WORD_CARD:'Не удалось прочитать карточку Word.
  INPUT_TOO_LARGE:'Размер файла превышает 2 МБ.',
  DOCUMENT_NOT_FOUND:'Документ не найден в этой организации.',
  OPERATION_ARCHIVED:'Операция уже архивирована.',
+ ACT_DRAFT_NOT_FOUND:'Версия черновика акта не найдена в этом отчётном году.',
+ ACT_OPERATION_PERIOD_CONFLICT:'Дата утилизации должна входить в период, указанный в акте.',
  MIRLEX_ACCESS_DENIED:'Проверьте реквизиты входа и право на кабинет № 2.',
  MIRLEX_AUTH_UNAVAILABLE:'Сервис входа MIRLEX временно недоступен.',
  INVALID_CONTRACT:'Проверьте номер, даты и реквизиты контрагента.',
@@ -647,6 +649,12 @@ function selectField(name,items,value=''){
  return select;
 }
 const fileUrl=(item,preview=false)=>endpoint('document',{id:item.id,version:item.version,...(preview?{preview:1}:{})});
+function actDraftPreview(act,label){
+ const preview=link(label,endpoint('act-intake',{id:act.id,version:act.version,format:'html',preview:1}));
+ preview.target='_blank';
+ preview.rel='noopener';
+ return preview;
+}
 function contractSelector(name,selected){
  const rows=current.contracts.map(({id,version,snapshot})=>[id+':'+version,
   snapshot.number+' · '+snapshot.partyName+' · версия '+version]);
@@ -824,10 +832,12 @@ function workingAct(){
   return styled('div','mx-pills',null,preview,link('Скачать HTML',href('html')),link('Скачать JSON',href('json')));
  }
  const drafts=node('div');
- const show=button('Версии технических черновиков',async()=>{
+ const show=button('Версии технических черновиков',()=>openDrafts(0));
+ async function openDrafts(offset){
   show.disabled=true;
   try{
-   const result=await request(draftsUrl);
+   const result=await request(draftsUrl+'&offset='+offset);
+   if(!drafts.isConnected)return;
    drafts.replaceChildren(result.drafts.length?table(['Акт','Дата','Версия','Действия'],result.drafts.map(item=>{
     const edit=button('Открыть для правки',async()=>{
      edit.disabled=true;
@@ -874,11 +884,18 @@ function workingAct(){
     });
     const actions=actRevisionLinks(item.id,item.version);
     actions.append(edit);
+    const operations=current.state.operations.filter(op=>
+     op.recyclingAct?.id===item.id&&op.recyclingAct.version===item.version);
+    if(operations.length)actions.append(button('Открыть связанные операции ('+operations.length+')',
+     ()=>openJournalSources(operations.map(op=>op.id))));
     return [item.snapshot.act.actNumber,item.snapshot.act.actDate,String(item.version),actions];
    })):node('p','Технические черновики ещё не сохранены.'));
+   if(offset||result.hasMore)drafts.append(styled('div','mx-pills',null,
+    ...(offset?[button('Предыдущие версии',()=>openDrafts(Math.max(0,offset-100)))]:[]),
+    ...(result.hasMore?[button('Следующие версии',()=>openDrafts(offset+100))]:[])));
   }catch(error){showError(error);}
   finally{show.disabled=false;}
- });
+ }
  return [link('Скачать шаблон строк TSV',templateUrl),form,show,drafts];
 }
 function filePreview(label,accept,route,onPreview){
@@ -1122,6 +1139,69 @@ function operationEditor(entry,allowed,cancel){
  };
  select.addEventListener('change',syncSecurity);
  syncSecurity();
+ const attached=entry?.recyclingAct;
+ const attachedValue=attached?attached.id+':'+attached.version:'';
+ const actPlaceholder=['','Черновик акта не выбран'];
+ const recyclingAct=selectField('recyclingAct',[actPlaceholder,
+  ...(attached?[[attachedValue,attached.number+' · версия '+attached.version]]:[])],attachedValue);
+ const actLabel=node('label','Технический черновик акта № 762',recyclingAct);
+ const date=field('Дата','date',entry?.date??'','date');
+ let actChoices,loadingActs;
+ const syncActs=async()=>{
+  actLabel.hidden=select.value!=='recycling';
+  recyclingAct.disabled=actLabel.hidden;
+  if(actLabel.hidden)return;
+  if(!actChoices){
+   try{
+    loadingActs??=request(endpoint('act-intake',{summary:1})).then(result=>result.drafts);
+    actChoices=await loadingActs;
+   }catch(error){loadingActs=null;showError(error);return;}
+  }
+  if(select.value!=='recycling')return;
+  const previous=recyclingAct.value;
+  const value=date.querySelector('input').value;
+  const choices=actChoices.filter(act=>act.id+':'+act.version===previous||!value||value>=act.start&&value<=act.end)
+   .sort((a,b)=>b.date.localeCompare(a.date));
+  recyclingAct.replaceChildren(...choices.map(act=>{
+   const option=node('option',act.number+' · '+act.date+' · версия '+act.version);
+   option.value=act.id+':'+act.version;
+   return option;
+  }));
+  const empty=node('option',actPlaceholder[1]);empty.value='';recyclingAct.prepend(empty);
+  if(attached&&![...recyclingAct.options].some(option=>option.value===attachedValue)){
+   const option=node('option',attached.number+' · привязанная версия '+attached.version);
+   option.value=attachedValue;recyclingAct.append(option);
+  }
+  recyclingAct.value=[...recyclingAct.options].some(option=>option.value===previous)?previous:'';
+ };
+ select.addEventListener('change',syncActs);
+ date.addEventListener('change',syncActs);
+ const reference=field('Реквизиты первичного документа','reference',entry?.reference??'');
+ let suggestedReference='',suggestedOriginal='',suggestedContract='';
+ recyclingAct.addEventListener('change',()=>{
+  const selected=actChoices?.find(act=>act.id+':'+act.version===recyclingAct.value);
+  const input=reference.querySelector('input');
+  if(!input.value.trim()||input.value===suggestedReference){
+   suggestedReference=selected?'Акт № '+selected.number+' от '+selected.date:'';
+   input.value=suggestedReference;
+  }
+  if(document.value===suggestedOriginal)document.value='';
+  if(selected?.original_id&&!document.value&&[...document.options].some(option=>option.value===selected.original_id)){
+   suggestedOriginal=selected.original_id;
+   document.value=suggestedOriginal;
+  }
+  if(contract.value===suggestedContract)contract.value='';
+  if(selected?.contract&&!contract.value){
+   const value=selected.contract.id+':'+selected.contract.version;
+   if(![...contract.options].some(option=>option.value===value)){
+    const option=node('option','Договор из акта · версия '+selected.contract.version);
+    option.value=value;contract.append(option);
+   }
+   suggestedContract=value;
+   contract.value=suggestedContract;
+  }
+ });
+ void syncActs();
  const sourceLine=requisite('Номер строки первичного документа','sourceLine',entry?.sourceLine??'',{maxLength:40,required:false});
  sourceLine.querySelector('input').readOnly=entry?.importedFromWorkbook===true;
  const quantity=field('Количество, кг или руб. для платежа','quantity',entry?.quantity??'','number');
@@ -1228,9 +1308,9 @@ function operationEditor(entry,allowed,cancel){
  select.addEventListener('change',syncMaterial);materialProcedure.addEventListener('change',syncMaterial);syncMaterial();
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
- const form=node('form',null,node('label','Вид операции',select),field('Дата','date',entry?.date??'','date'),
+ const form=node('form',null,node('label','Вид операции',select),date,
   field('Наименование','name',entry?.name??''),code,quantity,
-  field('Реквизиты первичного документа','reference',entry?.reference??''),sourceLine,node('label','Сохранённый оригинал',document),securityLabel,node('label','Договор по операции',contract),sourceLabel,customsPanel,materialPanel,submit,button('Отмена',cancel));
+  reference,sourceLine,node('label','Сохранённый оригинал',document),securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,customsPanel,materialPanel,submit,button('Отмена',cancel));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -1238,8 +1318,10 @@ function operationEditor(entry,allowed,cancel){
    const values=Object.fromEntries(new FormData(form));
    const link=parseContract(values.contract);
    const securityOriginal=security.disabled?undefined:parseContract(values.securityOriginal);
+   const linkedAct=recyclingAct.disabled?undefined:parseContract(values.recyclingAct);
    delete values.contract;
    delete values.securityOriginal;
+   delete values.recyclingAct;
    const route=customsType.value;
    const exportDetails=select.value==='export'&&route?{type:route,destination:route==='STAT'?'EAEU':'NON_EAEU',
     additionalUnitApplicable:extraUnit.value==='yes',thirdParty:thirdParty.value==='yes',transferDocumentRefs:transfer.disabled?[]:[...transfer.selectedOptions].map(o=>o.value),
@@ -1247,7 +1329,7 @@ function operationEditor(entry,allowed,cancel){
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
    const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
-   await saveOperation({...values,securityOriginal,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
+   await saveOperation({...values,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
   }
   finally{submit.disabled=false;}
  });
@@ -1337,7 +1419,8 @@ function workingAccounting({profile,state,records},children){
        const reference=node('div',null,node('p',snapshot.reference),
         ...(snapshot.sourceLine?[node('p','Строка '+snapshot.sourceLine)]:[]),
         ...(file?[link(file.name,fileUrl(file))]:[]),
-        ...(security?[node('p',null,node('span','Обеспечение · '),link(security.name,fileUrl(security)))]:[]));
+        ...(security?[node('p',null,node('span','Обеспечение · '),link(security.name,fileUrl(security)))]:[]),
+        ...(snapshot.recyclingAct?[actDraftPreview(snapshot.recyclingAct,'Технический акт · '+snapshot.recyclingAct.number)]:[]));
        return [String(version),operationLabels[snapshot.type],new Date(created).toLocaleString('ru-RU'),snapshot.quantity,
         reference,snapshot.archived?'Архив':'Действующая'];
       })));
@@ -1358,6 +1441,7 @@ function workingAccounting({profile,state,records},children){
     ...(document?[link(document.name,fileUrl(document))]:[]),
     ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
     ...(securityOriginal?[node('p',null,node('span','Приложенный оригинал обеспечения · '),link(securityOriginal.name,fileUrl(securityOriginal)))]:[]),
+    ...(entry.recyclingAct?[actDraftPreview(entry.recyclingAct,'Технический акт · '+entry.recyclingAct.number+' · версия '+entry.recyclingAct.version)]:[]),
     ...(route&&!entry.archived?[node('small',route)]:[]),
     ...(hasRelease?[button('Открыть довыпускные формы',()=>{
      reportReleaseSelection={organizationId:profile.id,year:current.year,date:entry.date,reference:entry.reference};
@@ -1663,7 +1747,8 @@ function prepareReport(id){
   }catch(error){if(sameScope())showError(error);}
   finally{action.disabled=false;}
  });
- const row=styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:[]),action);
+ const sole=choices.length===1?node('small',choices[0].date+' · '+choices[0].reference):null;
+ const row=styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:sole?[sole]:[]),action);
  if(/^PP1991_(ROP|SHARE)_APP1$/.test(id))row.append(balancePreview);
  row.dataset.reportForm=id;
  return row;
@@ -1888,7 +1973,7 @@ function reporting({forms,history,year}){
   const previewable=isWorking()&&!isAct&&(item.report_id.startsWith('PP1990_')||item.report_id.startsWith('PP750_')||htmlOnly);
   const preview=link('Предпросмотр',previewable?file('preview'):file('html',true));
   if(preview){preview.target='_blank';preview.rel='noopener';}
-  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(([...(current.massReleaseChoices??[]),...(current.releaseChoices??[]),...(current.reviewedChoices?.[form]??[])]).find(c=>c.id===release)?.reference??release):''),String(item.version),
+  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(item.shipment_reference??([...(current.massReleaseChoices??[]),...(current.releaseChoices??[]),...(current.reviewedChoices?.[form]??[])]).find(c=>c.id===release)?.reference??release):''),String(item.version),
    preview,print,htmlOnly?'':styled('div','mx-pills',null,link('XLSX',file('xlsx')),
     link('XML',file('xls')),link('JSON',file('json')))];
  });
