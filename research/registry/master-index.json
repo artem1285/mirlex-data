@@ -1095,6 +1095,17 @@
       "status": "RESEARCH_ONLY_OFFICIAL_COURT_TEXT_LINK_IDENTIFIED_SECONDARY_FULL_TEXT_READ",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY"
+    },
+    {
+      "path": "research/registry/radar-2026-12-04-wasteops001-precious-scrap-export-ban-1613.json",
+      "cards": 1,
+      "existing_id": "IND-WASTEOPS-001",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "status": "RESEARCH_ONLY_OFFICIAL_PUBLICATION_DIRECT_LINK_NOT_VERIFIED",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY"
     }
   ],
   "permanent_id_policy": {
