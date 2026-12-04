@@ -324,6 +324,18 @@ if(selected.includes('chromium')){
    await visit(page,'overview','Обзор');
    await area.getByText('Вывоз по журналу',{exact:true}).waitFor();
    assert.equal(await area.getByText('20 кг',{exact:true}).count(),3);
+   await area.getByRole('combobox',{name:'Отчётный год'}).selectOption('2027');
+   await area.getByRole('combobox',{name:'Отчётный год'}).locator('xpath=self::*[not(@disabled)]').waitFor();
+   await visit(page,'accounting','РОП-Учёт');
+   await area.getByRole('button',{name:'Загрузка документов'}).click();
+   await area.locator('summary').getByText('Договоры',{exact:true}).click();
+   await area.getByRole('button',{name:'Изменить договор'}).click();
+   await area.locator('input[name=partyName]').fill('ООО Уточнённая переработка');
+   const contractSave=page.waitForResponse(response=>response.url().includes('/api/contract?')&&response.request().method()==='PUT');
+   await area.getByRole('button',{name:'Сохранить договор'}).click();
+   const contract=await (await contractSave).json();
+   assert.equal(contract.version,2);
+   assert.equal(contract.snapshot.original.year,2026);
    await mode.selectOption('work');
    await area.getByRole('heading',{name:'Организация',exact:true}).waitFor();
    assert.equal(await area.locator('input[name=name]').inputValue(),'');

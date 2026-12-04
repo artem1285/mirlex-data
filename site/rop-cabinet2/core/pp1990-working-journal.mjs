@@ -98,7 +98,8 @@ function requiredText(kg,percent){
 export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],verifiedEvidence,asOf=new Date().toISOString().slice(0,10)}){
  const issues=[],records=[],reports={},reportSources={},releaseQuotes={},releaseReports={},releaseChoices=[],massReleaseReports={},massReleaseChoices=[];
  const fail=(reason,operationId=null)=>issues.push({reason,operationId});
- const empty={profile,records,record:{grossKg:'0',exportKg:'0'},
+ const operationScope={},massByKind={producedGoodsKg:'0',importedGoodsKg:'0',packagingKg:'0'};
+ const empty={profile,records,operationScope,massByKind,record:{grossKg:'0',exportKg:'0'},
   calculation:{requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
   reports,reportSources,releaseQuotes,releaseReports,releaseChoices,massReleaseReports,massReleaseChoices};
  if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
@@ -169,8 +170,11 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    classificationVerified:true,kind:legal.table===2?'packaging_of_goods':legal.section===2?'packaging_as_goods':'goods',
    productListed:line.listed,packagingRopListed:legal.table===2
   }:null;
+  const assessment=shipment?experiment750(shipment):null;
+  if(assessment)operationScope[entry.id]={status:assessment.status,beforeRelease:assessment.beforeRelease===true,
+   planned:entry.date>asOf};
   if(entry.date>asOf){
-   if(shipment&&experiment750(shipment).beforeRelease){
+   if(assessment?.beforeRelease){
     const key=JSON.stringify([entry.reference,entry.date]);
     const release=releases.get(key)??[];
     release.push({...fields,grossKg:entry.quantity,sourceRefs:[entry.id],shipment,releaseReference:entry.reference,preRelease741RouteVerified:true});
@@ -178,7 +182,9 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    }
    continue;
   }
-  const key=JSON.stringify([line.origin,legal.table,legal.group,legal.code,legal.name,rate.coefficient]);
+  const massKind=legal.section!==1?'packagingKg':shipment||line.origin==='import_eaeu'?'importedGoodsKg':'producedGoodsKg';
+  massByKind[massKind]=String(BigInt(massByKind[massKind])+BigInt(entry.quantity));
+  const key=JSON.stringify([line.origin,legal.table,legal.group,legal.code,legal.name,rate.coefficient,assessment?.status]);
   const row=aggregates.get(key)??fields;
   aggregates.set(key,row);
   row.grossKg=String(BigInt(row.grossKg)+BigInt(entry.quantity));

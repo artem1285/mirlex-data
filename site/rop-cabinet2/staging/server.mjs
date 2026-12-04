@@ -353,12 +353,14 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(!snapshot||!Number.isSafeInteger(edit.version)||edit.version<0||edit.version>=2147483647||
        (edit.id==null?edit.version!==0:!uuid.test(edit.id)||edit.version===0))throw blocked('INVALID_CONTRACT',422);
     const id=edit.id??randomUUID();
-    if(edit.id!=null&&!await contractVersion(id,edit.version))throw blocked('CONTRACT_NOT_FOUND',404);
+    const previous=edit.id!=null?await contractVersion(id,edit.version):null;
+    if(edit.id!=null&&!previous)throw blocked('CONTRACT_NOT_FOUND',404);
+    if(edit.documentId===undefined&&previous?.snapshot.original)snapshot.original=previous.snapshot.original;
     if(edit.documentId){
      const result=await readActOriginal({pool,session,authorize:documentAuth,
       request:{organizationId,year,documentId:edit.documentId,version:1}});
      if(result.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
-     snapshot.original={id:result.original.documentId,version:1,sha256:result.original.sha256};
+     snapshot.original={id:result.original.documentId,version:1,year,sha256:result.original.sha256};
     }
     snapshot.reviewStatus=snapshot.original?'TECHNICAL_CHECK_PASSED':'ORIGINAL_REQUIRED';
     const result=await pool.query(`insert into mirlex2_contract_revision(organization_id,contract_id,version,snapshot)
@@ -512,14 +514,14 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    return workContext(organizationId,state,payments,evidence,year);
   };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices}=await context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind}=await context();
    const {rows:history}=await pool.query('select report_id,version,created_at from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc',[organizationId,year]);
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
     from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
    const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])

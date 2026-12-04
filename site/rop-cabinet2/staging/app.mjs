@@ -515,7 +515,7 @@ function options(title,hint,choices,selected,name){
  });
  return box;
 }
-function organization({profile}){
+function organization({profile,state}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
  const extra=isWorking()?[['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
   ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['preparerPosition','Должность составителя']]
@@ -536,7 +536,11 @@ function organization({profile}){
     ['export','Вывозите товары или упаковку из России'],['secondary','Используете вторичное сырьё в производстве'],
     ['recycling','Утилизируете отходы самостоятельно или через утилизатора']
    ],profile.flags??[],'flags')
-  ])
+  ]),
+  ...(isWorking()&&state.visited?[styled('article','mx-card',null,node('h3','Расчёт обязательств РОП'),
+   node('p','Виды деятельности из сохранённой карточки: '+roles.filter(([key])=>profile.activities.includes(key)).map(([,label])=>label).join(', ')+'.'),
+   node('p','Группы товаров, нормативы и применимость эксперимента определяются по операциям выбранного года.'),
+   button('Открыть расчёт обязательств',()=>{calcSection='Утилизация';navigate('calculation');}))]:[])
  ];
 }
 function progress(currentKg,required){
@@ -571,13 +575,15 @@ function workingYearControl(year){
  });
  return select;
 }
-function overview({record,calculation,year,totals},amount,remaining){
+function overview({record,calculation,year,totals,massByKind},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
  const incomplete=isWorking()&&(!Number(record.grossKg)||calculation.feeKopecks==null);
  const percent=incomplete?null:required?Math.min(100,Math.round(recycled/required*100)):100;
  const stat=(label,value)=>styled('article','mx-card',null,node('p',label),node('strong',value));
 
  const line=(label,value)=>styled('div','mx-line mx-row',null,node('span',label),node('strong',value));
+ const balance=calculation.paymentBalance;
+ const paid=balance?.status==='RECONCILED'?balance.forms.reduce((sum,item)=>sum+Number(item.paidKopecks),0):null;
  return [
   styled('div','mx-line',null,node('h2','Обзор'),workingYearControl(year)),node('p','Сводные данные и ближайшие сроки'),
   styled('div','mx-grid',null,stat(isWorking()?'Учтено товаров и упаковки':'Учтено товаров',kg(isWorking()?
@@ -586,7 +592,19 @@ function overview({record,calculation,year,totals},amount,remaining){
    stat('Нужно утилизировать',incomplete?'Нет полного расчёта':kg(required)),stat(isWorking()?'Утилизация по журналу':'Утилизировано',kg(isWorking()?totals.recycling??0:recycled))),
   styled('article','mx-card',null,node('p','Выполнение норматива утилизации'),
    styled('div','mx-line',null,node('strong',percent==null?'Нет полного расчёта':percent+'%'),node('p',percent==null?'Проверьте учёт и замечания к расчёту.':kg(recycled)+' из '+kg(required))),
-   ...(percent==null?[]:[progress(recycled,required)]),line('Осталось утилизировать',incomplete?'Нет полного расчёта':kg(remaining)),line(isWorking()?'Экологический сбор':'Экологический сбор по примеру',amount),
+   ...(percent==null?[]:[progress(recycled,required)]),
+   ...(isWorking()&&massByKind?[
+    line('Произведено товаров',kg(massByKind.producedGoodsKg)),
+    line('Импортировано товаров',kg(massByKind.importedGoodsKg)),
+    line('Масса упаковки',kg(massByKind.packagingKg)),
+    line('Зачтено утилизации',incomplete?'Нет полного расчёта':kg(recycled))
+   ]:[]),
+   line('Осталось утилизировать',incomplete?'Нет полного расчёта':kg(remaining)),
+   line(isWorking()?'Начисленный экологический сбор':'Экологический сбор по примеру',amount),
+   ...(isWorking()?[
+    line('Подтверждённая оплата экосбора',paid===null?'Нет сверки':rub.format(paid/100)),
+    line('Остаток к уплате',paid===null?'Нет сверки':rub.format(Number(balance.remainingKopecks)/100))
+   ]:[]),
    node('p',isWorking()?'Расчёт по активным операциям журнала.':'Массы и реквизиты учебного учёта.'),styled('div','mx-card-action',null,
     button('Посмотреть расчёт',()=>{calcSection='Утилизация';navigate('calculation');}))),
   styled('div','mx-actions',null,button('Загрузить данные',()=>{accountSection='Загрузка документов';navigate('accounting');}),
@@ -605,7 +623,7 @@ function overview({record,calculation,year,totals},amount,remaining){
 const operationLabels={production:'Производство товаров',packaging:'Производство упаковки',eaeu:'Поставка из ЕАЭС',
  nonEaeu:'Поставка вне ЕАЭС',export:'Вывоз',secondary:'Вторичное сырьё',recycling:'Утилизация',payment:'Платёж'};
 const journalFilters={query:'',type:'',from:'',to:'',archive:false};
-let journalSourceSelection;
+let journalSourceSelection,reportReleaseSelection;
 function showJournal(){
  journalSourceSelection=null;
  accountSection='Журнал';
@@ -644,20 +662,34 @@ function parseContract(value){
 function contractDocuments(){
  const {contracts,documents}=current;
  const editor=node('div');
+ const originalLink=original=>{
+  if(!original)return '—';
+  const file=documents.find(item=>item.id===original.id&&item.version===original.version);
+  if(file)return link(file.name,fileUrl(file));
+  return original.year?link('Скачать оригинал',endpoint('document',{id:original.id,version:original.version,year:original.year})):
+   'Оригинал привязан в другом периоде';
+ };
  const formFor=entry=>{
   const snapshot=entry?.snapshot??{};
   const submit=node('button','Сохранить договор');
   submit.type='submit';
+  const retained=snapshot.original&&!documents.some(item=>item.id===snapshot.original.id);
+  const original=selectField('documentId',[
+   ['', 'Оригинал не выбран'],...(retained?[['keep','Сохранить привязанный оригинал']]:[]),
+   ...documents.map(item=>[item.id,item.name])
+  ],retained?'keep':snapshot.original?.id??'');
   const form=node('form',null,requisite('Номер договора','number',snapshot.number??'',{maxLength:80}),
    field('Дата договора','date',snapshot.date??'','date'),
    field('Действует с','start',snapshot.start??'','date'),field('Действует по','end',snapshot.end??'','date'),
    field('Контрагент','partyName',snapshot.partyName??''),requisite('ИНН контрагента','partyInn',snapshot.partyInn??'',{maxLength:12,pattern:'[0-9]{10}|[0-9]{12}'}),
-   node('label','Оригинал договора',selectField('documentId',[['','Оригинал не выбран'],...documents.map(item=>[item.id,item.name])],snapshot.original?.id??'')),submit);
+   node('label','Оригинал договора',original),submit);
   form.addEventListener('submit',async event=>{
    event.preventDefault();
    submit.disabled=true;
    try{
-    await request(endpoint('contract',{}),'PUT',{...Object.fromEntries(new FormData(form)),id:entry?.id,version:entry?.version??0});
+    const data=Object.fromEntries(new FormData(form));
+    if(data.documentId==='keep')delete data.documentId;
+    await request(endpoint('contract',{}),'PUT',{...data,id:entry?.id,version:entry?.version??0});
     if(isWorking()){await load();status.textContent='Версия договора сохранена.';}
    }catch(error){showError(error);}
    finally{submit.disabled=false;}
@@ -666,21 +698,20 @@ function contractDocuments(){
  };
  const rows=contracts.map(entry=>{
   const {snapshot,version,id}=entry;
-  const original=documents.find(item=>item.id===snapshot.original?.id);
+  const original=snapshot.original;
   return styled('article','mx-card',null,node('h3',snapshot.number+' · '+snapshot.partyName),
    node('p','ИНН '+snapshot.partyInn+' · '+snapshot.start+' — '+snapshot.end+' · версия '+version),
    node('p',original?'Оригинал и реквизиты прошли техническую проверку. Юридическое подтверждение не выполнено.':'Требуется оригинал.'),
-   ...(original?[link(original.name,fileUrl(original))]:[]),styled('div','mx-pills',null,
+   ...(original?[node('p',null,originalLink(original))]:[]),styled('div','mx-pills',null,
     button('Изменить договор',()=>editor.replaceChildren(formFor(entry))),
     button('Версии договора',async()=>{
      try{
       const {history}=await request(endpoint('contract',{id}));
       editor.replaceChildren(table(['Версия','Договор','Контрагент','ИНН','Действует с','Действует по','Статус','Оригинал'],
        history.map(row=>{
-        const file=documents.find(item=>item.id===row.snapshot.original?.id);
         return [String(row.version),row.snapshot.number,row.snapshot.partyName,row.snapshot.partyInn,
          row.snapshot.start,row.snapshot.end,row.snapshot.original?'Техническая проверка':'Без оригинала',
-         file?link(file.name,fileUrl(file)):'—'];
+         originalLink(row.snapshot.original)];
        })));
      }catch(error){showError(error);}
     })));
@@ -711,7 +742,19 @@ function workingAct(){
  const syncContract=()=>{
   for(const field of [contractNumber,contractDate]){field.hidden=Boolean(linkedContract.value);field.querySelector('input').disabled=field.hidden;}
  };
- linkedContract.addEventListener('change',syncContract);
+ const contractAutofill={executorIdentity:'',executorInn:''};
+ linkedContract.addEventListener('change',()=>{
+  syncContract();
+  const selected=current.contracts.find(entry=>entry.id+':'+entry.version===linkedContract.value);
+  for(const [field,key] of [['executorIdentity','partyName'],['executorInn','partyInn']]){
+   const input=form.elements.namedItem(field);
+   if(!input.value.trim()||input.value===contractAutofill[field]){
+    const value=selected?.snapshot[key]??'';
+    input.value=value;
+    contractAutofill[field]=value;
+   }
+  }
+ });
  own.addEventListener('change',()=>{customer.hidden=own.checked;customer.disabled=own.checked;});
  const tableFile=node('input');
  Object.assign(tableFile,{type:'file',accept:'.tsv,text/tab-separated-values',required:true});
@@ -1278,10 +1321,21 @@ function workingAccounting({profile,state,records},children){
    }));
    const document=current.documents.find(item=>item.id===entry.documentId);
    const linked=sources.get(entry.sourceOperationId);
+   const scope=current.operationScope?.[entry.id];
+   const route=scope?.status==='APPLICABLE'?(scope.beforeRelease?
+    'ПП № 750 · довыпускной порядок и годовая отчётность':'ПП № 750 · годовая отчётность'):
+    scope?.status==='NOT_APPLICABLE'?'ПП № 750 · поставка вне эксперимента':'';
+   const hasRelease=scope?.planned&&scope.beforeRelease&&(current.massReleaseChoices??[]).some(choice=>
+    choice.date===entry.date&&choice.reference===entry.reference);
    list.append(styled('article','mx-card',null,styled('div','mx-line',null,
     node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),node('p',entry.date+' · '+entry.reference),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
     node('strong',entry.type==='payment'?rub.format(Number(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
+    ...(route&&!entry.archived?[node('small',route)]:[]),
+    ...(hasRelease?[button('Открыть довыпускные формы',()=>{
+     reportReleaseSelection={organizationId:profile.id,year:current.year,date:entry.date,reference:entry.reference};
+     agency='Все';reportSection='Формы';openedReports.add('741');openedReports.add('750');navigate('reports');
+    })]:[]),
     ...(linked?[button('Исходная операция · '+linked.reference+(linked.archived?' · архив':''),()=>openJournalSources([linked.id]))]:[]),
     ...(entry.archived?[node('small','Архивная операция')]:[]),actions));
   }
@@ -1381,6 +1435,15 @@ function settlement({record,calculation,year,totals},amount,remaining){
   card.append(node('h3','Экологический сбор'),node('strong',amount),node('p',isWorking()?'Расчёт по активным операциям журнала.':'Расчёт по учебным данным.'),
    button('Перейти к отчётности',()=>{reportSection='Формы';navigate('reports');}));
   const balance=calculation.paymentBalance;
+  if(isWorking()&&calculation.settlementForms?.length){
+   const feeByRoute=new Map();
+   for(const form of calculation.settlementForms){
+    const route=form.id.startsWith('APP3_')?'ПП № 750 · годовой расчёт':'Общий порядок РОП';
+    feeByRoute.set(route,(feeByRoute.get(route)??0)+Number(form.payableKopecks));
+   }
+   card.append(table(['Порядок расчёта','Начислено'],[...feeByRoute].map(([route,kopecks])=>
+    [route,rub.format(kopecks/100)])));
+  }
   if(isWorking()&&totals.payment){
    const payments=current.state.operations.filter(op=>op.type==='payment'&&!op.archived);
    card.append(styled('div','mx-line mx-row',null,node('span','Платежи, внесённые в журнал'),
@@ -1433,11 +1496,13 @@ function settlement({record,calculation,year,totals},amount,remaining){
   if(calcSection==='Экосбор'&&calculation.positions?.length){
    const ratio=x=>Number(x.numerator)/Number(x.denominator);
    card.append(node('details',null,node('summary','Исходные операции и расчёт по позициям'),
-    table(['Позиция','Форма и группа','Масса к зачёту','Ставка, руб./т × коэффициент','Источники'],
+    table(['Позиция','Происхождение','Форма и группа','Норматив','Масса обязательств','Масса к зачёту','Остаток массы','Ставка, руб./т × коэффициент','Источники'],
      calculation.positions.map(p=>{
       const sources=p.sourceIds.filter(id=>operationIds.has(id));
       const references=p.sourceIds.map(id=>current.state.operations.find(op=>op.id===id)?.reference??id).join(', ');
-      return [p.name,p.formId+' · '+p.group,kg(ratio(p.creditedKg)),p.baseRubPerTonne+' × '+p.coefficient,
+      const sourceType={production_rf:'Производство в России',import_eaeu:'Импорт из ЕАЭС',import_non_eaeu:'Импорт вне ЕАЭС'};
+      return [p.name,sourceType[p.origin]??'—',p.formId+' · '+p.group,p.normPercent+' %',
+       kg(ratio(p.requiredKg)),kg(ratio(p.creditedKg)),kg(ratio(p.remainingKg)),p.baseRubPerTonne+' × '+p.coefficient,
        sources.length?node('div',null,node('p',references),button('Открыть операции',()=>openJournalSources(sources))):references];
      }))));
   }
@@ -1521,6 +1586,10 @@ function prepareReport(id){
   for(const choice of choices){
    const option=node('option',choice.date+' · '+choice.reference);
    option.value=choice.id;release.append(option);
+  }
+  if(reportReleaseSelection?.organizationId===current.profile.id&&reportReleaseSelection.year===current.year){
+   const selected=choices.find(choice=>choice.date===reportReleaseSelection.date&&choice.reference===reportReleaseSelection.reference);
+   if(selected)release.value=selected.id;
   }
  }
  const balancePreview=node('div');

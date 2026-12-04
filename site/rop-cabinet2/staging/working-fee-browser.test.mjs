@@ -51,6 +51,11 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   const secondRelease=await entry('nonEaeu','6103490001','Брюки мужские или для мальчиков трикотажные или вязаные','2026-12-21','ДТ № 36','2000');
   assert.equal(secondRelease.releaseChoices.length,2);
   assert.equal(last.calculation.requiredKg,2700);
+  assert.deepEqual(last.massByKind,{producedGoodsKg:'1000',importedGoodsKg:'3000',packagingKg:'2000'});
+  const outside=last.state.operations.find(row=>row.reference==='ДТ № 39');
+  const inside=last.state.operations.find(row=>row.reference==='ДТ № 38');
+  assert.equal(last.operationScope[outside.id].status,'NOT_APPLICABLE');
+  assert.deepEqual(last.operationScope[inside.id],{status:'APPLICABLE',beforeRelease:true,planned:true});
   assert.equal(last.calculation.issues.length,0);
   const payment=await entry('payment','','Платёж без подтверждения','2026-12-01','Платёж № 1','5000.25');
   assert.equal(payment.calculation.feeKopecks,last.calculation.feeKopecks);
@@ -187,7 +192,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await navigation.locator('[data-section="calculation"]').click();
   await workspace.getByRole('button',{name:'Экосбор',exact:true}).click();
   await workspace.getByText('Исходные операции и расчёт по позициям',{exact:true}).click();
-  await workspace.getByRole('cell',{name:'Выпуск товаров № 42',exact:true}).waitFor();
+  await workspace.getByRole('cell').getByText('Выпуск товаров № 42',{exact:true}).waitFor();
   const reviewed=await (await authenticatedGet(base+'/api/state?scenario=work')).json();
   assert.equal(reviewed.record.exportKg,'100');
   assert.equal(reviewed.calculation.recycledKg,'100');
@@ -196,6 +201,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   assert.equal((await prepare('Расчёт экологического сбора','Расчёт экологического сбора','PP1990_APP1')).revision.version,3);
   assert.equal(await (await authenticatedGet(base+oldRoute)).text(),original);
   await navigation.locator('[data-section="overview"]').click();
+  for(const label of ['Произведено товаров','Импортировано товаров','Масса упаковки','Подтверждённая оплата экосбора','Остаток к уплате'])
+   await workspace.getByText(label,{exact:true}).waitFor();
   await workspace.getByRole('combobox',{name:'Отчётный год'}).selectOption('2027');
   assert.equal(await workspace.getByRole('combobox',{name:'Отчётный год'}).inputValue(),'2027');
   const next=await (await authenticatedGet(base+'/api/state?scenario=work&year=2027')).json();
