@@ -1842,9 +1842,10 @@ function technicalDossierEditor(lockedProcedure){
   }
  };
  procedure.addEventListener('change',refreshVersions);refreshVersions();
+ let loadingTechnical=false;
  const reopen=button('Открыть для редактирования',async()=>{
-  if(!versions.value||!sameScope())return;
-  reopen.disabled=true;
+  if(!versions.value||!sameScope()||loadingTechnical||savingTechnical)return;
+  loadingTechnical=true;reopen.disabled=true;save.disabled=true;versions.disabled=true;procedure.disabled=true;
   try{
    const response=await request(endpoint('report',{form:'PP1991_'+procedure.value+'_TECHNICAL',version:versions.value,format:'json'},selected));
    const draft=response?.payload?.prepared?.draft;
@@ -1855,7 +1856,9 @@ function technicalDossierEditor(lockedProcedure){
    sites.replaceChildren();siteRows.splice(0);draft.fields.sites.forEach(addSite);
    attachments.replaceChildren();attachmentRows.splice(0);draft.attachments.forEach(addAttachment);
    reviewAttachments();showTechnicalExports();status.textContent='Открыта версия '+versions.value+'. Изменения будут сохранены новой версией.';
-  }catch(error){if(sameScope())showError(error);}finally{reopen.disabled=false;}
+  }catch(error){if(sameScope())showError(error);}finally{
+   loadingTechnical=false;reopen.disabled=false;versions.disabled=false;procedure.disabled=Boolean(lockedProcedure);reviewAttachments();
+  }
  });
  const technicalExports=node('div');technicalExports.setAttribute('aria-live','polite');
  const showTechnicalExports=()=>{
@@ -1885,13 +1888,13 @@ function technicalDossierEditor(lockedProcedure){
   attachmentReview.replaceChildren(node('p',missing.length?'Не приложены основные документы ('+missing.length+'):':'Все основные категории документов выбраны. Проверка содержания и подлинности не выполнена.'));
   if(missing.length){const names=new Map(attachmentKinds);attachmentReview.append(node('p',missing.map(key=>names.get(key)||key).join('; ')));}
   if(duplicates.size)attachmentReview.append(node('p','Одна версия оригинала выбрана несколько раз ('+duplicates.size+'). Для каждого приложения выберите отдельный оригинал или версию. Сервер отклонит повтор.'));
-  save.disabled=savingTechnical||duplicates.size>0;
+  save.disabled=savingTechnical||loadingTechnical||duplicates.size>0;
  };
  attachments.addEventListener('change',reviewAttachments);
  const save=node('button','Сохранить техническую заявку');save.type='submit';
  const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',()=>{addAttachment();reviewAttachments();}),attachmentReview,save,technicalExports);
  form.addEventListener('submit',async event=>{
-  event.preventDefault();if(!sameScope()||savingTechnical)return;
+  event.preventDefault();if(!sameScope()||savingTechnical||loadingTechnical)return;
   // Changes to attachments can fire while POST is in flight. Do not allow
   // the change listener to re-enable a second concurrent submission.
   savingTechnical=true;save.disabled=true;
