@@ -1548,7 +1548,17 @@ function technicalDossierEditor(lockedProcedure){
   save.disabled=true;
   try{
    const saved=await request(endpoint('report',{form:'PP1991_'+procedure.value+'_TECHNICAL'},selected),'POST',{applicationDate:dateInput.value,assessmentMode:mode.value,remoteAssessmentCapability:capability.checked,sites:siteRows.map(r=>r.read()),attachments:attachmentRows.map(r=>r.read())},owner);
-   if(sameScope()){await load();if(sameScope())status.textContent='Сохранена версия '+saved.revision.version+'. Недостающих основных приложений: '+saved.prepared.draft.fields.missingAttachments.length+'.';}
+   if(sameScope()){
+    // Keep the editable dossier mounted: load() would destroy the form and
+    // discard the user's working context immediately after a successful save.
+    const formId='PP1991_'+procedure.value+'_TECHNICAL';
+    if(!Array.isArray(current.history))current.history=[];
+    if(!current.history.some(h=>h.report_id===formId&&String(h.version)===String(saved.revision.version))){
+     current.history.unshift({report_id:formId,version:saved.revision.version,created_at:saved.revision.created_at??new Date().toISOString()});
+    }
+    refreshVersions();versions.value=String(saved.revision.version);
+    status.textContent='Сохранена версия '+saved.revision.version+'. Можно продолжить редактирование; следующее сохранение создаст новую версию. Недостающих основных приложений: '+saved.prepared.draft.fields.missingAttachments.length+'.';
+   }
   }catch(error){if(sameScope())showError(error);}finally{save.disabled=false;}
  });
  reviewAttachments();return form;
