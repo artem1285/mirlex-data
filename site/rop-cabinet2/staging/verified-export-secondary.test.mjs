@@ -48,7 +48,7 @@ test('PostgreSQL publishes, replaces, invalidates and revokes reviewed movements
    positions:[{rowId:'p',group:1,grossKg:'1000',exportReview:{operationId:'e',documentId:'dt',kg,
     reference:'ДТ 1',exporter:'Самостоятельно',lines:[{...scope,lotId:'p',documentType:'DT',
      documentNumber:'N1',documentLine:'1',grams:String(Number(kg)*1000),evidenceVerified:true}]},
-    ...(secondary?{secondaryReview}:{})}]});
+    ...(secondary?{secondaryReview:structuredClone(secondaryReview)}:{})}]});
   const publish=(expectedRevision,review,authorize=()=>true,reviewId=randomUUID())=>publishVerifiedExportSecondary({
    pool,...scope,session:{authenticated:true},reviewId,expectedRevision,authorize,loadReview:()=>review});
   const read=(entries=operations)=>loadWorkingEvidence({pool,...scope,operations:entries});
