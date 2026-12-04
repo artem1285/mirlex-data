@@ -1913,7 +1913,7 @@ function technicalDossierEditor(lockedProcedure){
   }catch(error){if(sameScope())showError(error);}finally{
    // Reapply attachment validation after the request: a failed save must not
    // re-enable submission while duplicate original versions remain selected.
-   savingTechnical=false;procedure.disabled=false;versions.disabled=false;reopen.disabled=false;reviewAttachments();
+   savingTechnical=false;procedure.disabled=Boolean(lockedProcedure);versions.disabled=false;reopen.disabled=false;reviewAttachments();
   }
  });
  reviewAttachments();return form;
