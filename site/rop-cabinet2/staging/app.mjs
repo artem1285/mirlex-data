@@ -1412,9 +1412,10 @@ function prepareReport(id){
       const balances=draft?.productBalances;
       balancePreview.replaceChildren();
       if(Array.isArray(balances)&&balances.length){
-       const grams=value=>typeof value==='string'&&/^-?\\d+$/.test(value)?value+' г':'—';
+       const grams=value=>typeof value==='string'&&/^-?\d+$/.test(value)?value+' г':'—';
        const rows=balances.map(item=>[item.productName||item.productKey||'—',grams(item.openingStockGrams),grams(item.receivedGrams),grams(item.otherInflowGrams),grams(item.usedSecondaryGrams),grams(item.otherOutflowGrams),grams(item.closingStockGrams),String(item.secondaryShare??'—')]);
        balancePreview.append(node('p','Предварительный материальный баланс · данные заявителя, не подтверждение Минпромторга'),table(['Продукция','Начальный остаток','Поступление','Прочий приход','Использовано','Прочий расход','Конечный остаток','Доля'],rows));
+       workspace.querySelectorAll('[data-report-form]').forEach(element=>{if(element.dataset.reportForm===id)element.append(balancePreview);});
       }
      }
     }
