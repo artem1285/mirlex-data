@@ -364,6 +364,12 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await go('calculation');
   await button('Экосбор').click();
   await area.getByText(/Переплата.*1,25/).waitFor();
+  await area.getByText('Платежи, внесённые в журнал',{exact:true}).waitFor();
+  await area.getByText(/Подтверждённые платежи, учтённые в сверке/).waitFor();
+  await button('Открыть внесённые платежи').click();
+  await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
+  assert.equal(await area.locator('article').count(),3);
+  await area.getByText('2026-11-03 · Оплата П3',{exact:true}).waitFor();
   const decision={id:'offset-decision',organizationId:owner,status:'approved',verified:true,documentId:'offset-original',
    persistentReservationVerified:true,reference:'Решение о зачёте 1',applicableYear:2026,availableKopecks:100,targetForm:'APP1_T1'};
   await publish([production.id,'offset-original'],{workingEvidence:{attachments:[],positions:[],decisions:[decision]},

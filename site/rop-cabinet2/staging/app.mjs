@@ -573,7 +573,7 @@ function workingYearControl(year){
 }
 function overview({record,calculation,year,totals},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
- const incomplete=isWorking()&&(!Number(record.grossKg)||calculation.issues?.length||calculation.feeKopecks==null);
+ const incomplete=isWorking()&&(!Number(record.grossKg)||calculation.feeKopecks==null);
  const percent=incomplete?null:required?Math.min(100,Math.round(recycled/required*100)):100;
  const stat=(label,value)=>styled('article','mx-card',null,node('p',label),node('strong',value));
 
@@ -590,7 +590,7 @@ function overview({record,calculation,year,totals},amount,remaining){
    node('p',isWorking()?'Расчёт по активным операциям журнала.':'Массы и реквизиты учебного учёта.'),styled('div','mx-card-action',null,
     button('Посмотреть расчёт',()=>{calcSection='Утилизация';navigate('calculation');}))),
   styled('div','mx-actions',null,button('Загрузить данные',()=>{accountSection='Загрузка документов';navigate('accounting');}),
-   button('＋ Добавить данные',()=>{accountSection='Журнал';navigate('accounting');workspace.querySelector('.mx-dark')?.click();})),
+   button('＋ Добавить данные',()=>{showJournal();workspace.querySelector('.mx-dark')?.click();})),
   styled('article','mx-card',null,node('h3','Отчётность и сроки'),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Росприроднадзор'),
     node('p',kind==='experiment'?'Эксперимент № 750 · отдельный порядок':'До 15 апреля '+(year+1)+' г. · общий порядок')),
@@ -605,6 +605,18 @@ function overview({record,calculation,year,totals},amount,remaining){
 const operationLabels={production:'Производство товаров',packaging:'Производство упаковки',eaeu:'Поставка из ЕАЭС',
  nonEaeu:'Поставка вне ЕАЭС',export:'Вывоз',secondary:'Вторичное сырьё',recycling:'Утилизация',payment:'Платёж'};
 const journalFilters={query:'',type:'',from:'',to:'',archive:false};
+let journalSourceSelection;
+function showJournal(){
+ journalSourceSelection=null;
+ accountSection='Журнал';
+ navigate('accounting');
+}
+function openJournalSources(ids){
+ journalSourceSelection={organizationId:current.profile.id,year:current.year,ids:new Set(ids)};
+ accountSection='Журнал';
+ navigate('accounting');
+ workspace.querySelector('[data-journal-sources]')?.focus();
+}
 function selectField(name,items,value=''){
  const select=node('select');
  select.name=name;
@@ -959,9 +971,18 @@ function primaryDocuments(){
   finally{submit.disabled=false;}
  });
  const list=node('div');
+ const operationsByDocument=new Map();
+ for(const op of current.state.operations){
+  if(!op.documentId)continue;
+  const ids=operationsByDocument.get(op.documentId)??[];
+  ids.push(op.id);
+  operationsByDocument.set(op.documentId,ids);
+ }
  for(const item of current.documents){
   const details=node('details',null,node('summary',item.name),node('p',item.mime+' · SHA-256 '+item.sha256),
    link('Скачать оригинал',fileUrl(item)));
+  const linked=operationsByDocument.get(item.id);
+  if(linked)details.append(button('Открыть связанные операции ('+linked.length+')',()=>openJournalSources(linked)));
   if(['image/png','image/jpeg'].includes(item.mime)){
    const image=node('img');
    Object.assign(image,{src:fileUrl(item,true),alt:item.name,loading:'lazy',width:160});
@@ -1215,9 +1236,11 @@ function workingAccounting({profile,state,records},children){
  add.className='mx-dark';
  add.disabled=!allowed.length;
  children.push(styled('div','mx-line',null,node('h3',accountSection==='Журнал'?'Журнал операций':accountSection),add));
+ const sourceIds=accountSection==='Журнал'&&journalSourceSelection?.organizationId===profile.id&&
+  journalSourceSelection.year===current.year?journalSourceSelection.ids:null;
  const draw=()=>{
   const query=journalFilters.query.trim().toLocaleLowerCase('ru');
-  const entries=state.operations.filter(item=>
+  const entries=state.operations.filter(item=>sourceIds?sourceIds.has(item.id):
    (accountSection==='Журнал'||accountingTypes[accountSection]?.includes(item.type))&&
    (accountSection!=='Журнал'||(!journalFilters.type||journalFilters.type===item.type)&&
     (!journalFilters.from||item.date>=journalFilters.from)&&(!journalFilters.to||item.date<=journalFilters.to)&&
@@ -1259,10 +1282,16 @@ function workingAccounting({profile,state,records},children){
     node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),node('p',entry.date+' · '+entry.reference),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
     node('strong',entry.type==='payment'?rub.format(Number(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
-    ...(linked?[node('small','Исходная операция · '+linked.reference+(linked.archived?' · архив':''))]:[]),actions));
+    ...(linked?[button('Исходная операция · '+linked.reference+(linked.archived?' · архив':''),()=>openJournalSources([linked.id]))]:[]),
+    ...(entry.archived?[node('small','Архивная операция')]:[]),actions));
   }
  };
- if(accountSection==='Журнал'){
+ if(sourceIds){
+  const title=node('h3','Операции из выбранного источника');
+  title.tabIndex=-1;
+  title.dataset.journalSources='';
+  children.push(title,button('Показать весь журнал',()=>{journalSourceSelection=null;render();}));
+ }else if(accountSection==='Журнал'){
   const query=node('input');
   Object.assign(query,{type:'search',value:journalFilters.query});
   const type=selectField('journal-type',[['','Все виды'],...Object.entries(operationLabels)],journalFilters.type);
@@ -1292,7 +1321,7 @@ function accounting({record,calculation,year}){
   tabs=tabs.filter(tab=>!accountingTypes[tab]||accountingTypes[tab].some(type=>available.has(type)));
   if(!tabs.includes(accountSection))accountSection='Журнал';
  }
- const children=[styled('div','mx-line',null,node('h2','РОП-Учёт'),workingYearControl(year)),pills('Подразделы учёта',tabs,accountSection,value=>{accountSection=value;})];
+ const children=[styled('div','mx-line',null,node('h2','РОП-Учёт'),workingYearControl(year)),pills('Подразделы учёта',tabs,accountSection,value=>{accountSection=value;journalSourceSelection=null;})];
  if(isWorking())return workingAccounting(current,children);
  const isProducer=kind==='producer';
  const entry=(title,value,description='Учебная запись')=>styled('article','mx-card mx-line',null,
@@ -1326,8 +1355,8 @@ function accounting({record,calculation,year}){
  }
  return children;
 }
-function settlement({record,calculation,year},amount,remaining){
- const incomplete=isWorking()&&(!Number(record.grossKg)||calculation.issues?.length||calculation.feeKopecks==null);
+function settlement({record,calculation,year,totals},amount,remaining){
+ const incomplete=isWorking()&&(!Number(record.grossKg)||calculation.feeKopecks==null);
  const children=[styled('div','mx-line',null,node('h2','РОП-Расчёт'),workingYearControl(year)),node('p','Сколько нужно утилизировать или заплатить'),
   pills('Подразделы расчёта',['Утилизация','Экосбор','Нормативная база'],calcSection,value=>{calcSection=value;})];
  const card=styled('article','mx-card');
@@ -1352,6 +1381,16 @@ function settlement({record,calculation,year},amount,remaining){
   card.append(node('h3','Экологический сбор'),node('strong',amount),node('p',isWorking()?'Расчёт по активным операциям журнала.':'Расчёт по учебным данным.'),
    button('Перейти к отчётности',()=>{reportSection='Формы';navigate('reports');}));
   const balance=calculation.paymentBalance;
+  if(isWorking()&&totals.payment){
+   const payments=current.state.operations.filter(op=>op.type==='payment'&&!op.archived);
+   card.append(styled('div','mx-line mx-row',null,node('span','Платежи, внесённые в журнал'),
+    node('strong',rub.format(Number(totals.payment))),
+    button('Открыть внесённые платежи',()=>openJournalSources(payments.map(op=>op.id)))));
+   if(balance?.status==='RECONCILED'){
+    const confirmed=balance.forms.reduce((sum,item)=>sum+Number(item.paidKopecks),0);
+    card.append(node('p','Подтверждённые платежи, учтённые в сверке: '+rub.format(confirmed/100)+'.'));
+   }
+  }
   if(isWorking()&&balance?.status==='RECONCILED'&&balance.forms.some(form=>form.paidKopecks!=='0'))
    card.append(styled('div','mx-line mx-row',null,node('span','Остаток к уплате после подтверждённых платежей'),
     node('strong',rub.format(Number(balance.remainingKopecks)/100))));
@@ -1384,13 +1423,23 @@ function settlement({record,calculation,year},amount,remaining){
    OVER_ALLOCATED:'Предъявленная к зачёту масса превышает подтверждённую.'
   };
   const reasons=new Set([calculation.evidenceWarning,calculation.reportWarning,...(calculation.issues??[]).map(issue=>issue.reason)].filter(Boolean));
-  for(const reason of reasons)card.append(node('p',messages[reason]??'Проверьте подтверждённые данные ('+reason+').'));
+  const operationIds=new Set(current.state.operations.map(op=>op.id));
+  for(const reason of reasons){
+   card.append(node('p',messages[reason]??'Проверьте подтверждённые данные ('+reason+').'));
+   const sources=(calculation.issues??[]).filter(issue=>issue.reason===reason&&operationIds.has(issue.operationId))
+    .map(issue=>issue.operationId);
+   if(sources.length)card.append(button('Открыть операции с замечанием',()=>openJournalSources(sources)));
+  }
   if(calcSection==='Экосбор'&&calculation.positions?.length){
    const ratio=x=>Number(x.numerator)/Number(x.denominator);
    card.append(node('details',null,node('summary','Исходные операции и расчёт по позициям'),
     table(['Позиция','Форма и группа','Масса к зачёту','Ставка, руб./т × коэффициент','Источники'],
-     calculation.positions.map(p=>[p.name,p.formId+' · '+p.group,kg(ratio(p.creditedKg)),
-      p.baseRubPerTonne+' × '+p.coefficient,p.sourceIds.map(id=>current.state.operations.find(op=>op.id===id)?.reference??id).join(', ')]))));
+     calculation.positions.map(p=>{
+      const sources=p.sourceIds.filter(id=>operationIds.has(id));
+      const references=p.sourceIds.map(id=>current.state.operations.find(op=>op.id===id)?.reference??id).join(', ');
+      return [p.name,p.formId+' · '+p.group,kg(ratio(p.creditedKg)),p.baseRubPerTonne+' × '+p.coefficient,
+       sources.length?node('div',null,node('p',references),button('Открыть операции',()=>openJournalSources(sources))):references];
+     }))));
   }
  }
  return [...children,card];
@@ -1417,7 +1466,13 @@ function reportingSourceNotes(key,missingForms){
  })]:[]));
  if(sources.fields.length){
   const fields=sources.fields.map(field=>organizationFields[field]?.label??(field==='roles'?'Виды деятельности':field));
-  add('В карточке организации заполните: '+fields.join(', ')+'.','organization','Открыть реквизиты организации');
+  add('В карточке организации заполните: '+fields.join(', ')+'.');
+  notes.push(button('Открыть реквизиты организации',()=>{
+   navigate('organization');
+   const fieldName=sources.fields[0]==='roles'?'activities':sources.fields[0];
+   workspace.querySelector('form')?.elements.namedItem(fieldName)?.focus?.();
+   if(fieldName==='activities')workspace.querySelector('input[name="activities"]')?.focus();
+  }));
  }
  if(!sources.supplyCount){
   add('В журнале за '+current.year+' год нужна активная операция производства или ввоза.','accounting','Открыть учёт');
@@ -1431,8 +1486,9 @@ function reportingSourceNotes(key,missingForms){
  };
  for(const issue of sources.issues.slice(0,5)){
   const source=issue.reference?' · '+issue.date+' · '+issue.reference:'';
-  add((messages[issue.reason]??'Проверьте исходные данные ('+issue.reason+')')+source+'.',
-   issue.reference?'accounting':'calculation',issue.reference?'Открыть учёт':'Открыть расчёт');
+  const text=(messages[issue.reason]??'Проверьте исходные данные ('+issue.reason+')')+source+'.';
+  if(issue.operationId)notes.push(node('p',text),button('Открыть исходную операцию',()=>openJournalSources([issue.operationId])));
+  else add(text,'calculation','Открыть расчёт');
  }
  if(sources.issues.length>5)add('Остальные замечания доступны в расчёте.','calculation','Открыть расчёт');
  if(sources.evidenceWarning==='VERIFIED_JOURNAL_EVIDENCE_OUTDATED')
@@ -1470,14 +1526,19 @@ function prepareReport(id){
  const balancePreview=node('div');
  const action=button('Подготовить черновик',async()=>{
   action.disabled=true;
-  const selected=kind,year=workingYear;
-  const sameScope=()=>selected===kind&&(!isWorking()||year===workingYear);
+  const selected=kind,year=workingYear,owner=current.profile.id;
+  const sameScope=()=>selected===kind&&current?.profile.id===owner&&(!isWorking()||year===workingYear);
   try{
    const saved=await request(endpoint('report',{form:id,...(release?{release:release.value}:{})},selected),'POST');
    if(sameScope()){
     await load();
     if(sameScope()){
      status.textContent='Сохранена версия '+saved.revision.version+'.';
+     if(section==='reports'&&reportSection==='Формы'&&!id.startsWith('PP1991_')){
+      const row=[...workspace.querySelectorAll('[data-saved-report]')].find(item=>
+       item.dataset.savedReport===saved.revision.reportId&&item.dataset.version===String(saved.revision.version));
+      row?.querySelector('a')?.focus();
+     }
      if(/^PP1991_(ROP|SHARE)_APP1$/.test(id)){
       const draft=saved.prepared?.draft;
       const balances=draft?.productBalances;
@@ -1695,7 +1756,8 @@ function reporting({forms,history,year}){
    children.push(details);
   }
  }
- const historical=history.filter(item=>item.report_id.startsWith('act762-')===(reportSection==='Документы')).map(item=>{
+ const items=history.filter(item=>item.report_id.startsWith('act762-')===(reportSection==='Документы'));
+ const historical=items.map(item=>{
   const isAct=item.report_id.startsWith('act762-');
   const [form,release]=isAct?[item.report_id]:item.report_id.split(':');
   const file=(format,preview=false)=>endpoint(isAct?'act':'report',{[isAct?'act':'form']:form,...(release?{release}:{}),version:item.version,format,...(preview?{preview:1}:{})});
@@ -1704,11 +1766,18 @@ function reporting({forms,history,year}){
   const previewable=isWorking()&&!isAct&&(item.report_id.startsWith('PP1990_')||item.report_id.startsWith('PP750_')||htmlOnly);
   const preview=link('Предпросмотр',previewable?file('preview'):file('html',true));
   if(preview){preview.target='_blank';preview.rel='noopener';}
-  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(([...(current.releaseChoices??[]),...(current.reviewedChoices?.[form]??[])]).find(c=>c.id===release)?.reference??release):''),String(item.version),
+  return [isAct?'Акт утилизации № 762':formNames[form]+(release?' · '+(([...(current.massReleaseChoices??[]),...(current.releaseChoices??[]),...(current.reviewedChoices?.[form]??[])]).find(c=>c.id===release)?.reference??release):''),String(item.version),
    preview,print,htmlOnly?'':styled('div','mx-pills',null,link('XLSX',file('xlsx')),
     link('XML',file('xls')),link('JSON',file('json')))];
  });
- if(historical.length)children.push(node('h3','История черновиков'),table(['Форма','Версия','Просмотр','Печать','Таблица'],historical));
+ if(historical.length){
+  const revisions=table(['Форма','Версия','Просмотр','Печать','Таблица'],historical);
+  revisions.querySelectorAll('tbody tr').forEach((row,index)=>{
+   row.dataset.savedReport=items[index].report_id;
+   row.dataset.version=items[index].version;
+  });
+  children.push(node('h3','История черновиков'),revisions);
+ }
  return children;
 }
 function render(){

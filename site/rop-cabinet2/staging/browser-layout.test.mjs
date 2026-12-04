@@ -219,6 +219,12 @@ if(selected.includes('chromium')){
    await area.locator('select[name=contract]').selectOption({label:'Д-26-01 · ООО Переработка · версия 1'});
    await area.getByRole('button',{name:'Сохранить операцию'}).click();
    await area.getByText('2026-03-01 · Накладная № 42').waitFor();
+   await area.getByRole('button',{name:'Загрузка документов'}).click();
+   await area.locator('summary').getByText('Накладная.pdf',{exact:true}).click();
+   await area.getByRole('button',{name:'Открыть связанные операции (1)'}).click();
+   await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
+   await area.getByText('2026-03-01 · Накладная № 42').waitFor();
+   await area.getByRole('button',{name:'Показать весь журнал'}).click();
    await area.getByRole('button',{name:'Изменить',exact:true}).click();
    await area.locator('input[name="quantity"]').fill('1500');
    await area.getByRole('button',{name:'Сохранить операцию'}).click();
@@ -271,6 +277,7 @@ if(selected.includes('chromium')){
    await area.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
    await area.getByRole('button',{name:'Подготовить черновик'}).click();
    await area.getByRole('heading',{name:'История черновиков'}).waitFor();
+   await page.waitForFunction(()=>document.activeElement?.textContent==='Предпросмотр');
    const preview=await area.getByRole('link',{name:'Предпросмотр',exact:true}).getAttribute('href');
    assert.match(await page.evaluate(async url=>(await fetch(url)).headers.get('content-disposition'),preview),/^inline/);
    const href=await area.getByRole('link',{name:'HTML',exact:true}).getAttribute('href');

@@ -25,7 +25,7 @@ export function reportingSources({profile,calculation,operations,releaseChoices}
   issues:[...new Map((calculation.issues??[]).map(issue=>{
    const operation=byId.get(issue.operationId);
    return [JSON.stringify([issue.reason,issue.operationId]),{reason:issue.reason,
-    ...(operation?{reference:operation.reference,date:operation.date,type:operation.type}:{})}];
+    ...(operation?{operationId:operation.id,reference:operation.reference,date:operation.date,type:operation.type}:{})}];
   })).values()],
   evidenceWarning:calculation.evidenceWarning
  };
