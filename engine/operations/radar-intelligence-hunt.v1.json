@@ -506,5 +506,73 @@
       "No new automation, radar or permanent ID"
     ],
     "research_card": "research/registry/radar-2026-12-04-waterintake001-snt-groundwater-reporting.json"
+  },
+  "snt_defense_judicial_priority": {
+    "added_on": "2026-12-04",
+    "status": "RESEARCH_ONLY",
+    "mission": "Защита законных интересов СНТ/ОНТ: доказательная судебная практика против необоснованных требований органов и предупреждение реальных нарушений",
+    "permanent_ids": [
+      "IND-WATERINTAKE-001",
+      "IND-TKO-001",
+      "IND-WASTEOPS-001"
+    ],
+    "search_sources": [
+      "vsrf.ru",
+      "sudrf.ru",
+      "kad.arbitr.ru",
+      "ras.arbitr.ru",
+      "sudact.ru",
+      "rpn.gov.ru",
+      "rosnedra.gov.ru",
+      "официальные региональные суды и прокуратуры"
+    ],
+    "seed_cases": [
+      {
+        "case": "117-КАД22-8-К4",
+        "date": "2022-10-12",
+        "topic": "СНТ Муссон, оформление лицензии на скважину"
+      },
+      {
+        "case": "А50-32853/2022",
+        "date": "2024-02-06",
+        "topic": "СНТ Владимирские сады, ТКО"
+      },
+      {
+        "case": "2-195/2024",
+        "date": "2024-05-13",
+        "topic": "СНТ Рябинушка, площадка и договор ТКО"
+      }
+    ],
+    "coverage": [
+      "collective_wells",
+      "art19_2_subsoil",
+      "licence_conditions",
+      "waste_TKO_contracts_sites",
+      "seasonal_billing",
+      "NVOС_facility_categorization",
+      "statistical_reporting_applicability",
+      "inspection_and_appeal",
+      "administrative_penalties"
+    ],
+    "case_extraction": [
+      "case_number_and_full_court_text",
+      "court_and_instance",
+      "date_and_finality",
+      "what_agency_demanded",
+      "factual_chain",
+      "evidence_and_proof_burden",
+      "court_reasoning",
+      "outcome",
+      "applicable_historical_legal_edition",
+      "three_diagnostic_questions",
+      "preventive_action_or_appeal_route"
+    ],
+    "guardrails": [
+      "Do not claim all СНТ must file industrial environmental reports",
+      "Separate actual regulatory duties from claims made in articles or enforcement actions",
+      "Never claim court victory based only on a snippet",
+      "Do not create a new permanent radar ID",
+      "No hourly progress notifications"
+    ]
   }
 }
