@@ -1,0 +1,32 @@
+{
+  "id": "ECO-2026-RPN-648-FKKO-43",
+  "title": "Приказ Росприроднадзора № 648: 43 новые позиции ФККО с 07.12.2026",
+  "signed_at": "2026-10-14",
+  "registered_at": "2026-11-25",
+  "registration_number": "89276",
+  "published_at": "2026-11-26",
+  "first_detected_in_reviews": "2026-12-01",
+  "priority": "YELLOW",
+  "priority_is_not_legal_status": true,
+  "legal_status": "ADOPTED_NOT_YET_IN_FORCE",
+  "effective_at": "2026-12-07",
+  "engine_status": "VERIFIED_PRIMARY_TEXT_RESEARCH_ONLY",
+  "change": "Дополнение ФККО 43 позициями: 5 видов I класса, 3 II, 3 III, 10 IV, 13 V, а также 9 групп и подгрупп.",
+  "scope": "Образователи отходов, разработчики паспортов, организации по обращению с отходами, экологическая отчетность",
+  "risk": "Ошибочная идентификация отходов по устаревшему ФККО и пропуск необходимости переоформления паспорта при получении уведомления РПН.",
+  "mirlex_action": "С 07.12 сверять номенклатуру отходов с новой редакцией ФККО; при применимости проверять паспорта и уведомления РПН. Не обновлять действующие экспертные правила до сопоставления кодов и тестов.",
+  "client_wording": "С 7 декабря 2026 года ФККО дополнен 43 позициями. Проверьте соответствие кодов образуемых отходов и необходимость актуализации паспортов.",
+  "sources": {
+    "primary_text": "https://minjust.consultant.ru/files/62708",
+    "official_agency": "https://rpn.gov.ru/press/news/federalnyy_klassifikatsionnyy_katalog_otkhodov_dopolnen_43_novymi_pozitsiyami/",
+    "secondary": "https://www.consultant.ru/legalnews/33263/"
+  },
+  "verification": {
+    "primary_signed_text_read": true,
+    "official_agency_statement_read": true,
+    "official_publication_date_cross_checked": true,
+    "full_code_mapping_and_regression_tests": false
+  },
+  "dedup_key": "RPN-648-20261014-FKKO-43",
+  "activation_guard": "RESEARCH_ONLY; NO_ACTIVE_RULE_CHANGES; NO_HARD_RADAR_CHANGES"
+}
