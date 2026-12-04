@@ -1414,10 +1414,11 @@ function prepareReport(id){
  return row;
 }
 
-function technicalDossierEditor(){
+function technicalDossierEditor(lockedProcedure){
  const selected=kind,year=workingYear,owner=current.profile.id;
  const sameScope=()=>selected===kind&&year===workingYear&&current?.profile.id===owner;
- const procedure=selectField('technicalProcedure',[['ROP','Понижающий коэффициент РОП'],['SHARE','Подтверждение доли вторсырья']],'ROP');
+ const procedure=selectField('technicalProcedure',[['ROP','Понижающий коэффициент РОП'],['SHARE','Подтверждение доли вторсырья']],lockedProcedure??'ROP');
+ if(lockedProcedure)procedure.disabled=true;
  const mode=selectField('technicalMode',[['onsite','Выездная'],['remote','Дистанционная']],'onsite');
  const capability=node('input');capability.type='checkbox';
  const capabilityLabel=node('label','Техническая возможность дистанционной оценки',capability);
@@ -1555,9 +1556,9 @@ function reporting({forms,history,year}){
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
     ...available.map(prepareReport),
-    ...(key==='capacity'&&isWorking()&&current.profile.roles.includes('producer')?[technicalDossierEditor()]:[]),
+    ...(['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[technicalDossierEditor(key==='share'?'SHARE':'ROP')]:[]),
     ...(isWorking()&&available.length<ids.length?reportingSourceNotes(key,ids.filter(id=>!forms.includes(id))):
-     available.length||key==='capacity'&&isWorking()&&current.profile.roles.includes('producer')?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
+     available.length||['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
    details.addEventListener('toggle',()=>{if(details.open)openedReports.add(key);else openedReports.delete(key);});
    children.push(details);
