@@ -1,0 +1,13 @@
+{
+  "id": "ECO-2026-RPN-648-FKKO-43",
+  "source_radar_card": "eco-changes/registry/ECO-2026-RPN-648-FKKO-43.json",
+  "status": "RESEARCH_ONLY",
+  "legal_status": "ADOPTED_NOT_YET_IN_FORCE",
+  "effective_date": "2026-12-07",
+  "source_primary": "https://minjust.consultant.ru/files/62708",
+  "source_agency": "https://rpn.gov.ru/press/news/federalnyy_klassifikatsionnyy_katalog_otkhodov_dopolnen_43_novymi_pozitsiyami/",
+  "summary": "Дополнение ФККО 43 позициями: 5 видов I класса, 3 II, 3 III, 10 IV, 13 V, а также 9 групп и подгрупп.",
+  "action": "С 07.12 сверять номенклатуру отходов с новой редакцией ФККО; при применимости проверять паспорта и уведомления РПН. Не обновлять действующие экспертные правила до сопоставления кодов и тестов.",
+  "expert_activation": "NOT_APPROVED",
+  "limitations": "Нужна полная сверка кодов с данными MIRLEX и регрессионные тесты."
+}
