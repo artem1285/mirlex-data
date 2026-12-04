@@ -1895,12 +1895,14 @@ function technicalDossierEditor(lockedProcedure){
   // Changes to attachments can fire while POST is in flight. Do not allow
   // the change listener to re-enable a second concurrent submission.
   savingTechnical=true;save.disabled=true;
+  const submittedProcedure=procedure.value;
+  procedure.disabled=true;versions.disabled=true;reopen.disabled=true;
   try{
-   const saved=await request(endpoint('report',{form:'PP1991_'+procedure.value+'_TECHNICAL'},selected),'POST',{applicationDate:dateInput.value,assessmentMode:mode.value,remoteAssessmentCapability:capability.checked,sites:siteRows.map(r=>r.read()),attachments:attachmentRows.map(r=>r.read())},owner);
+   const saved=await request(endpoint('report',{form:'PP1991_'+submittedProcedure+'_TECHNICAL'},selected),'POST',{applicationDate:dateInput.value,assessmentMode:mode.value,remoteAssessmentCapability:capability.checked,sites:siteRows.map(r=>r.read()),attachments:attachmentRows.map(r=>r.read())},owner);
    if(sameScope()){
     // Keep the editable dossier mounted: load() would destroy the form and
     // discard the user's working context immediately after a successful save.
-    const formId='PP1991_'+procedure.value+'_TECHNICAL';
+    const formId='PP1991_'+submittedProcedure+'_TECHNICAL';
     if(!Array.isArray(current.history))current.history=[];
     if(!current.history.some(h=>h.report_id===formId&&String(h.version)===String(saved.revision.version))){
      current.history.unshift({report_id:formId,version:saved.revision.version,created_at:saved.revision.created_at??new Date().toISOString()});
@@ -1911,7 +1913,7 @@ function technicalDossierEditor(lockedProcedure){
   }catch(error){if(sameScope())showError(error);}finally{
    // Reapply attachment validation after the request: a failed save must not
    // re-enable submission while duplicate original versions remain selected.
-   savingTechnical=false;reviewAttachments();
+   savingTechnical=false;procedure.disabled=false;versions.disabled=false;reopen.disabled=false;reviewAttachments();
   }
  });
  reviewAttachments();return form;
