@@ -1431,10 +1431,18 @@ function technicalDossierEditor(lockedProcedure){
  const read=items=>Object.fromEntries(items.map(({key,input})=>[key,input.value.trim()]));
  const fill=(fields,values={})=>{for(const {key,input} of fields)input.value=values[key]??'';};
  let serial=0;
+ const reservedTechnicalIds=new Set();
+ const technicalId=(existing,prefix)=>{
+  if(existing){reservedTechnicalIds.add(existing);return existing;}
+  let id;
+  do{id=prefix+'-'+(++serial);}while(reservedTechnicalIds.has(id));
+  reservedTechnicalIds.add(id);
+  return id;
+ };
  function collection(title,spec,min=1,initial=null){
   const area=node('div'),rows=[];
   const add=(values={})=>{
-   const fields=inputs(spec),id=values.id||'item-'+(++serial);fill(fields,values);
+   const fields=inputs(spec),id=technicalId(values.id,'item');fill(fields,values);
    const item={id,fields};
    const remove=button('Удалить '+title,()=>{if(rows.length<=min)return;rows.splice(rows.indexOf(item),1);wrapper.remove();});
    const wrapper=node('fieldset',null,node('legend',title),...fields.map(f=>f.wrapper),remove);
@@ -1446,7 +1454,7 @@ function technicalDossierEditor(lockedProcedure){
  }
  const siteRows=[];
  function addSite(values={}){
-  const id=values.id||'site-'+(++serial);
+  const id=technicalId(values.id,'site');
   const fields=inputs([['address','Адрес площадки'],['oktmo','ОКТМО'],['cadastralNumber','Кадастровый номер (при наличии)',true],['recyclerRegistryNumber','Номер записи реестра утилизаторов (при наличии)',true]]);
   fill(fields,values);
   const license=selectField('technicalLicense',[['no','Не требуется'],['yes','Требуется']],values.licenseRequired?'yes':'no');
