@@ -1128,6 +1128,17 @@
       "status": "RESEARCH_ONLY_PARTIAL_PRIMARY_VERIFICATION",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY_IF_ACTUAL_PACKAGING_PRODUCER_IMPORTER"
+    },
+    {
+      "path": "research/registry/radar-2026-12-04-waterintake001-snt-musson-supreme-court.json",
+      "cards": 1,
+      "existing_id": "IND-WATERINTAKE-001",
+      "ids": [
+        "IND-WATERINTAKE-001"
+      ],
+      "status": "RESEARCH_ONLY_FULL_JUDICIAL_TEXT_MIRROR_VERIFIED_OFFICIAL_COURT_URL_NOT_VERIFIED",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
