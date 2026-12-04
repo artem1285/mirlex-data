@@ -1809,7 +1809,11 @@ function technicalDossierEditor(lockedProcedure){
     refreshVersions();versions.value=String(saved.revision.version);
     status.textContent='Сохранена версия '+saved.revision.version+'. Можно продолжить редактирование; следующее сохранение создаст новую версию. Недостающих основных приложений: '+saved.prepared.draft.fields.missingAttachments.length+'.';
    }
-  }catch(error){if(sameScope())showError(error);}finally{save.disabled=false;}
+  }catch(error){if(sameScope())showError(error);}finally{
+   // Reapply attachment validation after the request: a failed save must not
+   // re-enable submission while duplicate original versions remain selected.
+   reviewAttachments();
+  }
  });
  reviewAttachments();return form;
 }
