@@ -126,7 +126,8 @@ routes="""    location = /rop-cabinet2 { return 308 /rop-cabinet2/; }
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         # Preserve __Host- session cookie Path=/; rewriting breaks browser validation.
         proxy_hide_header X-Frame-Options;
-        add_header X-Content-Type-Options nosniff always;
+        # Do not set add_header here: it would suppress inherited HTTPS security headers
+        # (including HSTS). The upstream already supplies X-Content-Type-Options.
     }
 """
 # Insert after opening server block, preserving existing auth and test routes.
