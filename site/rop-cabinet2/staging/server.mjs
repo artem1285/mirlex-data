@@ -398,6 +398,17 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
     op.documentId=doc.original.documentId;
    }
+   if(edit.archive!==true&&op.type==='nonEaeu'){
+    if(edit.securityOriginal===undefined&&existing?.securityOriginal)op.securityOriginal=existing.securityOriginal;
+    if(edit.securityOriginal!=null){
+     const {id:documentId,version}=edit.securityOriginal;
+     if(!uuid.test(documentId??'')||!Number.isSafeInteger(version)||version<1||version>2147483647)
+      throw blocked('DOCUMENT_NOT_FOUND',404);
+     const doc=await readActOriginal({pool,session,authorize:documentAuth,request:{organizationId,year,documentId,version}});
+     if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
+     op.securityOriginal={id:doc.original.documentId,version:Number(doc.original.version)};
+    }
+   }
    if(edit.archive!==true&&op.exportDetails){
     const refs=op.exportDetails.transferDocumentRefs??[];
     for(const ref of refs){
@@ -427,6 +438,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(existing?.importedFromWorkbook){
     op.importedFromWorkbook=true;
     if(existing.sourceLine)op.sourceLine=existing.sourceLine;
+    else delete op.sourceLine;
    }
    const snapshot={...op,id};
    if(duplicatesJournalPayment(snapshot,state.operations))throw blocked('DUPLICATE_PAYMENT',422);
@@ -522,7 +534,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
    return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,
-    ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices})}:{}),
+    ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});

@@ -108,12 +108,18 @@ export function normalizeSecondaryDetails(value){
  return out;
 }
 
+export function validJournalSourceLine(line){
+ return /^[\p{L}\p{N}._/-]{0,40}$/u.test(line);
+}
+
 export function operationInputError(input,profile,reportYear=year){
  if(!input||!operationTypes.includes(input.type))return 'Проверьте вид операции.';
  if((activities.includes(input.type)&&!profile.activities.includes(input.type))||
     (flags.includes(input.type)&&!profile.flags.includes(input.type)))return 'Операция недоступна для выбранных видов деятельности.';
  if(!journalText(input.name,150,{required:true}))return 'Укажите наименование до 150 символов без переносов строк.';
  if(!journalText(input.reference,150,{required:true}))return 'Укажите документ до 150 символов без переносов строк.';
+ if(input.sourceLine!=null&&(!journalText(input.sourceLine,40)||!validJournalSourceLine(input.sourceLine.normalize('NFKC').trim())))
+  return 'Укажите номер строки первичного документа до 40 символов.';
  if(!journalText(input.code,25))return 'Укажите код до 25 символов без переносов строк.';
  if(input.exportDetails!==undefined&&input.exportDetails!==null&&(input.type!=='export'||!normalizeExportDetails(input.exportDetails)))return 'Проверьте реквизиты документа о вывозе.';
  if(input.secondaryDetails!==undefined&&input.secondaryDetails!==null&&(input.type!=='secondary'||!normalizeSecondaryDetails(input.secondaryDetails)))return 'Проверьте сведения о вторичном сырье.';
@@ -134,9 +140,10 @@ export function operationInputError(input,profile,reportYear=year){
 export function normalizeOperation(input,profile,reportYear=year){
  if(operationInputError(input,profile,reportYear))return null;
  const code=input.code.trim();
+ const sourceLine=input.sourceLine?.normalize('NFKC').trim().toLowerCase();
  const match=input.type==='production'?goodsByCode.get(code):input.type==='packaging'?packagingByCode.get(code):null;
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
-  name:match?.name??input.name.trim(),date:input.date,reportYear,...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
+  name:match?.name??input.name.trim(),date:input.date,reportYear,...(sourceLine?{sourceLine}:{}),...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
 }
 
 export function workingProfile(organizationId,state){

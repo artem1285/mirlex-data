@@ -1016,10 +1016,11 @@ function primaryDocuments(){
  const list=node('div');
  const operationsByDocument=new Map();
  for(const op of current.state.operations){
-  if(!op.documentId)continue;
-  const ids=operationsByDocument.get(op.documentId)??[];
-  ids.push(op.id);
-  operationsByDocument.set(op.documentId,ids);
+  for(const id of new Set([op.documentId,op.securityOriginal?.id].filter(Boolean))){
+   const ids=operationsByDocument.get(id)??[];
+   ids.push(op.id);
+   operationsByDocument.set(id,ids);
+  }
  }
  for(const item of current.documents){
   const details=node('details',null,node('summary',item.name),node('p',item.mime+' · SHA-256 '+item.sha256),
@@ -1112,6 +1113,17 @@ function operationEditor(entry,allowed,cancel){
  const contract=contractSelector('contract',entry?.contract);
  const document=selectField('documentId',[['','Документ не выбран'],...current.documents.map(item=>[item.id,item.name])],entry?.documentId);
  if(!entry?.documentId)document.value='';
+ const security=selectField('securityOriginal',[['','Документ не выбран'],...current.documents.map(item=>
+  [item.id+':'+item.version,item.name])],entry?.securityOriginal?entry.securityOriginal.id+':'+entry.securityOriginal.version:'');
+ const securityLabel=node('label','Оригинал обеспечения по ПП № 750',security);
+ const syncSecurity=()=>{
+  securityLabel.hidden=select.value!=='nonEaeu';
+  security.disabled=securityLabel.hidden;
+ };
+ select.addEventListener('change',syncSecurity);
+ syncSecurity();
+ const sourceLine=requisite('Номер строки первичного документа','sourceLine',entry?.sourceLine??'',{maxLength:40,required:false});
+ sourceLine.querySelector('input').readOnly=entry?.importedFromWorkbook===true;
  const quantity=field('Количество, кг или руб. для платежа','quantity',entry?.quantity??'','number');
  const quantityInput=quantity.querySelector('input');
  const updateQuantityUnit=()=>{
@@ -1218,14 +1230,16 @@ function operationEditor(entry,allowed,cancel){
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),field('Дата','date',entry?.date??'','date'),
   field('Наименование','name',entry?.name??''),code,quantity,
-  field('Реквизиты первичного документа','reference',entry?.reference??''),node('label','Сохранённый оригинал',document),node('label','Договор по операции',contract),sourceLabel,customsPanel,materialPanel,submit,button('Отмена',cancel));
+  field('Реквизиты первичного документа','reference',entry?.reference??''),sourceLine,node('label','Сохранённый оригинал',document),securityLabel,node('label','Договор по операции',contract),sourceLabel,customsPanel,materialPanel,submit,button('Отмена',cancel));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
   try{
    const values=Object.fromEntries(new FormData(form));
    const link=parseContract(values.contract);
+   const securityOriginal=security.disabled?undefined:parseContract(values.securityOriginal);
    delete values.contract;
+   delete values.securityOriginal;
    const route=customsType.value;
    const exportDetails=select.value==='export'&&route?{type:route,destination:route==='STAT'?'EAEU':'NON_EAEU',
     additionalUnitApplicable:extraUnit.value==='yes',thirdParty:thirdParty.value==='yes',transferDocumentRefs:transfer.disabled?[]:[...transfer.selectedOptions].map(o=>o.value),
@@ -1233,7 +1247,7 @@ function operationEditor(entry,allowed,cancel){
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
    const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
-   await saveOperation({...values,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
+   await saveOperation({...values,securityOriginal,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
   }
   finally{submit.disabled=false;}
  });
@@ -1314,12 +1328,23 @@ function workingAccounting({profile,state,records},children){
    actions.append(button('История изменений',async()=>{
     try{
      const {history}=await request(endpoint('operation-history',{id:entry.id}));
+     if(!editor.isConnected)return;
+     const original=(id,version)=>current.documents.find(item=>item.id===id&&(!version||item.version===version));
      editor.replaceChildren(node('h3','История изменений'),table(['Версия','Операция','Дата записи','Количество','Документ','Статус'],
-      history.map(({version,snapshot,created_at:created})=>[String(version),operationLabels[snapshot.type],
-       new Date(created).toLocaleString('ru-RU'),snapshot.quantity,snapshot.reference,snapshot.archived?'Архив':'Действующая'])));
+      history.map(({version,snapshot,created_at:created})=>{
+       const file=original(snapshot.documentId);
+       const security=original(snapshot.securityOriginal?.id,snapshot.securityOriginal?.version);
+       const reference=node('div',null,node('p',snapshot.reference),
+        ...(snapshot.sourceLine?[node('p','Строка '+snapshot.sourceLine)]:[]),
+        ...(file?[link(file.name,fileUrl(file))]:[]),
+        ...(security?[node('p',null,node('span','Обеспечение · '),link(security.name,fileUrl(security)))]:[]));
+       return [String(version),operationLabels[snapshot.type],new Date(created).toLocaleString('ru-RU'),snapshot.quantity,
+        reference,snapshot.archived?'Архив':'Действующая'];
+      })));
     }catch(error){showError(error);}
    }));
    const document=current.documents.find(item=>item.id===entry.documentId);
+   const securityOriginal=current.documents.find(item=>item.id===entry.securityOriginal?.id&&item.version===entry.securityOriginal.version);
    const linked=sources.get(entry.sourceOperationId);
    const scope=current.operationScope?.[entry.id];
    const route=scope?.status==='APPLICABLE'?(scope.beforeRelease?
@@ -1331,6 +1356,8 @@ function workingAccounting({profile,state,records},children){
     node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),node('p',entry.date+' · '+entry.reference),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
     node('strong',entry.type==='payment'?rub.format(Number(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
+    ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
+    ...(securityOriginal?[node('p',null,node('span','Приложенный оригинал обеспечения · '),link(securityOriginal.name,fileUrl(securityOriginal)))]:[]),
     ...(route&&!entry.archived?[node('small',route)]:[]),
     ...(hasRelease?[button('Открыть довыпускные формы',()=>{
      reportReleaseSelection={organizationId:profile.id,year:current.year,date:entry.date,reference:entry.reference};
@@ -1574,6 +1601,18 @@ function reportingSourceNotes(key,missingForms){
  if(key==='742')add('Для отчёта нужен подтверждённый зачёт по обязательству. Исходные операции доступны в учёте.','accounting','Открыть учёт утилизации','Утилизация');
  if(key==='750'&&!sources.hasRelease)
   add('Для довыпускных документов укажите будущую поставку вне ЕАЭС, подпадающую под эксперимент.','accounting','Открыть учёт поставок','Поставки');
+ if(key==='750'&&sources.hasRelease&&missingForms.some(form=>['PP750_INTENT_NOTICE','SURETY_299'].includes(form))){
+  const selected=reportReleaseSelection;
+  const shipments=current.state.operations.filter(op=>{
+   const scope=current.operationScope?.[op.id];
+   return !op.archived&&scope?.planned&&scope.beforeRelease&&(selected?.organizationId!==current.profile.id||
+    selected.year!==current.year||selected.date===op.date&&selected.reference===op.reference);
+  });
+  const pending=shipments.some(op=>op.securityOriginal);
+  add(pending?'Оригинал обеспечения приложен. Для формирования уведомления или проекта поручительства нужны проверенные сведения по поставке.':
+   'Для проверки обеспечения загрузите оригинал в «Учёт → Загрузка документов» и выберите его в записи поставки.');
+  if(shipments.length)notes.push(button('Открыть поставки для проверки обеспечения',()=>openJournalSources(shipments.map(op=>op.id))));
+ }
  if(key==='refund')add('Для сверки, зачёта или возврата нужны подтверждённые сведения о платежах и основания по выбранной процедуре.');
  return notes.length?notes:[node('p','За выбранный год нет данных, применимых к этой форме.')];
 }

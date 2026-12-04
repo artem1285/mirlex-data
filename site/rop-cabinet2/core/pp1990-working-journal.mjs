@@ -60,7 +60,7 @@ function classify(entry){
  return row?{...row,table:1,code:entry.code,tnved:entry.code,tnName:row.name,legalOkpd:row.okpd,okpd:null}:null;
 }
 function workingSourceIndex(){
- const references=new Map(),documents=new Set(),explicitLines=new Set();
+ const references=new Map(),documents=new Map(),explicitLines=new Set();
  return (entry,legal=Object.hasOwn(origin,entry.type)?classify(entry):null)=>{
   if(!legal||entry.archived)return false;
   const classification=[origin[entry.type],legal.table,legal.group,legal.code,legal.name];
@@ -70,11 +70,15 @@ function workingSourceIndex(){
   const line=position===null?null:JSON.stringify([origin[entry.type],normName(entry.reference),entry.date,position]);
   const document=entry.documentId&&!entry.importedFromWorkbook?
    JSON.stringify([entry.documentId,entry.date,...classification]):null;
-  const duplicate=positions.has(null)||positions.has(position)||(position===null&&positions.size>0)||
-   Boolean(document&&documents.has(document)||line&&explicitLines.has(line));
+  const documentLines=document?(documents.get(document)??new Set()):null;
+  const overlaps=seen=>seen.has(null)||seen.has(position)||(position===null&&seen.size>0);
+  const duplicate=overlaps(positions)||Boolean(documentLines&&overlaps(documentLines)||line&&explicitLines.has(line));
   positions.add(position);
   references.set(reference,positions);
-  if(document)documents.add(document);
+  if(documentLines){
+   documentLines.add(position);
+   documents.set(document,documentLines);
+  }
   if(line)explicitLines.add(line);
   return duplicate;
  };

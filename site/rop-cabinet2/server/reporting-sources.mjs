@@ -43,15 +43,16 @@ export async function reportJournalSources({pool,organizationId,year,operations,
      order by document_id,version desc`,[organizationId,year,ids]):{rows:[]};
  const originals=new Map(documents.map(document=>[document.id,document]));
  const transferRefs=[...new Set(rows.flatMap(op=>op.exportDetails?.transferDocumentRefs??[]))];
- const transferIds=[...new Set(transferRefs.map(ref=>ref.split(':')[0]))];
- const {rows:copies}=transferIds.length?await pool.query(
+ const copyIds=[...new Set([...transferRefs.map(ref=>ref.split(':')[0]),...rows.flatMap(op=>op.securityOriginal?[op.securityOriginal.id]:[])])];
+ const {rows:copies}=copyIds.length?await pool.query(
   `select document_id as id,version,file_name as name,sha256 from mirlex2_act_original
    where organization_id=$1 and report_year=$2 and document_id=any($3::uuid[])`,
-  [organizationId,year,transferIds]):{rows:[]};
+  [organizationId,year,copyIds]):{rows:[]};
  const copiesByRef=new Map(copies.map(d=>[d.id+':'+d.version,d]));
- return rows.map(({id,type,date,name,code,quantity,reference,documentId,contract,sourceOperationId,exportDetails})=>({
-  id,type,date,name,code,quantity,reference,
+ return rows.map(({id,type,date,name,code,quantity,reference,documentId,contract,sourceOperationId,exportDetails,sourceLine,securityOriginal})=>({
+  id,type,date,name,code,quantity,reference,...(sourceLine?{sourceLine}:{}),
   ...(documentId?{original:originals.get(documentId)??{id:documentId,unavailable:true}}:{}),
+  ...(securityOriginal?{submittedSecurityOriginal:copiesByRef.get(securityOriginal.id+':'+securityOriginal.version)??securityOriginal}:{}),
   ...(contract?{contract}:{}),...(sourceOperationId?{sourceOperationId}:{}),
   ...(exportDetails?{exportDetails,transferDocuments:(exportDetails.transferDocumentRefs??[]).map(ref=>copiesByRef.get(ref)??{ref,unavailable:true})}:{})
  }));
