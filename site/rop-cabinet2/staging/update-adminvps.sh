@@ -14,13 +14,15 @@ stage=site/rop-cabinet2/staging
 die() { printf 'Ошибка: %s\n' "$*" >&2; exit 1; }
 dry=false
 with_https=false
+configure_auth=false
 case "${1:-}" in
  --check) dry=true; shift ;;
  --with-https) with_https=true; shift ;;
+ --configure-https) with_https=true; configure_auth=true; shift ;;
 esac
 if $with_https && ((EUID != 0)); then die 'Для установки HTTPS запустите от root.'; fi
 [[ $# == 1 && $1 =~ ^[0-9a-f]{40}$ ]] ||
- die 'Использование: mirlex-cab2-update [--check | --with-https] <полный SHA PR № 6>'
+ die 'Использование: mirlex-cab2-update [--check | --with-https | --configure-https] <полный SHA PR № 6>'
 target=$1
 export GIT_OPTIONAL_LOCKS=0
 
@@ -50,6 +52,10 @@ unit_dir=$(systemctl show "$unit" -p WorkingDirectory --value)
 
 scratch=
 backup=
+auth_backup=
+auth_changed=false
+auth_dropin=/etc/systemd/system/"$unit".d/99-mirlex-cabinet2-auth.conf
+auth_env=${auth_dropin%.conf}.env
 restart_required=false
 dependency_install=false
 inspect=()
@@ -128,13 +134,45 @@ install_dependencies() (
  [[ -x ${node%/*}/npm ]] || return 1
  "${node%/*}/npm" ci --prefix "$root/$stage" --ignore-scripts --no-audit --no-fund >&2
 )
+configure_auth_dropin() {
+ local name candidate
+ # Render and validate with the same provider contract as the new backend.
+ auth_backup=$(mktemp -d /var/tmp/mirlex-cabinet2-auth.XXXXXXXX)
+ printf '%s\n' "$auth_origin" "$auth_organizations" "$register_url" "$recovery_url" |
+  "$node" "$root/$stage/render-auth-dropin.mjs" > "$auth_backup/environment"
+ printf '[Service]\nEnvironmentFile=%s\n' "$auth_env" > "$auth_backup/dropin"
+ install -d -m 0755 "$(dirname "$auth_dropin")"
+ for name in "$auth_env" "$auth_dropin"; do
+  if [[ -e "$name" ]]; then cp -a -- "$name" "$auth_backup/${name##*/}"; fi
+ done
+ auth_changed=true
+ for name in environment dropin; do
+  candidate=$(mktemp "$(dirname "$auth_dropin")/.mirlex-auth.XXXXXXXX")
+  install -m 0600 "$auth_backup/$name" "$candidate"
+  if [[ $name == environment ]]; then mv -fT -- "$candidate" "$auth_env"
+  else mv -fT -- "$candidate" "$auth_dropin"; fi
+ done
+ systemctl daemon-reload 9>&-
+}
+restore_auth_dropin() {
+ local name
+ if ! $auth_changed; then return 0; fi
+ for name in "$auth_env" "$auth_dropin"; do
+  if [[ -e "$auth_backup/${name##*/}" ]]; then
+   cp -a -- "$auth_backup/${name##*/}" "$name" || return 1
+  else
+   rm -f -- "$name" || return 1
+  fi
+ done
+ systemctl daemon-reload 9>&-
+}
 finish() {
  local code=$?
  trap - EXIT INT TERM
  if [[ -n $scratch ]]; then rm -rf -- "$scratch"; fi
  if ((code != 0)) && $restart_required; then
   printf 'Обновление не прошло. Возвращаю %s.\n' "$previous" >&2
-  if switch_version "$previous" &&
+  if restore_auth_dropin && switch_version "$previous" &&
      { ! $dependency_install || install_dependencies; } &&
      permissions && dependencies_ok &&
      restart_service && verify_start "$previous"; then
@@ -143,6 +181,7 @@ finish() {
    printf 'Автоматический откат не подтверждён. Проверьте тестовый сервис, прежний SHA %s.\n' "$previous" >&2
   fi
  fi
+ if [[ -n $auth_backup ]]; then printf 'Копия настроек авторизации: %s.\n' "$auth_backup" >&2; fi
  if [[ -n $backup ]]; then printf 'Резервная копия: %s\n' "$backup" >&2; fi
  exit "$code"
 }
@@ -234,6 +273,12 @@ fi
 printf 'Для обновления только тестового кабинета введите показанный SHA целиком: ' >&2
 IFS= read -r approval </dev/tty || die 'Подтверждение не получено.'
 [[ $approval == "$target" ]] || die 'Обновление не подтверждено.'
+if $configure_auth; then
+ IFS= read -rp 'HTTPS-origin провайдера MIRLEX: ' auth_origin </dev/tty
+ IFS= read -rp 'UUID допущенных организаций через запятую: ' auth_organizations </dev/tty
+ IFS= read -rp 'HTTPS-страница регистрации, Enter если адрес неизвестен: ' register_url </dev/tty
+ IFS= read -rp 'HTTPS-страница восстановления, Enter если адрес неизвестен: ' recovery_url </dev/tty
+fi
 exec 9> "$git_dir/mirlex-cab2-update.lock"
 flock -n 9 || die 'Уже идёт обновление.'
 [[ -z $(git status --porcelain --untracked-files=all) && $(git rev-parse HEAD) == "$previous" ]] ||
@@ -243,7 +288,7 @@ flock -n 9 || die 'Уже идёт обновление.'
  die 'Ветка PR № 6 изменилась во время подтверждения. Повторите проверку.'
 health && [[ $(runtime) == "$db_connection" ]] && permissions ||
  die 'Состояние сервиса изменилось во время подтверждения.'
-if [[ $previous == "$target" ]] && ! $dependency_install; then
+if [[ $previous == "$target" ]] && ! $dependency_install && ! $configure_auth; then
  install_https
  printf 'HTTPS проверен. SHA %s, healthz OK.\n' "$target"
  exit 0
@@ -269,6 +314,7 @@ if (("${#changed_migrations[@]}" > 0)); then
   for file in "${changed_migrations[@]}"; do sed -E '/^[[:space:]]*(BEGIN|COMMIT);[[:space:]]*$/Id' "$file"; done
  } | db psql -w -v ON_ERROR_STOP=1 --single-transaction --file=- >/dev/null
 fi
+if $configure_auth; then configure_auth_dropin; fi
 restart_service
 verify_start "$target" || die 'Новая версия не прошла проверку healthz, Node.js или SHA.'
 if $with_https; then install_https; fi
