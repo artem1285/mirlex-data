@@ -1495,7 +1495,7 @@ function technicalDossierEditor(lockedProcedure){
   const type=selectField('technicalAttachmentKind',attachmentKinds,values.kind||attachmentKinds[0][0]);
   const document=selectField('technicalAttachmentDocument',[['','Выберите документ'],...current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version])],values.documentId?values.documentId+':'+values.version:'');document.required=true;
   const item={read:()=>{const [documentId,version]=document.value.split(':');return {documentId,version:Number(version),kind:type.value};}};
-  const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();}));
+  const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();reviewAttachments();}));
   attachmentRows.push(item);attachments.append(panel);
  }
  const versions=node('select');versions.setAttribute('aria-label','Сохранённая версия технической заявки');
@@ -1521,11 +1521,20 @@ function technicalDossierEditor(lockedProcedure){
    capability.checked=draft.fields.remoteAssessmentCapability===true;syncMode();
    sites.replaceChildren();siteRows.splice(0);draft.fields.sites.forEach(addSite);
    attachments.replaceChildren();attachmentRows.splice(0);draft.attachments.forEach(addAttachment);
-   status.textContent='Открыта версия '+versions.value+'. Изменения будут сохранены новой версией.';
+   reviewAttachments();status.textContent='Открыта версия '+versions.value+'. Изменения будут сохранены новой версией.';
   }catch(error){if(sameScope())showError(error);}finally{reopen.disabled=false;}
  });
+ const attachmentReview=node('div');attachmentReview.setAttribute('aria-live','polite');
+ const requiredTechnicalKinds=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'];
+ const reviewAttachments=()=>{
+  const selectedKinds=new Set(attachmentRows.filter(row=>row.read().documentId).map(row=>row.read().kind));
+  const missing=requiredTechnicalKinds.filter(key=>!selectedKinds.has(key));
+  attachmentReview.replaceChildren(node('p',missing.length?'Не приложены основные документы ('+missing.length+'):':'Все основные категории документов выбраны. Проверка содержания и подлинности не выполнена.'));
+  if(missing.length){const names=new Map(attachmentKinds);attachmentReview.append(node('p',missing.map(key=>names.get(key)||key).join('; ')));}
+ };
+ attachments.addEventListener('change',reviewAttachments);
  const save=node('button','Сохранить техническую заявку');save.type='submit';
- const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',addAttachment),save);
+ const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',()=>{addAttachment();reviewAttachments();}),attachmentReview,save);
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(!sameScope())return;
   save.disabled=true;
@@ -1534,7 +1543,7 @@ function technicalDossierEditor(lockedProcedure){
    if(sameScope()){await load();if(sameScope())status.textContent='Сохранена версия '+saved.revision.version+'. Недостающих основных приложений: '+saved.prepared.draft.fields.missingAttachments.length+'.';}
   }catch(error){if(sameScope())showError(error);}finally{save.disabled=false;}
  });
- return form;
+ reviewAttachments();return form;
 }
 
 function calendar(year){
