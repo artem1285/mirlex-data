@@ -1106,6 +1106,17 @@
       "status": "RESEARCH_ONLY_OFFICIAL_PUBLICATION_DIRECT_LINK_NOT_VERIFIED",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY"
+    },
+    {
+      "path": "research/registry/radar-2026-12-04-water001-baltptitseprom-graevka-evidence.json",
+      "cards": 1,
+      "existing_id": "IND-WATER-001",
+      "ids": [
+        "IND-WATER-001"
+      ],
+      "status": "RESEARCH_ONLY_APPEAL_FULL_TEXT_READ_FRESH_CASSATION_OFFICIAL_ACT_PENDING",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY"
     }
   ],
   "permanent_id_policy": {
