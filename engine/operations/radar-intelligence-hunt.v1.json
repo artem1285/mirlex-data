@@ -488,5 +488,23 @@
     ],
     "trigger": "Expert request requiring judicial practice or high legal risk",
     "constraint": "No automatic expert competence claims before full-text verification and independent regression tests"
+  },
+  "snt_community_associations": {
+    "status": "RESEARCH_ONLY_MONITORING_SCOPE",
+    "existing_radar_id": "IND-WATERINTAKE-001",
+    "related_ids": [
+      "IND-TKO-001",
+      "IND-WASTEOPS-001"
+    ],
+    "source_signal": "https://onlineecology.com/article/ekologicheskaya-otchyotnost-dlya-snt-chto-komu-i-v-kakie-sroki-sdavat",
+    "scope": "СНТ/ОНТ: collective groundwater wells and regional licensing, water use and reporting, waste collection and TKO, discharges, owner vs association distinction, actual reporting applicability, enforcement and court cases",
+    "guardrails": [
+      "Do not treat every СНТ as an I–III category industrial facility",
+      "Do not conflate collective СНТ wells with individuals' own wells",
+      "Check form editions, filing criteria and deadlines from current primary law before giving dates",
+      "Use court case full text and verify parties and case status",
+      "No new automation, radar or permanent ID"
+    ],
+    "research_card": "research/registry/radar-2026-12-04-waterintake001-snt-groundwater-reporting.json"
   }
 }
