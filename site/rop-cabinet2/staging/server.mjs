@@ -18,6 +18,7 @@ import {readFile} from 'node:fs/promises';
 import {demoAct,loadDemoActEvidence} from './act-example.mjs';
 import {checkRegistryEvidence} from '../core/recycler-evidence.mjs';
 import {snapshotDigest} from '../core/draft-revisions.mjs';
+import {exportAct762Intake} from '../server/act762-intake-export.mjs';
 import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
@@ -521,8 +522,20 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    ])]});
   }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
+   const actId=url.searchParams.get('id');
+   if(actId!==null){
+    const version=Number(url.searchParams.get('version'));
+    const format=url.searchParams.get('format');
+    if(!/^[a-f0-9]{64}$/.test(actId)||!Number.isSafeInteger(version)||version<1||version>2147483647||
+       !['html','json'].includes(format))throw blocked('EXPORT_REQUEST_REQUIRED',422);
+    const {rows:[saved]}=await pool.query(`select version,snapshot from mirlex2_act_intake
+     where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 and act_id=$3 and version=$4`,
+    [organizationId,String(year),actId,version]);
+    if(!saved)throw blocked('DOCUMENT_NOT_FOUND',404);
+    return sendReport(res,exportAct762Intake(saved,format),{preview:url.searchParams.get('preview')==='1'});
+   }
    const {rows}=await pool.query(`select act_id as id,version,snapshot from mirlex2_act_intake
-    where organization_id=$1 order by created_at desc limit 100`,[organizationId]);
+    where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 order by created_at desc limit 100`,[organizationId,String(year)]);
    return reply(res,200,{drafts:rows});
   }
   if(working&&url.pathname==='/api/act-template'&&req.method==='GET'){
