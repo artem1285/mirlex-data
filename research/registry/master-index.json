@@ -1172,6 +1172,17 @@
       "status": "RESEARCH_ONLY_PRIMARY_COURT_TEXT_INDEXED_NOT_FULLY_VALIDATED",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-05-waterintake001-snt-priroda-licence-appeal.json",
+      "cards": 1,
+      "existing_id": "IND-WATERINTAKE-001",
+      "ids": [
+        "IND-WATERINTAKE-001"
+      ],
+      "status": "RESEARCH_ONLY_FULL_APPELLATE_TEXT_VERIFIED",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
