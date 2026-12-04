@@ -43,12 +43,47 @@ systemctl is-active --quiet nginx && systemctl is-active --quiet "$unit" || fail
 [[ $(systemctl show "$unit" -p User --value) == mirlex_cab2_stage ]] || fail 'Unexpected service identity'
 [[ $(systemctl show "$unit" -p WorkingDirectory --value) == "$root" || $(systemctl show "$unit" -p WorkingDirectory --value) == "$root/site/rop-cabinet2/staging" ]] || fail 'Unexpected checkout'
 # The current service must already have real auth, and an allowlist.
+# systemctl show Environment does not include variables loaded from EnvironmentFile.
+# Inspect both sources without printing credentials or executing shell content.
+step=inspect-auth
 envs=$(systemctl show "$unit" -p Environment --value)
-printf '%s' "$envs" | grep -q 'MIRLEX_CABINET2_MODE=authenticated' || fail 'Authenticated mode not configured; refusing public exposure'
-printf '%s' "$envs" | grep -q 'MIRLEX_STAGING_PUBLIC_URL=https://core.mirlex.pro/rop-cabinet2/' || fail 'Public URL not configured'
-printf '%s' "$envs" | grep -q 'MIRLEX_TILDA_ORIGIN=https://mirlex.pro' || fail 'Tilda origin not configured'
-# Do not print or require credentials in the installer.
-[[ -n $(systemctl show "$unit" -p EnvironmentFiles --value) || "$envs" == *MIRLEX_CABINET2_AUTH_ORIGIN=* ]] || fail 'Authentication configuration not detectable'
+envfiles=$(systemctl show "$unit" -p EnvironmentFiles --value)
+python3 - "$envs" "$envfiles" <<'PY'
+import os,re,sys,shlex
+values={}
+for item in shlex.split(sys.argv[1]):
+    if '=' in item:
+        k,v=item.split('=',1)
+        values[k]=v
+# systemd exposes EnvironmentFiles as "/path (ignore_errors=no)" entries.
+# Only inspect absolute regular files; never source shell code or log values.
+for path in re.findall(r'(/[^\s]+)\s+\(ignore_errors=(?:yes|no)\)',sys.argv[2]):
+    if not os.path.isfile(path):
+        raise SystemExit('Configured EnvironmentFile is missing')
+    with open(path,encoding='utf-8') as stream:
+        for line in stream:
+            line=line.strip()
+            if not line or line.startswith('#'): continue
+            if line.startswith('export '): line=line[7:].lstrip()
+            if '=' not in line: continue
+            key,value=line.split('=',1)
+            key=key.strip()
+            if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*',key): continue
+            value=value.strip()
+            if value and value[0] in ('"',"'"):
+                try: value=shlex.split(value)[0]
+                except (ValueError,IndexError): raise SystemExit('Invalid EnvironmentFile quoting')
+            values[key]=value
+required={
+    'MIRLEX_CABINET2_MODE':'authenticated',
+    'MIRLEX_STAGING_PUBLIC_URL':'https://core.mirlex.pro/rop-cabinet2/',
+    'MIRLEX_TILDA_ORIGIN':'https://mirlex.pro',
+}
+for key,expected in required.items():
+    if values.get(key)!=expected: raise SystemExit(key+' missing or invalid; refusing public exposure')
+if not values.get('MIRLEX_CABINET2_AUTH_ORIGIN') or not values.get('MIRLEX_CABINET2_AUTH_ORGANIZATIONS'):
+    raise SystemExit('Real authentication origin and organization allowlist required')
+PY
 step=inspect-nginx
 nginx -t || fail 'Existing nginx config invalid'
 # Guard against unexpected layout, multiple vhosts, or existing conflicting route.
