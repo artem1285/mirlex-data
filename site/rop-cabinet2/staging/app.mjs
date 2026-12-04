@@ -1396,6 +1396,7 @@ function prepareReport(id){
    option.value=choice.id;release.append(option);
   }
  }
+ const balancePreview=node('div');
  const action=button('Подготовить черновик',async()=>{
   action.disabled=true;
   const selected=kind,year=workingYear;
@@ -1404,12 +1405,25 @@ function prepareReport(id){
    const saved=await request(endpoint('report',{form:id,...(release?{release:release.value}:{})},selected),'POST');
    if(sameScope()){
     await load();
-    if(sameScope())status.textContent='Сохранена версия '+saved.revision.version+'.';
+    if(sameScope()){
+     status.textContent='Сохранена версия '+saved.revision.version+'.';
+     if(/^PP1991_(ROP|SHARE)_APP1$/.test(id)){
+      const draft=saved.prepared?.draft;
+      const balances=draft?.productBalances;
+      balancePreview.replaceChildren();
+      if(Array.isArray(balances)&&balances.length){
+       const grams=value=>typeof value==='string'&&/^-?\\d+$/.test(value)?value+' г':'—';
+       const rows=balances.map(item=>[item.productName||item.productKey||'—',grams(item.openingStockGrams),grams(item.receivedGrams),grams(item.otherInflowGrams),grams(item.usedSecondaryGrams),grams(item.otherOutflowGrams),grams(item.closingStockGrams),String(item.secondaryShare??'—')]);
+       balancePreview.append(node('p','Предварительный материальный баланс · данные заявителя, не подтверждение Минпромторга'),table(['Продукция','Начальный остаток','Поступление','Прочий приход','Использовано','Прочий расход','Конечный остаток','Доля'],rows));
+      }
+     }
+    }
    }
   }catch(error){if(sameScope())showError(error);}
   finally{action.disabled=false;}
  });
  const row=styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:[]),action);
+ if(/^PP1991_(ROP|SHARE)_APP1$/.test(id))row.append(balancePreview);
  row.dataset.reportForm=id;
  return row;
 }
