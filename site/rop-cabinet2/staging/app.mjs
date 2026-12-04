@@ -1493,7 +1493,15 @@ function technicalDossierEditor(lockedProcedure){
  const attachmentRows=[];
  function addAttachment(values={}){
   const type=selectField('technicalAttachmentKind',attachmentKinds,values.kind||attachmentKinds[0][0]);
-  const document=selectField('technicalAttachmentDocument',[['','Выберите документ'],...current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version])],values.documentId?values.documentId+':'+values.version:'');document.required=true;
+  const savedDocumentKey=values.documentId?values.documentId+':'+values.version:'';
+  const availableDocuments=current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version]);
+  // An immutable application can reference an older original version that is
+  // absent from the current document selector. Preserve its identity on reopen;
+  // the existing server-side document/version check still applies on save.
+  if(savedDocumentKey&&!availableDocuments.some(([key])=>key===savedDocumentKey)){
+   availableDocuments.push([savedDocumentKey,(values.name||values.documentId)+' · версия '+values.version+' (из сохранённой заявки)']);
+  }
+  const document=selectField('technicalAttachmentDocument',[['','Выберите документ'],...availableDocuments],savedDocumentKey);document.required=true;
   const item={read:()=>{const [documentId,version]=document.value.split(':');return {documentId,version:Number(version),kind:type.value};}};
   const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();reviewAttachments();}));
   attachmentRows.push(item);attachments.append(panel);
