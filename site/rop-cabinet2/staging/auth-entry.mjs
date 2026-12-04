@@ -9,7 +9,7 @@ const confirmSession=async()=>{
  return (await result.json()).authenticated===true;
 };
 function enter(){
- if(window.parent===window)location.assign(cabinet);
+ if(window.parent===window)location.replace('./');
  else window.parent.postMessage('mirlex:cabinet2:authenticated',new URL(cabinet).origin);
 }
 form.addEventListener('submit',async event=>{

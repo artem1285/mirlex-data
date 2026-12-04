@@ -132,10 +132,12 @@ if(process.env.MIRLEX_CABINET2_MODE&&!['staging','authenticated'].includes(proce
  throw Error('CABINET2_MODE_INVALID');
 if(authenticatedOnly&&!mirlexAuth)throw Error('MIRLEX_AUTH_CONFIGURATION_REQUIRED');
 const accountActions=mirlexAuth?accountLinks(authOrigin,process.env.MIRLEX_CABINET2_REGISTER_URL,
- process.env.MIRLEX_CABINET2_RECOVERY_URL):[];
+ process.env.MIRLEX_CABINET2_RECOVERY_URL,key=>console.warn(key+': MIRLEX_ACCOUNT_LINK_INVALID')):[];
+const accountLabels=['Регистрация','Восстановить пароль'];
 const accountMarkup=accountActions.flatMap((url,index)=>url?
  ['<p><a target="_blank" rel="noopener noreferrer" href="'+url.replaceAll('&','&amp;').replaceAll('"','&quot;')+'">'+
- ['Регистрация','Восстановить пароль'][index]+'</a></p>']:[]).join('');
+ accountLabels[index]+'</a></p>']:[]).join('')+(accountActions.some(url=>!url)?
+ '<p>Если нужная ссылка отсутствует, обратитесь к администратору MIRLEX.</p>':'');
 const authCookie=authenticatedOnly&&publicUrl?'__Host-mirlex2_session':'mirlex2_session';
 const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');
@@ -160,9 +162,10 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(url.pathname==='/auth-entry')
     res.setHeader('Content-Security-Policy',res.getHeader('Content-Security-Policy')+"; form-action 'none'");
    res.writeHead(200,{'Content-Type':asset.mime+'; charset=utf-8','Cache-Control':'no-store'});
-   if(url.pathname==='/auth-entry')return res.end(String(asset.bytes).replace('<!-- ACCOUNT_LINKS -->',accountMarkup));
+   if(url.pathname==='/auth-entry')return res.end(String(asset.bytes).replace('<!-- ACCOUNT_LINKS -->',()=>accountMarkup));
    return res.end(authenticatedOnly&&url.pathname==='/'?String(asset.bytes).replace(
-    '<main id="mirlex-cabinet2">','<main id="mirlex-cabinet2" data-authenticated-only="true">'):asset.bytes);
+    '<main id="mirlex-cabinet2">','<main id="mirlex-cabinet2" data-authenticated-only="true">')
+    .replace('<!-- ACCOUNT_LINKS -->',()=>accountMarkup):asset.bytes);
   }
   if(!authenticatedOnly&&!sessionId.test(browser||''))throw blocked('DEMO_SESSION_REQUIRED',401);
   if(req.method!=='GET'){
@@ -198,8 +201,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const data=await body(req);
    if(data?.logout===true){
     res.setHeader('Set-Cookie',authCookie+'=; Path=/; Max-Age=0; HttpOnly; '+cookieProtection);
-    try{await mirlexAuth.logout(token);}catch{}
-    return reply(res,200,{authenticated:false});
+    let revoked=false;
+    try{revoked=await mirlexAuth.logout(token);}catch{}
+    return reply(res,200,{authenticated:false,revoked});
    }
    let issued;
    try{issued=await mirlexAuth.login(data??{});}catch{throw blocked('MIRLEX_AUTH_UNAVAILABLE',503);}

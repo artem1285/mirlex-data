@@ -2,10 +2,12 @@
 (() => {
   const origin = 'https://core.mirlex.pro';
   const cabinet = 'https://mirlex.pro/rop-cabinet2';
+  if (document.getElementById('mirlex-cabinet2-auth')) return;
   const dialog = document.createElement('dialog');
+  dialog.id = 'mirlex-cabinet2-auth';
   dialog.setAttribute('aria-label', 'Вход в MIRLEX');
   dialog.style.cssText = 'box-sizing:border-box;width:min(34rem,95vw);padding:1rem';
-  dialog.innerHTML = '<form method="dialog"><button>Закрыть</button></form><iframe title="Вход в MIRLEX" referrerpolicy="no-referrer" style="border:0;width:100%;height:min(25rem,65vh)"></iframe><a href="https://core.mirlex.pro/rop-cabinet2/" target="_blank" rel="noopener noreferrer">Открыть кабинет в отдельной вкладке</a>';
+  dialog.innerHTML = '<form method="dialog"><button>Закрыть</button></form><iframe title="Вход в MIRLEX" referrerpolicy="no-referrer" style="border:0;width:100%;height:min(25rem,65vh)"></iframe><a href="https://core.mirlex.pro/rop-cabinet2/auth-entry" target="_blank" rel="noopener noreferrer">Открыть кабинет в отдельной вкладке</a>';
   const frame = dialog.querySelector('iframe');
   document.body.append(dialog);
   document.addEventListener('click', event => {
@@ -14,6 +16,10 @@
         !/^Начать уч[её]т$/i.test(trigger.textContent.trim()))) return;
     event.preventDefault();
     event.stopPropagation();
+    if (typeof dialog.showModal !== 'function') {
+      location.assign(origin + '/rop-cabinet2/auth-entry');
+      return;
+    }
     if (!dialog.open) {
       frame.src = origin + '/rop-cabinet2/auth-entry';
       dialog.showModal();

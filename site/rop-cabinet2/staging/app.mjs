@@ -116,8 +116,10 @@ async function load(reset=false){
 const logout=button('Выйти',async()=>{
  logout.disabled=true;
  try{
-  await request(endpoint('session',{},'work'),'POST',{logout:true});
+  const result=await request(endpoint('session',{},'work'),'POST',{logout:true});
   await load(true);
+  if(result.revoked===false)
+   status.textContent='Вы вышли в этом браузере. MIRLEX не подтвердил завершение серверной сессии.';
  }catch(error){showError(error);}
  finally{logout.disabled=false;}
 });
@@ -131,6 +133,8 @@ function loginForm(){
  const submit=node('button','Войти');
  submit.type='submit';
  const form=node('form',null,node('h2','Вход в MIRLEX'),email,password,submit);
+ form.method='post';
+ form.append(root.querySelector('#account-actions').content.cloneNode(true));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -138,6 +142,7 @@ function loginForm(){
    await request(endpoint('session',{},'work'),'POST',Object.fromEntries(new FormData(form)));
    form.reset();
    if(isWorking())await load(true);
+   if(!current)status.textContent='Браузер не сохранил сессию. Откройте кабинет в отдельной вкладке и войдите там.';
   }catch(error){showError(error);}
   finally{submit.disabled=false;}
  });

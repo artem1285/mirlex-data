@@ -4,14 +4,17 @@ const organizationId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 export const sessionToken=/^[A-Za-z0-9_-]{32,180}$/;
 
 // These are published user-facing pages of the existing provider.
-export function accountLinks(issuer,registration,recovery){
+export function accountLinks(issuer,registration,recovery,invalid=()=>{}){
  const allowed=new Set(['https://mirlex.pro',new URL(issuer).origin]);
- return [registration,recovery].map(raw=>{
+ return [registration,recovery].map((raw,index)=>{
   if(!raw)return null;
-  const url=new URL(raw);
-  if(url.protocol!=='https:'||!allowed.has(url.origin)||url.username||url.password||url.search||url.hash)
-   throw Error('MIRLEX_ACCOUNT_LINK_INVALID');
-  return url.href;
+  try{
+   const url=new URL(raw);
+   if(url.protocol==='https:'&&allowed.has(url.origin)&&!url.username&&!url.password&&!url.search&&!url.hash)
+    return url.href;
+  }catch{}
+  invalid(['MIRLEX_CABINET2_REGISTER_URL','MIRLEX_CABINET2_RECOVERY_URL'][index]);
+  return null;
  });
 }
 
@@ -48,8 +51,9 @@ export function createMirlexAuth(origin,organizations,transport=fetch){
    return token;
   },
   async logout(token){
-   if(typeof token==='string'&&sessionToken.test(token))
-    await send('auth/logout',{method:'POST',headers:{authorization:'Bearer '+token}});
+   if(typeof token!=='string'||!sessionToken.test(token))return true;
+   const response=await send('auth/logout',{method:'POST',headers:{authorization:'Bearer '+token}});
+   return response.ok||response.status===401;
   }
  };
 }
