@@ -1117,6 +1117,17 @@
       "status": "RESEARCH_ONLY_APPEAL_FULL_TEXT_READ_FRESH_CASSATION_OFFICIAL_ACT_PENDING",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY"
+    },
+    {
+      "path": "research/registry/radar-2026-12-04-waterintake001-snt-groundwater-reporting.json",
+      "cards": 1,
+      "existing_id": "IND-WATERINTAKE-001",
+      "ids": [
+        "IND-WATERINTAKE-001"
+      ],
+      "status": "RESEARCH_ONLY_PARTIAL_PRIMARY_VERIFICATION",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_ONLY_IF_ACTUAL_PACKAGING_PRODUCER_IMPORTER"
     }
   ],
   "permanent_id_policy": {
