@@ -1845,7 +1845,7 @@ function technicalDossierEditor(lockedProcedure){
  let loadingTechnical=false;
  const reopen=button('Открыть для редактирования',async()=>{
   if(!versions.value||!sameScope()||loadingTechnical||savingTechnical)return;
-  loadingTechnical=true;reopen.disabled=true;save.disabled=true;versions.disabled=true;procedure.disabled=true;
+  loadingTechnical=true;unfreezeDossier=freezeDossier();
   try{
    const response=await request(endpoint('report',{form:'PP1991_'+procedure.value+'_TECHNICAL',version:versions.value,format:'json'},selected));
    const draft=response?.payload?.prepared?.draft;
@@ -1857,7 +1857,7 @@ function technicalDossierEditor(lockedProcedure){
    attachments.replaceChildren();attachmentRows.splice(0);draft.attachments.forEach(addAttachment);
    reviewAttachments();showTechnicalExports();status.textContent='Открыта версия '+versions.value+'. Изменения будут сохранены новой версией.';
   }catch(error){if(sameScope())showError(error);}finally{
-   loadingTechnical=false;reopen.disabled=false;versions.disabled=false;procedure.disabled=Boolean(lockedProcedure);reviewAttachments();
+   loadingTechnical=false;unfreezeDossier?.();unfreezeDossier=null;reviewAttachments();
   }
  });
  const technicalExports=node('div');technicalExports.setAttribute('aria-live','polite');
@@ -1871,6 +1871,16 @@ function technicalDossierEditor(lockedProcedure){
  };
  versions.addEventListener('change',showTechnicalExports);
  procedure.addEventListener('change',()=>{versions.value='';showTechnicalExports();});
+ // Freeze the entire dossier while a version is being loaded or saved.
+ // Snapshot existing disabled states so locked procedures and conditional fields
+ // retain their original semantics after the asynchronous operation.
+ const freezeDossier=()=>{
+  const controls=[...form.querySelectorAll('input,select,textarea,button')];
+  const states=controls.map(control=>[control,control.disabled]);
+  controls.forEach(control=>{control.disabled=true;});
+  return ()=>states.forEach(([control,disabled])=>{if(control.isConnected)control.disabled=disabled;});
+ };
+ let unfreezeDossier=null;
  const attachmentReview=node('div');attachmentReview.setAttribute('aria-live','polite');
  let savingTechnical=false;
  const requiredTechnicalKinds=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'];
@@ -1897,11 +1907,12 @@ function technicalDossierEditor(lockedProcedure){
   event.preventDefault();if(!sameScope()||savingTechnical||loadingTechnical)return;
   // Changes to attachments can fire while POST is in flight. Do not allow
   // the change listener to re-enable a second concurrent submission.
-  savingTechnical=true;save.disabled=true;
+  savingTechnical=true;
   const submittedProcedure=procedure.value;
-  procedure.disabled=true;versions.disabled=true;reopen.disabled=true;
+  const payload={applicationDate:dateInput.value,assessmentMode:mode.value,remoteAssessmentCapability:capability.checked,sites:siteRows.map(r=>r.read()),attachments:attachmentRows.map(r=>r.read())};
+  unfreezeDossier=freezeDossier();
   try{
-   const saved=await request(endpoint('report',{form:'PP1991_'+submittedProcedure+'_TECHNICAL'},selected),'POST',{applicationDate:dateInput.value,assessmentMode:mode.value,remoteAssessmentCapability:capability.checked,sites:siteRows.map(r=>r.read()),attachments:attachmentRows.map(r=>r.read())},owner);
+   const saved=await request(endpoint('report',{form:'PP1991_'+submittedProcedure+'_TECHNICAL'},selected),'POST',payload,owner);
    if(sameScope()){
     // Keep the editable dossier mounted: load() would destroy the form and
     // discard the user's working context immediately after a successful save.
@@ -1916,7 +1927,7 @@ function technicalDossierEditor(lockedProcedure){
   }catch(error){if(sameScope())showError(error);}finally{
    // Reapply attachment validation after the request: a failed save must not
    // re-enable submission while duplicate original versions remain selected.
-   savingTechnical=false;procedure.disabled=Boolean(lockedProcedure);versions.disabled=false;reopen.disabled=false;reviewAttachments();
+   savingTechnical=false;unfreezeDossier?.();unfreezeDossier=null;reviewAttachments();
   }
  });
  reviewAttachments();return form;
