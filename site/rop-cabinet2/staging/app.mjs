@@ -1831,6 +1831,31 @@ function technicalDossierEditor(lockedProcedure){
   const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();reviewAttachments();}));
   attachmentRows.push(item);attachments.append(panel);
  }
+ const originalFile=node('input');Object.assign(originalFile,{type:'file',accept:'.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg'});
+ const uploadOriginal=button('Загрузить оригинал в заявку',async()=>{
+  if(!sameScope()||savingTechnical||loadingTechnical||!originalFile.files?.length)return;
+  const file=originalFile.files[0];
+  if(file.size<1||file.size>2*1024*1024){status.textContent='Оригинал должен быть размером от 1 байта до 2 МБ.';return;}
+  uploadOriginal.disabled=true;originalFile.disabled=true;
+  try{
+   const result=await request(endpoint('document',{},selected),'POST',{file:await readFileAsBase64(file),fileName:file.name,mimeType:file.type},owner);
+   if(!sameScope())return;
+   if(result.status!=='STAGING_ORIGINAL_STORED'||!result.original?.documentId||!Number.isSafeInteger(Number(result.original.version)))throw Error('Оригинал не сохранён.');
+   const {documentId,version,fileName}=result.original,key=documentId+':'+version;
+   if(!current.documents.some(d=>d.id===documentId&&String(d.version)===String(version)))
+    current.documents.push({id:documentId,version:Number(version),name:fileName});
+   // Refresh every selector without losing previously selected originals.
+   for(const selector of attachments.querySelectorAll('select[name="technicalAttachmentDocument"]')){
+    if(![...selector.options].some(option=>option.value===key)){const option=node('option',fileName+' · версия '+version);option.value=key;selector.append(option);}
+   }
+   addAttachment({documentId,version:Number(version)});
+   reviewAttachments();originalFile.value='';
+   status.textContent='Оригинал сохранён и добавлен в заявку. Укажите назначение приложения.';
+  }catch(error){if(sameScope())showError(error);}
+  finally{if(sameScope()){uploadOriginal.disabled=false;originalFile.disabled=false;}}
+ });
+ const originalUpload=node('div',null,node('label','Новый оригинал документа',originalFile),uploadOriginal,
+  node('p','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ. Сохранение оригинала не подтверждает подлинность документа.'));
  const versions=node('select');versions.setAttribute('aria-label','Сохранённая версия технической заявки');
  const refreshVersions=()=>{
   const formId='PP1991_'+procedure.value+'_TECHNICAL';
@@ -1902,7 +1927,7 @@ function technicalDossierEditor(lockedProcedure){
  };
  attachments.addEventListener('change',reviewAttachments);
  const save=node('button','Сохранить техническую заявку');save.type='submit';
- const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),node('p','Выбирайте ранее загруженные документы. Недостающие обязательные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',()=>{addAttachment();reviewAttachments();}),attachmentReview,save,technicalExports);
+ const form=node('form',null,node('label','Процедура технической заявки',procedure),node('label','Сохранённые версии',versions),reopen,dateField,node('label','Способ оценки ТПП',mode),capabilityLabel,sites,button('Добавить площадку',addSite),node('h4','Приложения'),originalUpload,node('p','Выберите сохранённые оригиналы или загрузите новый. Недостающие основные приложения будут перечислены в черновике.'),attachments,button('Добавить приложение',()=>{addAttachment();reviewAttachments();}),attachmentReview,save,technicalExports);
  form.addEventListener('submit',async event=>{
   event.preventDefault();if(!sameScope()||savingTechnical||loadingTechnical)return;
   // Changes to attachments can fire while POST is in flight. Do not allow
