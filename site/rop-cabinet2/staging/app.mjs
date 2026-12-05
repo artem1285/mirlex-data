@@ -1836,7 +1836,7 @@ function technicalDossierEditor(lockedProcedure){
   if(!sameScope()||savingTechnical||loadingTechnical||!originalFile.files?.length)return;
   const file=originalFile.files[0];
   if(file.size<1||file.size>2*1024*1024){status.textContent='Оригинал должен быть размером от 1 байта до 2 МБ.';return;}
-  uploadOriginal.disabled=true;originalFile.disabled=true;
+  savingTechnical=true;unfreezeDossier=freezeDossier();
   try{
    const result=await request(endpoint('document',{},selected),'POST',{file:await readFileAsBase64(file),fileName:file.name,mimeType:file.type},owner);
    if(!sameScope())return;
@@ -1852,7 +1852,7 @@ function technicalDossierEditor(lockedProcedure){
    reviewAttachments();originalFile.value='';
    status.textContent='Оригинал сохранён и добавлен в заявку. Укажите назначение приложения.';
   }catch(error){if(sameScope())showError(error);}
-  finally{if(sameScope()){uploadOriginal.disabled=false;originalFile.disabled=false;}}
+  finally{savingTechnical=false;unfreezeDossier?.();unfreezeDossier=null;reviewAttachments();}
  });
  const originalUpload=node('div',null,node('label','Новый оригинал документа',originalFile),uploadOriginal,
   node('p','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ. Сохранение оригинала не подтверждает подлинность документа.'));
