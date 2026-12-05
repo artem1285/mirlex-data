@@ -1831,31 +1831,40 @@ function technicalDossierEditor(lockedProcedure){
   const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();reviewAttachments();}));
   attachmentRows.push(item);attachments.append(panel);
  }
- const originalFile=node('input');Object.assign(originalFile,{type:'file',accept:'.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg'});
- const uploadOriginal=button('Загрузить оригинал в заявку',async()=>{
+ const originalFile=node('input');Object.assign(originalFile,{type:'file',multiple:true,accept:'.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg'});
+ const uploadOriginal=button('Загрузить оригиналы в заявку',async()=>{
   if(!sameScope()||savingTechnical||loadingTechnical||!originalFile.files?.length)return;
-  const file=originalFile.files[0];
-  if(file.size<1||file.size>2*1024*1024){status.textContent='Оригинал должен быть размером от 1 байта до 2 МБ.';return;}
+  const files=[...originalFile.files];
+  const invalid=files.find(file=>file.size<1||file.size>2*1024*1024);
+  if(invalid){status.textContent='Файл «'+invalid.name+'» должен быть размером от 1 байта до 2 МБ. Загрузка не начата.';return;}
   savingTechnical=true;unfreezeDossier=freezeDossier();
+  let uploaded=0;
   try{
-   const result=await request(endpoint('document',{},selected),'POST',{file:await readFileAsBase64(file),fileName:file.name,mimeType:file.type},owner);
-   if(!sameScope())return;
-   if(result.status!=='STAGING_ORIGINAL_STORED'||!result.original?.documentId||!Number.isSafeInteger(Number(result.original.version)))throw Error('Оригинал не сохранён.');
-   const {documentId,version,fileName}=result.original,key=documentId+':'+version;
-   if(!current.documents.some(d=>d.id===documentId&&String(d.version)===String(version)))
-    current.documents.push({id:documentId,version:Number(version),name:fileName});
-   // Refresh every selector without losing previously selected originals.
-   for(const selector of attachments.querySelectorAll('select[name="technicalAttachmentDocument"]')){
-    if(![...selector.options].some(option=>option.value===key)){const option=node('option',fileName+' · версия '+version);option.value=key;selector.append(option);}
+   for(const file of files){
+    status.textContent='Сохранение оригиналов: '+(uploaded+1)+' из '+files.length+' — '+file.name;
+    const result=await request(endpoint('document',{},selected),'POST',{file:await readFileAsBase64(file),fileName:file.name,mimeType:file.type},owner);
+    if(!sameScope())return;
+    if(result.status!=='STAGING_ORIGINAL_STORED'||!result.original?.documentId||!Number.isSafeInteger(Number(result.original.version))||Number(result.original.version)<1)throw Error('Оригинал не сохранён: '+file.name);
+    const {documentId,version,fileName}=result.original,key=documentId+':'+version;
+    if(!current.documents.some(d=>d.id===documentId&&String(d.version)===String(version)))
+     current.documents.push({id:documentId,version:Number(version),name:fileName||file.name});
+    for(const selector of attachments.querySelectorAll('select[name="technicalAttachmentDocument"]')){
+     if(![...selector.options].some(option=>option.value===key)){const option=node('option',(fileName||file.name)+' · версия '+version);option.value=key;selector.append(option);}
+    }
+    addAttachment({documentId,version:Number(version)});
+    uploaded++;
    }
-   addAttachment({documentId,version:Number(version)});
-   reviewAttachments();originalFile.value='';
-   status.textContent='Оригинал сохранён и добавлен в заявку. Укажите назначение приложения.';
-  }catch(error){if(sameScope())showError(error);}
-  finally{savingTechnical=false;unfreezeDossier?.();unfreezeDossier=null;reviewAttachments();}
+   originalFile.value='';
+   status.textContent='Сохранено и добавлено оригиналов: '+uploaded+'. Укажите назначение каждого приложения.';
+  }catch(error){
+   if(sameScope()){
+    status.textContent='Сохранено оригиналов: '+uploaded+' из '+files.length+'. Остальные не добавлены. '+(error.message||'Ошибка загрузки')+' Повторно выберите только незагруженные файлы.';
+    originalFile.value='';
+   }
+  }finally{savingTechnical=false;unfreezeDossier?.();unfreezeDossier=null;reviewAttachments();}
  });
- const originalUpload=node('div',null,node('label','Новый оригинал документа',originalFile),uploadOriginal,
-  node('p','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ. Сохранение оригинала не подтверждает подлинность документа.'));
+ const originalUpload=node('div',null,node('label','Оригиналы документов',originalFile),uploadOriginal,
+  node('p','Можно выбрать несколько файлов PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ каждый. При ошибке уже сохранённые оригиналы остаются приложенными. Загрузка не подтверждает подлинность документов.'));
  const versions=node('select');versions.setAttribute('aria-label','Сохранённая версия технической заявки');
  const refreshVersions=()=>{
   const formId='PP1991_'+procedure.value+'_TECHNICAL';
