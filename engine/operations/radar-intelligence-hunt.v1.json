@@ -574,5 +574,47 @@
       "Do not create a new permanent radar ID",
       "No hourly progress notifications"
     ]
+  },
+  "water_damage_litigation_case_study_2026_12_05": {
+    "status": "RESEARCH_ONLY",
+    "case": "А53-47387/2026",
+    "court": "Арбитражный суд Ростовской области",
+    "source": "https://rostov.arbitr.ru/material/399519",
+    "claim_rub": 472435080,
+    "order_date": "2026-12-02",
+    "preliminary_hearing": "2027-01-21",
+    "result": "CLAIM_ACCEPTED_NOT_DECIDED",
+    "linked_case": {
+      "case": "А53-16641/2025",
+      "appellate_source": "https://15aas.arbitr.ru/material/387958",
+      "damage_rub": 272143669,
+      "appeal_upheld": true,
+      "issues": [
+        "sampling volume",
+        "sample conservation",
+        "lab protocol validity",
+        "method version",
+        "environmental costs offset"
+      ],
+      "cassation_finality": "UNVERIFIED"
+    },
+    "expert_prevention_checks": [
+      "document discharge points and flow path",
+      "retain sampling acts, methods, chain of custody and lab protocols",
+      "recalculate damage and test alternative causation",
+      "separate NVOС payments from compensation for environmental damage",
+      "review historical and current versions of Method 87",
+      "identify actual remediation costs versus routine operations"
+    ],
+    "diagnostic_questions": [
+      "Какие конкретные выпуски, вещества, периоды и точки отбора подтверждены актами и протоколами?",
+      "Соответствуют ли отбор, хранение и анализ проб действовавшим методикам, и имеются ли контрпробы?",
+      "Как рассчитан вред и какие документально подтвержденные меры могут влиять на расчет, не смешивая его с платой НВОС?"
+    ],
+    "guardrail": "No claim of liability in new case before merits judgment; no claim of expert activation without full live retrieval and independent expert application test",
+    "related_existing_ids": [
+      "IND-STORM-001",
+      "IND-NVOSPAY-001"
+    ]
   }
 }
