@@ -1205,6 +1205,17 @@
       "status": "PRIMARY_RPN_NOTICE_VERIFIED_RESEARCH_ONLY",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_FOR_ROP_REPORTING"
+    },
+    {
+      "path": "research/registry/radar-2026-12-05-construction003-ks68p-tree-compensation-multiplier.json",
+      "cards": 1,
+      "existing_id": "IND-CONSTRUCTION-003",
+      "ids": [
+        "IND-CONSTRUCTION-003"
+      ],
+      "status": "RESEARCH_ONLY_OFFICIAL_COURT_REFERENCE_AND_FULL_TEXT_MIRROR_VERIFIED",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT_ONLY"
     }
   ],
   "permanent_id_policy": {
