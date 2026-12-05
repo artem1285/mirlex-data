@@ -640,6 +640,23 @@
       "Never bypass safety checks",
       "Do not create new automation or permanent ID",
       "Preserve silent reporting policy"
-    ]
+    ],
+    "primary_mission": "КОРМИТЬ ЭКСПЕРТОВ. Постоянно доставлять ECO_EXPERT и ROP_EXPERT проверенные, актуальные, практически применимые знания и опыт реальных дел, чтобы ответы превосходили справочное изложение глубиной диагностики, доказательствами, предвидением рисков и конкретным порядком действий.",
+    "not_a_news_archive": true,
+    "expert_outcome": "При обращении пользователь получает не энциклопедическую справку, а профильную диагностику с действующей правовой основой, доказательствами, судебными аналогами, рисками, предупреждающими действиями и честными границами уверенности.",
+    "measurement": [
+      "verified_new_cases",
+      "live_retrievable_cases",
+      "independently_applied_cases",
+      "successful_regression_scenarios",
+      "detected_and_corrected_expert_errors"
+    ],
+    "priority_order": [
+      "source_truth_and_law_validity",
+      "expert_feeding_and_application",
+      "user_predaudit_usefulness",
+      "archive_completeness"
+    ],
+    "no_unverified_expert_feeding_claim": true
   }
 }
