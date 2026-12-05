@@ -1827,8 +1827,17 @@ function technicalDossierEditor(lockedProcedure){
    availableDocuments.push([savedDocumentKey,(values.name||values.documentId)+' · версия '+values.version+' (из сохранённой заявки)']);
   }
   const document=selectField('technicalAttachmentDocument',[['','Выберите документ'],...availableDocuments],savedDocumentKey);document.required=true;
+  const originalDownload=link('Скачать выбранный оригинал','#');
+  const syncOriginalDownload=()=>{
+   const [documentId,version]=document.value.split(':');
+   const valid=/^[0-9a-f-]{36}$/i.test(documentId||'')&&Number.isSafeInteger(Number(version))&&Number(version)>0;
+   originalDownload.hidden=!valid;
+   if(valid)originalDownload.href=endpoint('document',{id:documentId,version:Number(version),year},selected);
+   else originalDownload.removeAttribute('href');
+  };
+  document.addEventListener('change',syncOriginalDownload);syncOriginalDownload();
   const item={read:()=>{const [documentId,version]=document.value.split(':');return {documentId,version:Number(version),kind:type.value};}};
-  const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();reviewAttachments();}));
+  const panel=node('div',null,node('label','Назначение документа',type),node('label','Сохранённый оригинал',document),originalDownload,button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();reviewAttachments();}));
   attachmentRows.push(item);attachments.append(panel);
  }
  const originalFile=node('input');Object.assign(originalFile,{type:'file',multiple:true,accept:'.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg'});
