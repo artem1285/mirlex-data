@@ -1,6 +1,11 @@
 name: Cabinet 2 staging tests
 on:
   push:
+    branches: [cabinet2-development, codex/cabinet2-browser-integration, codex/cabinet2-final-ui]
+    paths:
+      - 'site/rop-cabinet2/**'
+      - '.github/workflows/cabinet2-staging-tests.yml'
+  pull_request:
     branches: [cabinet2-development]
     paths:
       - 'site/rop-cabinet2/**'
@@ -10,7 +15,7 @@ permissions:
   contents: read
 jobs:
   test:
-    if: github.ref == 'refs/heads/cabinet2-development'
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,9 +25,11 @@ jobs:
       - name: Execute isolated core and approved UI tests
         working-directory: site/rop-cabinet2
         run: node --test core/*.test.mjs ui/*.test.mjs
+      - name: Verify the isolated cabinet HTTPS route renderer
+        run: python3 site/rop-cabinet2/staging/configure-https-route.test.py
 
   postgres-integration:
-    if: github.ref == 'refs/heads/cabinet2-development'
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -60,3 +67,58 @@ jobs:
           node site/rop-cabinet2/server/block2-calculation.integration.mjs
           node site/rop-cabinet2/server/report-workflow.integration.mjs
           node site/rop-cabinet2/server/act-original-storage.integration.mjs
+
+  browser-acceptance:
+    if: github.ref == 'refs/heads/codex/cabinet2-final-ui' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install browser and test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cabinet2-browser" --no-audit --no-fund playwright@1.62.1 pg@8.16.3
+          "$RUNNER_TEMP/cabinet2-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise standalone and T123 layouts with PostgreSQL
+        working-directory: site/rop-cabinet2/staging
+        env:
+          MIRLEX_BROWSER_ENGINES: chromium
+          MIRLEX_LAYOUT_WIDTHS: '320,480,640,960,1200,1920'
+          MIRLEX_STAGING_TEST_URL: http://127.0.0.1:3039
+          MIRLEX_STAGING_PORT: '3039'
+          MIRLEX_STAGING_SCHEMA: cabinet2_staging
+          PGOPTIONS: '-c search_path=cabinet2_staging'
+          MIRLEX_STAGING_PUBLIC_URL: https://127.0.0.1:3040/cabinet2/
+          MIRLEX_TILDA_ORIGIN: https://127.0.0.2:3040
+          MIRLEX_TILDA_TEST_URL: https://127.0.0.2:3040
+        run: |
+          export MIRLEX_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/cabinet2-browser/node_modules/playwright/index.mjs"
+          export MIRLEX_STAGING_DATABASE_URL_FILE="$RUNNER_TEMP/cabinet2-db.env"
+          export MIRLEX_PG_PACKAGE="$RUNNER_TEMP/cabinet2-browser/node_modules/pg"
+          bash run-local.sh > "$RUNNER_TEMP/cabinet2-server.log" 2>&1 &
+          cabinet_backend=$!
+          node tilda-test-host.mjs > "$RUNNER_TEMP/cabinet2-iframe.log" 2>&1 &
+          cabinet_iframe=$!
+          trap 'kill "$cabinet_backend" "$cabinet_iframe" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS "$MIRLEX_STAGING_TEST_URL" -o /dev/null && curl -kfSs --noproxy '*' "$MIRLEX_TILDA_TEST_URL" -o /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if [[ ! -s "$MIRLEX_STAGING_DATABASE_URL_FILE" ]]; then
+            echo "Test database connection was not initialized" >&2
+            tail -n 40 "$RUNNER_TEMP/cabinet2-server.log" >&2
+            exit 1
+          fi
+          source "$MIRLEX_STAGING_DATABASE_URL_FILE"
+          node --test browser-workflow.test.mjs
+          node --test browser-layout.test.mjs
+          node --test working-fee-browser.test.mjs
+          node --test work-file-browser.test.mjs accounting-acceptance.test.mjs
+          node --test final-core.test.mjs
+          node --test reporting-browser.test.mjs reporting-core.test.mjs verified-export-secondary.test.mjs ../server/pp1990-working-evidence.test.mjs
+          node --test work-file-stress.test.mjs work-transition.test.mjs ../core/stress-journal.test.mjs
+          bash run-stress-local.sh
+          bash run-stress-local.sh --operational
