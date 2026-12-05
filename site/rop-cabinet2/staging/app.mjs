@@ -1839,6 +1839,7 @@ function technicalDossierEditor(lockedProcedure){
   if(invalid){status.textContent='Файл «'+invalid.name+'» должен быть размером от 1 байта до 2 МБ. Загрузка не начата.';return;}
   savingTechnical=true;unfreezeDossier=freezeDossier();
   let uploaded=0;
+  const pendingUploadControls=[];
   try{
    for(const file of files){
     status.textContent='Сохранение оригиналов: '+(uploaded+1)+' из '+files.length+' — '+file.name;
@@ -1852,6 +1853,12 @@ function technicalDossierEditor(lockedProcedure){
      if(![...selector.options].some(option=>option.value===key)){const option=node('option',(fileName||file.name)+' · версия '+version);option.value=key;selector.append(option);}
     }
     addAttachment({documentId,version:Number(version)});
+    // Newly inserted attachment controls were not present when freezeDossier()
+    // captured the form. Keep them locked until the whole batch completes.
+    for(const control of [...attachments.lastElementChild.querySelectorAll('input,select,textarea,button')]){
+     control.disabled=true;
+     pendingUploadControls.push(control);
+    }
     uploaded++;
    }
    originalFile.value='';
@@ -1861,7 +1868,11 @@ function technicalDossierEditor(lockedProcedure){
     status.textContent='Сохранено оригиналов: '+uploaded+' из '+files.length+'. Остальные не добавлены. '+(error.message||'Ошибка загрузки')+' Повторно выберите только незагруженные файлы.';
     originalFile.value='';
    }
-  }finally{savingTechnical=false;unfreezeDossier?.();unfreezeDossier=null;reviewAttachments();}
+  }finally{
+   savingTechnical=false;unfreezeDossier?.();unfreezeDossier=null;
+   pendingUploadControls.forEach(control=>{if(control.isConnected)control.disabled=false;});
+   reviewAttachments();
+  }
  });
  const originalUpload=node('div',null,node('label','Оригиналы документов',originalFile),uploadOriginal,
   node('p','Можно выбрать несколько файлов PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ каждый. При ошибке уже сохранённые оригиналы остаются приложенными. Загрузка не подтверждает подлинность документов.'));
