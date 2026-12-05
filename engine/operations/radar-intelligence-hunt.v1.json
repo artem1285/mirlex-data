@@ -616,5 +616,30 @@
       "IND-STORM-001",
       "IND-NVOSPAY-001"
     ]
+  },
+  "founding_principle_expert_learning": {
+    "established_on": "2026-12-05",
+    "priority": "FOUNDATIONAL",
+    "statement": "Смысл существования MIRLEX ECO_EXPERT и ROP_EXPERT — непрерывно превращать подтверждённые реальные случаи в проверяемые навыки предаудита, предотвращения нарушений и защиты клиента. Радар — источник практического опыта, а не лента новостей.",
+    "pipeline": [
+      "discover",
+      "verify_primary_sources_and_current_law",
+      "extract_physical_chain_and_evidence",
+      "derive_three_diagnostic_questions_and_preventive_checks",
+      "deduplicate_and_save_GitHub",
+      "verify_master_index",
+      "verify_complete_live_Engine_retrieval",
+      "test_relevant_expert_autonomous_application",
+      "retain_failure_analysis_and_regression_test"
+    ],
+    "success_criteria": "Эксперт без подсказки на новом сценарии выявляет применимый риск, запрашивает нужные доказательства, различает подтвержденный факт и гипотезу, указывает применимые нормы и предлагает законное предупреждение или защиту.",
+    "guardrails": [
+      "Do not claim expert trained from package accessibility alone",
+      "Do not activate unverified interpretations",
+      "ROP_EXPERT only ROP-specific cases and justified referrals",
+      "Never bypass safety checks",
+      "Do not create new automation or permanent ID",
+      "Preserve silent reporting policy"
+    ]
   }
 }
