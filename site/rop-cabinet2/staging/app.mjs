@@ -1837,7 +1837,7 @@ function technicalDossierEditor(lockedProcedure){
   const files=[...originalFile.files];
   // Validate the entire selection before storing any original, avoiding a partial batch
   // when a later file has an unsupported extension or invalid size.
-  const invalidType=files.find(file=>!/(?:\\.pdf|\\.doc|\\.docx|\\.xlsx|\\.png|\\.jpe?g)$/i.test(file.name));
+  const invalidType=files.find(file=>!/(?:\.pdf|\.doc|\.docx|\.xlsx|\.png|\.jpe?g)$/i.test(file.name));
   if(invalidType){status.textContent='Неподдерживаемый формат «'+invalidType.name+'». Разрешены PDF, DOC, DOCX, XLSX, PNG и JPEG. Загрузка не начата.';return;}
   const invalid=files.find(file=>file.size<1||file.size>2*1024*1024);
   if(invalid){status.textContent='Файл «'+invalid.name+'» должен быть размером от 1 байта до 2 МБ. Загрузка не начата.';return;}
