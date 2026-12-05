@@ -1194,6 +1194,17 @@
       "status": "RESEARCH_ONLY_MINISTRY_LETTER_READ_PRIMARY_NPA_NOT_INDEPENDENTLY_VERIFIED",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-05-wasteops001-rpn-mchd-electronic-submission.json",
+      "cards": 1,
+      "existing_id": "IND-WASTEOPS-001",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "status": "PRIMARY_RPN_NOTICE_VERIFIED_RESEARCH_ONLY",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT; ROP_EXPERT_REFERRAL_FOR_ROP_REPORTING"
     }
   ],
   "permanent_id_policy": {
