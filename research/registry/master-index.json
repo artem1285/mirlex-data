@@ -1183,6 +1183,17 @@
       "status": "RESEARCH_ONLY_FULL_APPELLATE_TEXT_VERIFIED",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-05-wasteops001-class5-private-transfer-letter-15619.json",
+      "cards": 1,
+      "existing_id": "IND-WASTEOPS-001",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "status": "RESEARCH_ONLY_MINISTRY_LETTER_READ_PRIMARY_NPA_NOT_INDEPENDENTLY_VERIFIED",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
