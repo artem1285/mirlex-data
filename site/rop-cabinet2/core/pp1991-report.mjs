@@ -108,5 +108,6 @@ export function build1991DeclaredTechnical({procedure,organizationId,year,organi
  // A required licence cannot be silently omitted from the applicant's dossier.
  // Registry numbers are applicant declarations, not independently verified evidence.
  if(cleanSites.some(s=>s.licenseRequired)&&!copies.some(a=>a.kind==='licensesIfRequiredAndNotInRegistry'))missingAttachments.push('licensesIfRequiredAndNotInRegistry');
- return {status:'STAGING_DECLARED_TECHNICAL_DRAFT',formId:'PP1991_'+procedure+'_TECHNICAL',organizationId,year,organization:profile,applicationDate,fields:{sites:cleanSites,assessmentMode,remoteAssessmentCapability:assessmentMode==='remote'?true:null,missingAttachments,registryExemption:null},attachments:copies,source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresOfficialLayoutReview:true,requiresTechnicalConfirmation:true};
+ const missingLicenseRegistrySiteIds=cleanSites.filter(s=>s.licenseRequired&&!s.licenseRegistryNumbers.length).map(s=>s.id);
+ return {status:'STAGING_DECLARED_TECHNICAL_DRAFT',formId:'PP1991_'+procedure+'_TECHNICAL',organizationId,year,organization:profile,applicationDate,fields:{sites:cleanSites,assessmentMode,remoteAssessmentCapability:assessmentMode==='remote'?true:null,missingAttachments,missingLicenseRegistrySiteIds,registryExemption:null},attachments:copies,source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresOfficialLayoutReview:true,requiresTechnicalConfirmation:true};
 }
