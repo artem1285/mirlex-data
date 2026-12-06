@@ -104,5 +104,8 @@ export function build1991DeclaredTechnical({procedure,organizationId,year,organi
  }
  const required=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'];
  const missingAttachments=required.filter(k=>!copies.some(a=>a.kind===k));
+ // A required licence cannot be silently omitted from the applicant's dossier.
+ // Registry numbers are applicant declarations, not independently verified evidence.
+ if(cleanSites.some(s=>s.licenseRequired)&&!copies.some(a=>a.kind==='licensesIfRequiredAndNotInRegistry'))missingAttachments.push('licensesIfRequiredAndNotInRegistry');
  return {status:'STAGING_DECLARED_TECHNICAL_DRAFT',formId:'PP1991_'+procedure+'_TECHNICAL',organizationId,year,organization:profile,applicationDate,fields:{sites:cleanSites,assessmentMode,remoteAssessmentCapability:assessmentMode==='remote'?true:null,missingAttachments,registryExemption:null},attachments:copies,source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresOfficialLayoutReview:true,requiresTechnicalConfirmation:true};
 }
