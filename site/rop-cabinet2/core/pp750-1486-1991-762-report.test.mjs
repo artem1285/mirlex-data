@@ -63,3 +63,24 @@ test('act 762 intake checks original reference and registry, not automatic mass 
  assert.equal(buildAct762Review({...input,original:{...original,storageVerified:false}}).reason,'ORIGINAL_DOCUMENT_REQUIRED');
  assert.equal(buildAct762Review({...input,period:{...period,actDate:'2026-11-02'}}).reason,'ACT_PERIOD_SCOPE_CONFLICT');
 });
+
+test('PP1991 declared balances reconcile both procedures without creating approved credit',async()=>{
+ const {build1991DeclaredBalance}=await import('./pp1991-report.mjs');
+ for(const procedure of ['ROP','SHARE']){
+  const row={id:'a',sourceLineId:'a',productKey:'p',organizationId:'org',year:2026,procedure,productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100',ropBaseMassKg:'100',totalUsedSecondaryKg:'30',eligibleUsedSecondaryKg:'20',usedEligibleSecondaryKg:'30',openingStockKg:'10',receivedKg:'30',otherInKg:'0',otherOutKg:'0',closingStockKg:'10'};
+  const input={...scope,procedure,rows:[row]};
+  const result=build1991DeclaredBalance(input);
+  assert.equal(result.status,'STAGING_DECLARED_MATERIAL_BALANCE',result.reason);
+  assert.deepEqual(cell(result,procedure==='ROP'?'secondaryShareRatio':'secondaryShare'),procedure==='ROP'?{numerator:'1',denominator:'5'}:{numerator:'3',denominator:'10'});
+  assert.equal(result.publicationAllowed,false);
+  assert.equal(result.canFileWithAuthority,false);
+  assert.equal(result.requiresTechnicalConfirmation,true);
+  for(const [changes,reason] of [[{closingStockKg:'11'},'STOCK_BALANCE_CONFLICT'],[{organizationId:'other'},'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED'],[{year:2027},'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED'],[{procedure:'other'},'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED'],[{receivedKg:'-1'},'INVALID_MATERIAL_MASS']]){
+   assert.equal(build1991DeclaredBalance({...input,rows:[{...row,...changes}]}).reason,reason);
+  }
+  assert.equal(build1991DeclaredBalance({...input,rows:[row,{...row,id:'b'}]}).reason,'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED');
+  const multi=build1991DeclaredBalance({...input,rows:[row,{...row,id:'b',sourceLineId:'b'}]});
+  assert.equal(multi.status,'STAGING_DECLARED_MATERIAL_BALANCE',multi.reason);
+  assert.deepEqual(cell(multi,procedure==='ROP'?'secondaryShareRatio':'secondaryShare'),procedure==='ROP'?{numerator:'2',denominator:'5'}:{numerator:'3',denominator:'5'});
+ }
+});

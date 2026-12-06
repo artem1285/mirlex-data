@@ -1,0 +1,483 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import test from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {storedZip,draftXlsx} from '../core/draft-xlsx.mjs';
+import {recognizeOrganizationText} from '../server/work-file-import.mjs';
+
+const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3000';
+const {chromium}=await import(process.env.MIRLEX_PLAYWRIGHT_PACKAGE||'playwright');
+const pageWidth=960;
+async function checkIntakeWidths(page,control){
+ for(const width of [1200,960,640,480,320]){
+  await page.setViewportSize({width,height:800});
+  const right=await control.evaluate(input=>input.getBoundingClientRect().right);
+  const overall=await page.evaluate(()=>document.documentElement.scrollWidth);
+  assert.ok(right<=width+1&&overall<=width+1,JSON.stringify({width,right,overall}));
+ }
+ await page.setViewportSize({width:pageWidth,height:800});
+}
+const header=['Вид операции','Дата','Наименование','Код','Количество','Документ'];
+const production=['production','04.03.2026','Одеяла','13.92.11.110','1500','Накладная XLSX'];
+const payment=['payment','2027-01-15','Платёж за 2026','','10.21','Поручение XLSX'];
+const workbook=(...tables)=>({
+ name:'Журнал.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+ buffer:draftXlsx(tables.map(rows=>({name:'Данные журнала',rows:[header,...rows]})))
+});
+const contentType='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+const xmlParagraph=text=>'<w:p><w:r><w:t>'+text+'</w:t></w:r></w:p>';
+const docx={
+ name:'Карточка.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+ buffer:storedZip([
+  ['[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="'+contentType+'"/></Types>'],
+  ['word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+
+   '<w:tbl><w:tr><w:tc>'+xmlParagraph('Полное наименование')+'</w:tc><w:tc>'+xmlParagraph('ООО Карточка Word')+'</w:tc></w:tr></w:tbl>'+
+   ['ИНН: 0199999992','КПП: 0199AB001','ОГРН: 1260199999993','Юридический адрес: Испытательный адрес'].map(xmlParagraph).join('')+
+   '</w:body></w:document>']
+ ])
+};
+
+test('Word labels preserve missing and conflicting requisites',()=>{
+ const result=recognizeOrganizationText('ИНН: 0199999992\nКПП\t0199ab001\nИНН: 7707083893\nОКПО: 01234567');
+ assert.deepEqual(result.fields,{kpp:'0199AB001',okpo:'01234567'});
+ assert.match(result.warnings.inn,/разные значения/);
+});
+
+test('Word → Excel preview → journal → calculation → downloaded report, isolated PostgreSQL',{timeout:90000},async()=>{
+ const options=process.env.MIRLEX_CHROMIUM_BINARY?{executablePath:process.env.MIRLEX_CHROMIUM_BINARY}:undefined;
+ const browser=await chromium.launch(options);
+ try{
+  const context=await browser.newContext({viewport:{width:pageWidth,height:800}});
+  const page=await context.newPage();
+  page.setDefaultTimeout(7500);
+  await page.goto(base);
+  await page.locator('#scenario').selectOption('training');
+  const area=page.locator('#workspace');
+  const field=name=>area.locator('input[name="'+name+'"]');
+  const button=(name,root=area)=>root.getByRole('button',{name,exact:true});
+  const go=key=>page.locator('[data-section="'+key+'"]').click();
+  async function sessionHeaders(tab){
+   const cookie=(await tab.context().cookies()).find(item=>item.name==='mirlex_demo');
+   assert.ok(cookie?.value);
+   return {Cookie:'mirlex_demo='+cookie.value};
+  }
+  const readState=()=>page.evaluate(async()=>await (await fetch('./api/state?scenario=training&year=2026')).json());
+  const word=area.getByLabel('Карточка предприятия Word');
+  await button('Загрузить карточку Word').click();
+  await word.setInputFiles({name:'Карточка.doc',mimeType:'application/msword',
+   buffer:await readFile(new URL('./acceptance/fixtures/organization-card.doc',import.meta.url))});
+  await button('Предпросмотр').click();
+  await area.getByRole('cell',{name:'ООО Двоичный Word'}).waitFor();
+  await field('name').fill('ООО Введённое вручную');
+  await word.setInputFiles(docx);
+  await button('Предпросмотр').click();
+  await area.getByRole('cell',{name:'ООО Карточка Word'}).waitFor();
+  await checkIntakeWidths(page,word);
+  assert.equal(await field('name').inputValue(),'ООО Введённое вручную');
+  await button('Подставить распознанные реквизиты').click();
+  await button('Оставить введённые данные').click();
+  assert.equal(await field('inn').inputValue(),'');
+  await button('Предпросмотр').click();
+  await button('Подставить распознанные реквизиты').click();
+  await button('Заменить реквизиты').click();
+  assert.equal(await field('name').inputValue(),'ООО Карточка Word');
+  assert.equal(await field('preparerName').inputValue(),'');
+  assert.equal((await readState()).state.visited,false);
+  for(const [name,value] of Object.entries({preparerName:'Испытатель',legalForm:'ООО',registrationDocument:'Лист записи',
+   okved:'13.92',okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог'}))
+   await field(name).fill(value);
+  await area.locator('input[value=production]').check();
+  await area.locator('input[value=eaeu]').check();
+  await context.setOffline(true);
+  await button('Сохранить и перейти к учёту').click();
+  await page.locator('#status').getByText('Нет связи с сервером. Повторите попытку.').waitFor();
+  assert.equal(await field('name').inputValue(),'ООО Карточка Word');
+  await context.setOffline(false);
+  await button('Сохранить и перейти к учёту').click();
+  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  assert.equal(await button('Экспорт').count(),0);
+  await button('Поставки').waitFor();
+  const importBox=area.locator('summary').getByText('Импорт Excel в журнал',{exact:true}).locator('..');
+  const choose=async file=>{await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);await button('Предпросмотр',importBox).click();};
+  await importBox.locator('summary').click();
+  await context.setOffline(true);
+  await choose(workbook([production]));
+  await importBox.getByText('Нет связи с сервером. Повторите попытку.').waitFor();
+  await context.setOffline(false);
+  await choose(workbook([production,production,['export','2026-03-04','Вывоз','','1','Экспорт XLSX']]));
+  await importBox.getByText('Дубль операции в журнале или файле.').waitFor();
+  await checkIntakeWidths(page,importBox.getByLabel('Книга Excel (.xlsx)'));
+  await importBox.getByText('Операция недоступна для выбранных видов деятельности.').waitFor();
+  assert.equal(await button('Подтвердить импорт',importBox).count(),0);
+  const supply=['eaeu','2026-04-04','Поставка XLSX','6301100000','20','ДТ XLSX'];
+  await choose(workbook([production,supply],[payment]));
+  await button('Отменить импорт',importBox).click();
+  assert.equal((await readState()).state.operations.length,0);
+  const pending=page.waitForResponse(response=>response.url().includes('/api/journal-import?'));
+  await button('Предпросмотр',importBox).click();
+  const proof=(await (await pending).json()).proof;
+  await button('Подтвердить импорт',importBox).click();
+  await page.getByText('Импортировано операций: 3.').waitFor();
+  assert.equal(await button('Подтвердить импорт',importBox).count(),0,'Confirmed preview must not remain actionable');
+  const headers=await sessionHeaders(page);
+  const replay=await page.request.post(new URL('./api/journal-import?scenario=training&year=2026',base).href,
+   {headers,data:{name:'Журнал.xlsx',file:workbook([production,supply],[payment]).buffer.toString('base64'),proof}});
+  assert.equal(replay.status(),409);
+  await page.reload();
+  await area.getByText('2026-03-04 · Накладная XLSX').waitFor();
+  const operation=area.locator('article').filter({hasText:'Накладная XLSX'});
+  const fileLink=operation.getByRole('link',{name:'Журнал.xlsx'});
+  const originalUrl=new URL(await fileLink.getAttribute('href'),base).href;
+  const original=await page.request.get(originalUrl,{headers});
+  assert.deepEqual(await original.body(),workbook([production,supply],[payment]).buffer);
+  const foreign=await browser.newPage();
+  await foreign.goto(base);
+  const foreignState=new URL('./api/state?scenario=training&year=2026',base).href;
+  const foreignHeaders=await sessionHeaders(foreign);
+  assert.notDeepEqual(foreignHeaders,headers);
+  const {state:empty}=await (await foreign.request.get(foreignState,{headers:foreignHeaders})).json();
+  const saved=await foreign.request.put(foreignState,{headers:foreignHeaders,data:{name:'ООО Другая организация',grossKg:'0',version:empty.version,
+   profileDetails:{inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Испытательный адрес',
+    preparerName:'Эколог',activities:['production']}}});
+  assert.equal(saved.status(),200);
+  assert.equal((await foreign.request.get(originalUrl,{headers:foreignHeaders})).status(),404);
+  await foreign.close();
+  await button('История изменений',operation).click();
+  await area.getByRole('cell',{name:'Накладная XLSX'}).waitFor();
+  await importBox.locator('summary').click();
+  await choose(workbook([production]));
+  await importBox.getByText('Дубль операции в журнале или файле.').waitFor();
+  await go('organization');
+  await area.locator('input[value=eaeu]').uncheck();
+  await button('Сохранить и перейти к учёту').click();
+  await button('Поставки').click();
+  await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
+  await button('＋ Добавить').click();
+  assert.deepEqual(await area.locator('select[name=type] option').evaluateAll(options=>options.map(option=>option.value)),['production']);
+  await button('Отмена').click();
+  await go('overview');
+  const period=area.getByLabel('Отчётный год');
+  await context.setOffline(true);
+  await period.selectOption('2027');
+  await page.locator('#status').getByText('Нет связи с сервером. Отчётный год не изменён.').waitFor();
+  assert.equal(await period.inputValue(),'2026');
+  await context.setOffline(false);
+  await period.selectOption('2027');
+  await area.getByText(/2028 г\./).first().waitFor();
+  await go('accounting');
+  await button('Поставки').click();
+  await area.getByText('Операций по выбранным условиям нет.').waitFor();
+  await go('overview');
+  await area.getByLabel('Отчётный год').selectOption('2026');
+  await area.getByText(/2027 г\./).first().waitFor();
+  await go('accounting');
+  await button('Поставки').click();
+  const historicalSupply=area.locator('article').filter({hasText:'ДТ XLSX'});
+  await button('Изменить',historicalSupply).click();
+  await area.getByRole('textbox',{name:'Наименование'}).fill('Правка, которую отменили');
+  await button('Отмена').click();
+  await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
+  await button('Архивировать',historicalSupply).click();
+  await button('Отмена').click();
+  await button('Архивировать',historicalSupply).click();
+  await button('Подтвердить архивирование').click();
+  await button('Журнал').click();
+  await area.getByRole('checkbox',{name:'Показать архивные операции'}).check();
+  await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
+  await go('calculation');
+  await area.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();
+  await area.getByText(/450 кг/).first().waitFor();
+  await go('reports');
+  await area.getByRole('heading',{name:'РОП-Отчётность'}).waitFor();
+  const reportState=await readState();
+  assert.ok(reportState.forms.includes('PP741_APP1'),JSON.stringify({
+   forms:reportState.forms,issues:reportState.calculation.issues,warning:reportState.calculation.reportWarning
+  }));
+  await area.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
+  await button('Подготовить черновик').click();
+  await area.getByRole('heading',{name:'История черновиков'}).waitFor();
+  const download=page.waitForEvent('download');
+  await area.getByRole('link',{name:'HTML',exact:true}).first().click();
+  assert.match((await download).suggestedFilename(),/\.html$/);
+ }finally{await browser.close();}
+});
+
+test('Twenty batches of 500, concurrent tabs, lost response and journal performance',{timeout:150000},async t=>{
+ const browser=await chromium.launch(process.env.MIRLEX_CHROMIUM_BINARY?{executablePath:process.env.MIRLEX_CHROMIUM_BINARY}:undefined);
+ try{
+  const context=await browser.newContext({viewport:{width:1200,height:800}});
+  const first=await context.newPage();
+  first.setDefaultTimeout(15000);
+  await first.goto(base);
+  await first.locator('#scenario').selectOption('training');
+  const firstArea=first.locator('#workspace');
+  for(const [name,value] of Object.entries({name:'ООО Большой журнал',inn:'0199999992',kpp:'987654321',
+   ogrn:'1260199999993',address:'Испытательный адрес',preparerName:'Эколог',legalForm:'ООО',
+   registrationDocument:'Лист записи',okved:'13.92',okato:'12345678',oktmo:'12345678',
+   phone:'+70000000000',preparerPosition:'Эколог'}))await firstArea.locator('[name="'+name+'"]').fill(value);
+  await firstArea.locator('[value=production]').check();
+  await firstArea.locator('[value=packaging]').check();
+  await firstArea.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+  await firstArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await firstArea.getByRole('button',{name:'Платежи',exact:true}).click();
+  await firstArea.getByRole('button',{name:'＋ Добавить',exact:true}).click();
+  const amount=firstArea.locator('[name=quantity]');
+  await amount.fill('99999999.99');
+  assert.equal(await amount.evaluate(input=>input.checkValidity()),true);
+  await amount.fill('100000000');
+  assert.equal(await amount.evaluate(input=>input.validity.rangeOverflow),true);
+  await firstArea.getByRole('button',{name:'Отмена',exact:true}).click();
+  await firstArea.getByRole('button',{name:'Журнал',exact:true}).click();
+  const second=await context.newPage();
+  second.setDefaultTimeout(15000);
+  await second.goto(base);
+  await second.locator('#scenario').selectOption('training');
+  await second.locator('[data-section=accounting]').click();
+  const importBox=page=>page.locator('summary').getByText('Импорт Excel в журнал',{exact:true}).locator('..');
+  for(const page of [first,second])await importBox(page).locator('summary').click();
+
+  const metrics={};
+  async function measure(key,operation){
+   const start=performance.now();
+   await operation();
+   metrics[key]=Math.round(performance.now()-start);
+  }
+  const batch=(offset,length)=>workbook(Array.from({length},(_,index)=>{
+   const n=String(offset+index+1).padStart(4,'0');
+   return ['production','2026-03-01','Одеяла','13.92.11.110','10','Накладная '+n];
+  }));
+  async function preview(page,file){
+   const box=importBox(page);
+   await box.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);
+   await box.getByRole('button',{name:'Предпросмотр',exact:true}).click();
+  }
+  const confirmed=page=>importBox(page).getByRole('button',{name:'Подтвердить импорт',exact:true});
+  await preview(first,batch(0,501));
+  await importBox(first).getByText(/В книге больше 500 строк операций/).waitFor();
+  assert.equal(await confirmed(first).count(),0);
+  await measure('preview500',async()=>{
+   await preview(first,batch(0,500));
+   await confirmed(first).waitFor();
+  });
+  const box=importBox(first);
+  await box.getByRole('button',{name:'Следующие строки'}).click();
+  await box.getByText('Строки предпросмотра 51–100 из 500').waitFor();
+  assert.equal(await box.getByRole('cell',{name:'Накладная 0051',exact:true}).count(),1);
+  assert.equal(await box.getByRole('row').count(),51);
+  await checkIntakeWidths(first,box.getByLabel('Книга Excel (.xlsx)'));
+  await preview(second,batch(500,500));
+  await confirmed(second).waitFor();
+  await measure('commit500',async()=>{
+   await confirmed(first).evaluate(control=>{control.click();control.click();});
+   await first.locator('#status').getByText('Импортировано операций: 500.').waitFor();
+  });
+  await confirmed(second).click();
+  await importBox(second).getByText('Журнал изменился. Откройте предпросмотр заново.').waitFor();
+  await preview(second,batch(500,500));
+
+  const persisted=Promise.withResolvers();
+  await second.route('**/api/journal-import?*',async route=>{
+   if(!route.request().postDataJSON().proof){await route.continue();return;}
+   try{
+    const cookie=(await context.cookies()).find(item=>item.name==='mirlex_demo');
+    const response=await route.fetch({headers:{...await route.request().allHeaders(),cookie:'mirlex_demo='+cookie.value}});
+    persisted.resolve({status:response.status(),body:await response.json()});
+    await route.abort('failed');
+   }catch(error){persisted.reject(error);}
+  });
+  await confirmed(second).click();
+  assert.deepEqual(await persisted.promise,{status:200,body:{count:500}});
+  await importBox(second).getByText('Нет связи с сервером. Повторите попытку.').waitFor();
+  await second.close();
+  const cookie=(await context.cookies()).find(item=>item.name==='mirlex_demo');
+  assert.ok(cookie?.value);
+  const headers={Cookie:'mirlex_demo='+cookie.value};
+  const api=(resource,options={})=>fetch(new URL('./api/'+resource,base),{...options,
+   headers:{...headers,'Content-Type':'application/json'}});
+  const importRoute='journal-import?scenario=training&year=2026';
+  const post=data=>api(importRoute,{method:'POST',body:JSON.stringify(data)});
+  await measure('18AdditionalBatches',async()=>{
+   for(let offset=1000;offset<10000;offset+=500){
+    const fixture=batch(offset,500);
+    const data={name:'Партия '+offset+'.xlsx',file:fixture.buffer.toString('base64')};
+    const prepared=await post(data);
+    assert.equal(prepared.status,200);
+    const {proof,summary}=await prepared.json();
+    assert.equal(summary.valid,500);
+    assert.ok(proof);
+    const committed=await post({...data,proof});
+    assert.equal(committed.status,200,await committed.clone().text());
+    assert.equal((await committed.json()).count,500);
+   }
+  });
+  const replayFixture=batch(0,500);
+  const replay=await post({name:'Другая копия.xlsx',file:replayFixture.buffer.toString('base64')});
+  assert.equal((await replay.json()).proof,null);
+  const readState=()=>first.evaluate(async()=>await (await fetch('./api/state?scenario=training&year=2026')).json());
+  await measure('open10000',async()=>{
+   await first.reload();
+   await firstArea.getByText('2026-03-01 · Накладная 10000',{exact:true}).waitFor();
+  });
+  const snapshot=await readState();
+  assert.equal(snapshot.state.operations.length,10000);
+  assert.equal(new Set(snapshot.state.operations.map(row=>row.reference)).size,10000);
+  assert.equal(snapshot.documents.length,20);
+  const savedOriginals=new Map(snapshot.documents.map(item=>[item.id,item]));
+  for(let offset=0;offset<10000;offset+=500){
+   const {documentId}=snapshot.state.operations[offset];
+   assert.ok(savedOriginals.has(documentId));
+   assert.ok(snapshot.state.operations.slice(offset,offset+500).every(row=>row.documentId===documentId));
+   const original=await api('document?scenario=training&year=2026&version=1&id='+documentId);
+   assert.equal(original.status,200);
+   assert.equal(createHash('sha256').update(Buffer.from(await original.arrayBuffer())).digest('hex'),
+    createHash('sha256').update(batch(offset,500).buffer).digest('hex'));
+  }
+  assert.equal(await firstArea.locator('article').count(),10000);
+  await measure('scroll10000',async()=>{
+   await first.evaluate(async()=>{
+    window.scrollBy(0,2000);
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   });
+   assert.ok(await first.evaluate(()=>scrollY)>0);
+  });
+  const search=firstArea.getByRole('searchbox');
+  await measure('search10000',async()=>{
+   await search.fill('Накладная 10000');
+   await firstArea.getByText('2026-03-01 · Накладная 10000',{exact:true}).waitFor();
+   assert.equal(await firstArea.locator('article').count(),1);
+  });
+  const dateFilter=firstArea.getByLabel('Дата с');
+  await measure('filter10000',async()=>{
+   await dateFilter.fill('2026-04-01');
+   await firstArea.getByText('Операций по выбранным условиям нет.').waitFor();
+   await dateFilter.fill('');
+  });
+  await measure('edit10000',async()=>{
+   await firstArea.getByRole('button',{name:'Изменить',exact:true}).click();
+   await firstArea.locator('[name=type]').selectOption('packaging');
+   await firstArea.locator('[name=code]').fill('16.24.11.110');
+   await firstArea.locator('[name=quantity]').fill('11');
+   await firstArea.getByRole('button',{name:'Сохранить операцию',exact:true}).click();
+   await first.locator('#status').getByText('Операция сохранена.').waitFor();
+  });
+  const afterEdit=await readState();
+  assert.equal(afterEdit.calculation.requiredKg,30005.25);
+  const changed=afterEdit.state.operations.find(row=>row.reference==='Накладная 10000');
+  assert.deepEqual([changed.type,changed.code,changed.quantity],['packaging','16.24.11.110','11']);
+  assert.equal(changed.documentId,snapshot.state.operations.find(row=>row.reference==='Накладная 10000').documentId);
+  await measure('calculation10000',async()=>{
+   await first.locator('[data-section=calculation]').click();
+   await firstArea.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();
+  });
+  await first.locator('[data-section=reports]').click();
+  await firstArea.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
+  await measure('reportAndDownload10000',async()=>{
+   const saved=first.waitForResponse(response=>response.url().includes('form=PP741_APP1')&&response.request().method()==='POST');
+   await firstArea.getByRole('button',{name:'Подготовить черновик'}).click();
+   const response=await saved;
+   assert.equal(response.status(),201);
+   const report=await response.json();
+   const gross=report.prepared.draft.tables.flatMap(table=>table.rows)
+    .reduce((sum,row)=>sum+Number(row.cells.find(cell=>cell.key==='grossKg')?.value??0),0);
+   assert.equal(gross,100001);
+   await firstArea.getByRole('heading',{name:'История черновиков'}).waitFor();
+   const download=first.waitForEvent('download');
+   await firstArea.getByRole('link',{name:'HTML',exact:true}).first().click();
+   assert.match((await download).suggestedFilename(),/\.html$/);
+  });
+  const extra=batch(10000,1);
+  const overflow=await post({name:'Лишняя строка.xlsx',file:extra.buffer.toString('base64')});
+  const limit=await overflow.json();
+  assert.equal(limit.proof,null);
+  assert.match(limit.issue,/10000 операций/);
+  assert.equal((await readState()).state.operations.length,10000);
+  t.diagnostic(JSON.stringify({operations:10000,metricsMs:metrics}));
+ }finally{await browser.close();}
+});
+
+test('Sign out and sign back in to the same isolated organization',{timeout:45000,
+ skip:!process.env.MIRLEX_STAGING_DATABASE_URL?'Requires the existing isolated acceptance PostgreSQL':false},async()=>{
+ const {execFileSync,spawn}=await import('node:child_process');
+ const {randomBytes,randomUUID}=await import('node:crypto');
+ const {once}=await import('node:events');
+ const {mkdtemp,rm}=await import('node:fs/promises');
+ const {createServer}=await import('node:https');
+ const {join}=await import('node:path');
+ const {tmpdir}=await import('node:os');
+ const {fileURLToPath}=await import('node:url');
+ const directory=await mkdtemp(join(tmpdir(),'mirlex-auth-fixture-'));
+ let issuer,backend,browser;
+ const organizationId=randomUUID();
+ const issued=new Set();
+ try{
+  const key=join(directory,'private.pem'),cert=join(directory,'test.pem');
+  execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1',
+   '-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'});
+  issuer=createServer({key:await readFile(key),cert:await readFile(cert)},async (req,res)=>{
+   const token=req.headers.authorization?.replace(/^Bearer /,'');
+   const send=(status,value)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(value));};
+   if(req.method==='POST'&&req.url==='/api/test/auth/login'){
+    const chunks=[];
+    for await(const chunk of req)chunks.push(chunk);
+    const credentials=JSON.parse(Buffer.concat(chunks).toString());
+    if(credentials.email!=='stress@example.invalid'||credentials.password!=='synthetic test password')return send(401,{});
+    const next=randomBytes(32).toString('hex');
+    issued.add(next);
+    return send(200,{session_token:next});
+   }
+   if(!issued.has(token))return send(401,{});
+   if(req.url==='/api/test/organizations')return send(200,{organizations:[{id:organizationId}]});
+   if(req.method==='POST'&&req.url==='/api/test/auth/logout'){issued.delete(token);return send(200,{});}
+   return send(404,{});
+  });
+  issuer.listen(0,'127.0.0.1');
+  await once(issuer,'listening');
+  backend=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url)),'--port','0'],{
+   env:{MIRLEX_STAGING_DATABASE_URL:process.env.MIRLEX_STAGING_DATABASE_URL,
+    ...(process.env.MIRLEX_STAGING_SCHEMA?{MIRLEX_STAGING_SCHEMA:process.env.MIRLEX_STAGING_SCHEMA}:{}),
+    MIRLEX_CABINET2_AUTH_ORIGIN:'https://127.0.0.1:'+issuer.address().port,
+    MIRLEX_CABINET2_AUTH_ORGANIZATIONS:organizationId,NODE_EXTRA_CA_CERTS:cert},
+   stdio:['ignore','pipe','pipe']
+  });
+  let logs='';
+  backend.stderr.on('data',data=>{logs=(logs+data).slice(-2000);});
+  const address=await new Promise((resolve,reject)=>{
+   const timeout=setTimeout(()=>reject(Error('Local auth fixture did not start: '+logs)),12000);
+   backend.once('exit',code=>{clearTimeout(timeout);reject(Error('Local auth fixture exited: '+code+' '+logs));});
+   backend.stdout.on('data',data=>{
+    const url=/MIRLEX staging listening on (127[.]0[.]0[.]1:\d+)/.exec(String(data));
+    if(url){clearTimeout(timeout);resolve('http://'+url[1]);}
+   });
+  });
+  browser=await chromium.launch(process.env.MIRLEX_CHROMIUM_BINARY?{executablePath:process.env.MIRLEX_CHROMIUM_BINARY}:undefined);
+  const page=await browser.newPage();
+  page.setDefaultTimeout(7500);
+  await page.goto(address);
+  const area=page.locator('#workspace');
+  async function login(){
+   await area.getByRole('heading',{name:'Вход в MIRLEX'}).waitFor();
+   await area.getByLabel('Электронная почта MIRLEX').fill('stress@example.invalid');
+   await area.getByLabel('Пароль MIRLEX').fill('synthetic test password');
+   await area.getByRole('button',{name:'Войти',exact:true}).click();
+   await page.getByRole('button',{name:'Выйти',exact:true}).waitFor();
+  }
+  await login();
+  for(const [name,value] of Object.entries({name:'ООО Повторный вход',inn:'0199999992',kpp:'987654321',
+   ogrn:'1260199999993',address:'Испытательный адрес',preparerName:'Эколог'}))await area.locator('[name="'+name+'"]').fill(value);
+  await area.locator('[value=production]').check();
+  await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await page.getByRole('button',{name:'Выйти',exact:true}).click();
+  await area.getByRole('heading',{name:'Вход в MIRLEX'}).waitFor();
+  assert.equal(issued.size,0);
+  await login();
+  assert.equal(issued.size,1);
+  await page.locator('[data-section=organization]').click();
+  assert.equal(await area.locator('[name=name]').inputValue(),'ООО Повторный вход');
+ }finally{
+  await browser?.close();
+  if(backend?.exitCode===null){const exited=once(backend,'exit');backend.kill();await exited;}
+  if(issuer?.listening){issuer.closeAllConnections();issuer.close();await once(issuer,'close');}
+  await rm(directory,{force:true,recursive:true});
+ }
+});

@@ -33,6 +33,15 @@ export async function storeActOriginal({pool,session,request,bytes,authorize}={}
  if(!uuid(documentId)||request.documentId!==undefined&&(!Number.isSafeInteger(request.expectedVersion)||request.expectedVersion<1))return deny('DOCUMENT_VERSION_REQUIRED');
  try{return await tx(pool,async c=>{
   if(await authorize(c,s)!==true)return deny('FORBIDDEN');
+  if(request.reuseIdentical===true&&request.documentId===undefined){
+   await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',
+    [JSON.stringify([s.organizationId,s.year,fileName,mime,digest])]);
+   const same=await c.query(`select organization_id,report_year,document_id,version,file_name,mime_type,sha256
+    from mirlex2_act_original where organization_id=$1 and report_year=$2 and file_name=$3 and mime_type=$4 and sha256=$5
+    order by version desc,document_id limit 1`,[s.organizationId,s.year,fileName,mime,digest]);
+   if(same.rowCount)return {status:'STAGING_ORIGINAL_STORED',original:metadata(same.rows[0]),reused:true,
+    officialReportAllowed:false,canFileWithAuthority:false};
+  }
   // Transaction lock also covers the first version when no row exists.
   await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify([s.organizationId,s.year,documentId])]);
   const head=await c.query('select coalesce(max(version),0)::int as version from mirlex2_act_original where organization_id=$1 and report_year=$2 and document_id=$3',[s.organizationId,s.year,documentId]);
