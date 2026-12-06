@@ -93,7 +93,7 @@ export function build1991DeclaredTechnical({procedure,organizationId,year,organi
   copies.push({documentId:a.documentId,version:a.version,name:a.name,sha256:a.sha256,kind:a.kind});
  }
  for(const s of sites){
-  if(!s||!str(s.id)||seen.has(s.id)||s.organizationId!==organizationId||!str(s.address)||!/^\d{8}(?:\d{3})?$/.test(s.oktmo||'')||!Array.isArray(s.equipment)||!s.equipment.length||!Array.isArray(s.materials)||!s.materials.length||!Array.isArray(s.products)||!s.products.length||[...s.materials,...s.products].some(x=>!x||!str(x.name)||!code(x.okpd2))||typeof s.licenseRequired!=='boolean'||s.licenseRequired&&(!Array.isArray(s.licenseRegistryNumbers)||!s.licenseRegistryNumbers.length||!s.licenseRegistryNumbers.every(str)))return bad('SITE_SCOPE_REQUIRED');
+  if(!s||!str(s.id)||seen.has(s.id)||s.organizationId!==organizationId||!str(s.address)||!/^\d{8}(?:\d{3})?$/.test(s.oktmo||'')||!Array.isArray(s.equipment)||!s.equipment.length||!Array.isArray(s.materials)||!s.materials.length||!Array.isArray(s.products)||!s.products.length||[...s.materials,...s.products].some(x=>!x||!str(x.name)||!code(x.okpd2))||typeof s.licenseRequired!=='boolean'||s.licenseRequired&&(!Array.isArray(s.licenseRegistryNumbers)||!s.licenseRegistryNumbers.every(str)))return bad('SITE_SCOPE_REQUIRED');
   seen.add(s.id);
   const items=[];
   for(const e of s.equipment){
@@ -104,6 +104,7 @@ export function build1991DeclaredTechnical({procedure,organizationId,year,organi
  }
  const required=['equipmentTechnicalDocuments','processDocumentation','secondaryMaterialCharacteristics','operatingModesHoursAndStaff','productSpecifications','staffList','premisesRightsOrEgrnReferences'];
  const missingAttachments=required.filter(k=>!copies.some(a=>a.kind===k));
+ // An applicant may save an incomplete draft without a registry number. This is not a licence verification.
  // A required licence cannot be silently omitted from the applicant's dossier.
  // Registry numbers are applicant declarations, not independently verified evidence.
  if(cleanSites.some(s=>s.licenseRequired)&&!copies.some(a=>a.kind==='licensesIfRequiredAndNotInRegistry'))missingAttachments.push('licensesIfRequiredAndNotInRegistry');
