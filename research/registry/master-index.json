@@ -1282,6 +1282,17 @@
       "status": "RESEARCH_ONLY_OFFICIAL_SC_ACT_VERIFIED_ENGINE_PENDING",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-07-water001-baltptitseprom-graevka-cassation.json",
+      "cards": 1,
+      "existing_id": true,
+      "ids": [
+        "IND-WATER-001"
+      ],
+      "status": "RESEARCH_ONLY",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
