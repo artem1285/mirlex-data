@@ -1238,6 +1238,17 @@
       "status": "RESEARCH_ONLY_PRIMARY_PROSECUTOR_NEWS_VERIFIED_ENGINE_LIVE_PENDING",
       "source_radar": "Жёсткий радар MIRLEX",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-06-water001-agidel-wwtp-pec-discharge-prosecutor.json",
+      "cards": 1,
+      "existing_id": "IND-WATER-001",
+      "ids": [
+        "IND-WATER-001"
+      ],
+      "status": "RESEARCH_ONLY_PRIMARY_PROSECUTOR_NEWS_VERIFIED_ENGINE_LIVE_PENDING",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
