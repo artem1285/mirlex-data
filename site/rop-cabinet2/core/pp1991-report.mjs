@@ -32,7 +32,7 @@ export function build1991ProductionDraft({procedure,organizationId,year,organiza
  }
  for(const r of rows){const g=groups.get(r.productKey),ratio=fraction(g.eligible,g.raw),field=procedure==='ROP'?'secondaryShareRatio':'secondaryShare';result.push({id:r.id,sourceRefs:[r.sourceLineId],productKey:r.productKey,cells:columns.map(c=>({...c,value:c.key===field?ratio:r[c.key]??null}))});}
  }catch{return bad('INVALID_MATERIAL_MASS');}
- return {status:'STAGING_APPLICATION_DRAFT',formId:'PP1991_'+procedure+'_APP1',organizationId,year,applicationDate,organization:profile,technicalConfirmation:{registryNumber:technicalConfirmation.registryNumber,reference:technicalConfirmation.reference},tables:[{table:1,columns,rows:result}],attachments,source,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ return {status:'STAGING_APPLICATION_DRAFT',formId:'PP1991_'+procedure+'_PRODUCTION',organizationId,year,applicationDate,organization:profile,technicalConfirmation:{registryNumber:technicalConfirmation.registryNumber,reference:technicalConfirmation.reference},tables:[{table:1,columns,rows:result}],attachments,source,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
 export function build1991TechnicalDraft({procedure,organizationId,organization,applicationDate,sites,assessmentMode,remoteAssessmentCapability,attachments,registryExemption,serverEvidenceVerified}={}){
  const profile=reportOrganization(organization,organizationId);
