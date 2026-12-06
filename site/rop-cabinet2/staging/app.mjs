@@ -1956,6 +1956,10 @@ function technicalDossierEditor(lockedProcedure){
   attachmentReview.replaceChildren(node('p',missing.length?'Не приложены основные документы ('+missing.length+'):':'Все основные категории документов выбраны. Проверка содержания и подлинности не выполнена.'));
   if(missing.length){const names=new Map(attachmentKinds);attachmentReview.append(node('p',missing.map(key=>names.get(key)||key).join('; ')));}
   if(duplicates.size)attachmentReview.append(node('p','Одна версия оригинала выбрана несколько раз ('+duplicates.size+'). Для каждого приложения выберите отдельный оригинал или версию. Сервер отклонит повтор.'));
+  const licenseSites=siteRows.map(row=>row.read()).filter(site=>site.licenseRequired);
+  const noNumbers=licenseSites.filter(site=>!Array.isArray(site.licenseRegistryNumbers)||!site.licenseRegistryNumbers.length);
+  if(noNumbers.length)attachmentReview.append(node('p','Не указаны реестровые номера лицензий для площадок: '+noNumbers.map(site=>site.address||site.id).join('; ')+'. Черновик можно сохранить, но это не проверка лицензий.'));
+  if(licenseSites.length&&!selectedKinds.has('licensesIfRequiredAndNotInRegistry'))attachmentReview.append(node('p','Не приложен документ категории «Лицензии (при необходимости)». Наличие номера в форме не подтверждает лицензию.'));
   save.disabled=savingTechnical||loadingTechnical||duplicates.size>0;
  };
  attachments.addEventListener('change',reviewAttachments);
@@ -1980,7 +1984,8 @@ function technicalDossierEditor(lockedProcedure){
      current.history.unshift({report_id:formId,version:saved.revision.version,created_at:saved.revision.created_at??new Date().toISOString()});
     }
     refreshVersions();versions.value=String(saved.revision.version);showTechnicalExports();
-    status.textContent='Сохранена версия '+saved.revision.version+'. Можно продолжить редактирование; следующее сохранение создаст новую версию. Недостающих основных приложений: '+saved.prepared.draft.fields.missingAttachments.length+'.';
+    const gaps=saved.prepared.draft.fields;
+    status.textContent='Сохранена версия '+saved.revision.version+'. Можно продолжить редактирование; следующее сохранение создаст новую версию. Недостающих приложений: '+gaps.missingAttachments.length+'; площадок без реестровых номеров лицензий: '+(gaps.missingLicenseRegistrySiteIds??[]).length+'. Это черновик, не ведомственное подтверждение.';
    }
   }catch(error){if(sameScope())showError(error);}finally{
    // Reapply attachment validation after the request: a failed save must not
