@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-06",
+  "updated_on": "2026-12-07",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1258,6 +1258,17 @@
         "IND-STORM-001"
       ],
       "status": "RESEARCH_ONLY",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-07-site001-nvos-recategorization-97290.json",
+      "cards": 1,
+      "existing_id": "IND-SITE-001",
+      "ids": [
+        "IND-SITE-001"
+      ],
+      "status": "RESEARCH_ONLY_OFFICIAL_RPN_INDEXED_NEWS_VERIFIED_ENGINE_LIVE_PENDING",
       "source_radar": "Жёсткий радар MIRLEX",
       "expert_target": "ECO_EXPERT"
     }
