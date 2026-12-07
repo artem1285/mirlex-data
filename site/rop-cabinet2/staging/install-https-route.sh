@@ -109,8 +109,15 @@ fi
 # --resolve keeps TLS certificate and Host verification enabled.
 https_local=(--noproxy '*' --resolve core.mirlex.pro:443:127.0.0.1)
 step=probe
-status=$(curl "${https_local[@]}" --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
-[[ "$status" == 200 ]] || fail "HTTPS route returned $status"
+# NGINX reload is asynchronous: the first request can still reach the old 404 route.
+# Keep TLS verification enabled and retry only a bounded number of times.
+status=
+for attempt in {1..10}; do
+ status=$(curl "${https_local[@]}" --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 10 https://core.mirlex.pro/rop-cabinet2/) || status=curl-error
+ [[ "$status" == 200 ]] && break
+ [[ "$attempt" == 10 ]] || sleep 1
+done
+[[ "$status" == 200 ]] || fail "HTTPS route returned $status after 10 attempts"
 step=probe-assets
 for asset in app.mjs style.css organization-requisites.mjs guide.mjs auth-entry auth-entry.mjs; do
  code=$(curl "${https_local[@]}" -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro/rop-cabinet2/$asset")
@@ -126,10 +133,46 @@ step=probe-headers
 headers=$(curl "${https_local[@]}" -fsS -D - -o /dev/null --max-time 10 https://core.mirlex.pro/rop-cabinet2/)
 printf '%s' "$headers" | grep -qi 'frame-ancestors https://mirlex.pro' || fail 'Tilda framing policy missing'
 
+# A 401 is safe only when the existing HTTPS NGINX location retains
+# loopback-only allow/deny rules. A backend-generated 401 alone is insufficient.
+protected_location() {
+ local uri=$1
+ nginx -T 2>/dev/null | python3 -c '
+import re,sys
+uri=sys.argv[1]
+config=sys.stdin.read()
+# Inspect only the HTTPS core.mirlex.pro server, not a different vhost.
+servers=re.finditer(r"\\bserver\\s*\\{",config)
+for match in servers:
+    depth=1; end=match.end()
+    while depth and end<len(config):
+        if config[end]=="{": depth+=1
+        elif config[end]=="}": depth-=1
+        end+=1
+    block=config[match.end():end-1]
+    if not re.search(r"\\bserver_name\\s+[^;]*\\bcore\\.mirlex\\.pro\\b",block) or not re.search(r"\\blisten\\s+[^;]*\\b443\\b[^;]*\\bssl\\b",block):
+        continue
+    for loc in re.finditer(r"\\blocation\\s+(?:\\^~\\s+|=\\s+)?(/auth/|/api/test/)\\s*\\{",block):
+        if loc.group(1)!=uri: continue
+        depth=1; pos=loc.end()
+        while depth and pos<len(block):
+            if block[pos]=="{": depth+=1
+            elif block[pos]=="}": depth-=1
+            pos+=1
+        body=block[loc.end():pos-1]
+        if re.search(r"\\ballow\\s+127\\.0\\.0\\.1\\s*;",body) and re.search(r"\\bdeny\\s+all\\s*;",body):
+            sys.exit(0)
+sys.exit(1)
+' "$uri"
+}
 # Verify direct API and auth routes have NOT been exposed by the new location.
 for uri in /auth/ /api/test/; do
  code=$(curl "${https_local[@]}" -sS -o /dev/null -w '%{http_code}' --max-time 10 "https://core.mirlex.pro$uri")
- [[ "$code" == 403 || "$code" == 404 ]] || fail "Protected route $uri returned $code"
+ if [[ "$code" == 401 ]]; then
+  protected_location "$uri" || fail "Protected route $uri returned 401 without verified loopback allow/deny"
+ else
+  [[ "$code" == 403 || "$code" == 404 ]] || fail "Protected route $uri returned $code"
+ fi
 done
 rollback_needed=0
 step=complete
