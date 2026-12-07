@@ -731,7 +731,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(balance?.result?.status!=='STAGING_DECLARED_MATERIAL_BALANCE')return reply(res,422,balance?.result??{status:'BLOCKED',reason:'MATERIAL_BALANCE_REQUIRED'});
     const result=build1991DeclaredProduction({procedure,organizationId,year,organization:reportingProfile,
      applicationDate:input.applicationDate,balance:balance.result,
-     technicalRevision:{formId:technicalFormId,version:input.technicalVersion},attachments:copies});
+     technicalRevision:{formId:technicalFormId,version:input.technicalVersion,digest:technical.revision?.digest},attachments:copies});
     if(result.status!=='STAGING_DECLARED_PRODUCTION_DRAFT')return reply(res,422,result);
     const journalSources=await reportJournalSources({pool,organizationId,year,operations:scopedOperations,sourceIds:balance.sourceIds});
     const saved=await saveDeclaredProductionStatement({session,request:{...request,sourceIds:balance.sourceIds},
