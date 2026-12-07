@@ -111,3 +111,40 @@ export function build1991DeclaredTechnical({procedure,organizationId,year,organi
  const missingLicenseRegistrySiteIds=cleanSites.filter(s=>s.licenseRequired&&!s.licenseRegistryNumbers.length).map(s=>s.id);
  return {status:'STAGING_DECLARED_TECHNICAL_DRAFT',formId:'PP1991_'+procedure+'_TECHNICAL',organizationId,year,organization:profile,applicationDate,fields:{sites:cleanSites,assessmentMode,remoteAssessmentCapability:assessmentMode==='remote'?true:null,missingAttachments,missingLicenseRegistrySiteIds,registryExemption:null},attachments:copies,source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresOfficialLayoutReview:true,requiresTechnicalConfirmation:true};
 }
+
+
+/**
+ * Applicant's production statement assembled only from a separately validated
+ * declared balance. Neither a technical dossier nor a registry number is
+ * treated as an authority decision or permission to apply a coefficient.
+ */
+export function build1991DeclaredProduction({procedure,organizationId,year,organization,applicationDate,balance,technicalRevision,attachments=[]}={}){
+ const profile=reportOrganization(organization,organizationId);
+ const formId='PP1991_'+procedure+'_PRODUCTION';
+ if(!profile||!profile.roles.includes('producer')||!Object.hasOwn(keys,procedure)||
+    !Number.isInteger(year)||year<2026||year>2030||!date(applicationDate)||
+    applicationDate<'2026-09-01'||Number(applicationDate.slice(0,4))!==year||
+    balance?.status!=='STAGING_DECLARED_MATERIAL_BALANCE'||
+    balance.formId!=='PP1991_'+procedure+'_APP1'||balance.organizationId!==organizationId||
+    balance.year!==year||!Array.isArray(balance.productBalances)||!balance.productBalances.length||
+    !Array.isArray(balance.tables?.[0]?.rows)||!balance.tables[0].rows.length||
+    !technicalRevision||technicalRevision.formId!=='PP1991_'+procedure+'_TECHNICAL'||
+    !Number.isSafeInteger(technicalRevision.version)||technicalRevision.version<1||
+    !Array.isArray(attachments)||attachments.length>100)
+   return bad('PRODUCTION_DECLARATION_CONTEXT');
+ const refs=new Set(),copies=[];
+ for(const a of attachments){
+  if(!a||a.organizationId!==organizationId||!str(a.documentId)||!Number.isSafeInteger(a.version)||a.version<1||
+     !str(a.name)||!str(a.kind)||!(/^[a-f0-9]{64}$/.test(a.sha256||'')))return bad('PRODUCTION_ATTACHMENT_SCOPE');
+  const key=a.documentId+':'+a.version;
+  if(refs.has(key))return bad('DUPLICATE_PRODUCTION_ATTACHMENT');
+  refs.add(key);copies.push({documentId:a.documentId,version:a.version,name:a.name,kind:a.kind,sha256:a.sha256});
+ }
+ return {status:'STAGING_DECLARED_PRODUCTION_DRAFT',formId,organizationId,year,organization:profile,
+  applicationDate,technicalDossier:{formId:technicalRevision.formId,version:technicalRevision.version},
+  materialBalanceFormId:balance.formId,productBalances:balance.productBalances,
+  tables:balance.tables,attachments:copies,source,
+  officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,
+  requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true,
+  warning:'Заявление заявителя: сведения и право на коэффициент ведомством не подтверждены'};
+}
