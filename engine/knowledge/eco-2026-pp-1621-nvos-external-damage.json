@@ -1,0 +1,30 @@
+{
+  "id": "ECO-2026-PP-1621-NVOS-EXTERNAL-DAMAGE",
+  "source_id": "ECO-2026-PP-1621-NVOS-EXTERNAL-DAMAGE",
+  "source_card": "eco-changes/registry/ECO-2026-PP-1621-NVOS-EXTERNAL-DAMAGE.json",
+  "source_index": "eco-changes/index.json",
+  "mode": "RESEARCH_ONLY",
+  "status": "RESEARCH_ONLY_OFFICIAL_PORTAL_DIRECT_READ_PENDING",
+  "priority": "YELLOW",
+  "legal_status": "ДЕЙСТВУЕТ С 30.11.2026 (по опубликованному полному тексту и реквизитам официальной публикации)",
+  "recorded_at": "2026-12-08",
+  "topic": [
+    "NVOS",
+    "AIR",
+    "WATER",
+    "WASTE",
+    "AUTO_MONITORING"
+  ],
+  "summary": "Дополнительный коэффициент 0 применяется только к превышениям НДВ/НДС/лимитов отходов и отдельным выбросам ПНГ, вызванным установленным внешним воздействием; не ко всей плате НВОС. Для объектов I категории возможно продление на 2 года срока создания САК, истекающего в 2026–2028. Установлены подтверждающие документы и сроки уведомления.",
+  "research_tasks": [
+    "Прямо сверить официальный документ №0001202611300066 на publication.pravo.gov.ru",
+    "Проверить условия и сроки уведомления",
+    "Провести регрессионные тесты перед внедрением"
+  ],
+  "sources": [
+    "https://base.garant.ru/415371399/",
+    "https://www.consultant.ru/document/cons_doc_LAW_550063/"
+  ],
+  "expert_rules_deployed": false,
+  "hard_radar_modified": false
+}
