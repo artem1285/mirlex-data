@@ -12,7 +12,7 @@ const sections=[
  ['organization','Организация'],['overview','Обзор'],['accounting','РОП-Учёт'],
  ['calculation','РОП-Расчёт'],['reports','РОП-Отчётность']
 ];
-const widths=(process.env.MIRLEX_LAYOUT_WIDTHS||'320,390,768,1366,1920').split(',').map(Number);
+const widths=(process.env.MIRLEX_LAYOUT_WIDTHS||'1920,1440,1200,960,640,480,390,320').split(',').map(Number);
 const formats=new Map([[390,'phone'],[768,'tablet'],[1366,'laptop'],[1920,'wide']]);
 const engines={chromium,firefox,webkit};
 const selected=(process.env.MIRLEX_BROWSER_ENGINES||'chromium').split(',');
