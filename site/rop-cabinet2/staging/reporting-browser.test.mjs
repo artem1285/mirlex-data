@@ -617,10 +617,11 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
   await app.area.getByText('Паспорт линии.pdf',{exact:true}).waitFor();
   const original=(await app.state()).documents.find(d=>d.name==='Паспорт линии.pdf');
   await app.go('reports');
-  const card=app.area.locator('details.mx-report').filter({has:app.page.locator('summary').getByText('Подтверждение возможности производства',{exact:true})});
   for(const procedure of ['ROP','SHARE']){
+   const reportTitle=procedure==='ROP'?'Подтверждение использования вторсырья для РОП':'Подтверждение доли вторичного сырья';
+   const card=app.area.locator('details.mx-report').filter({has:app.page.locator('summary').getByText(reportTitle,{exact:true})});
    if(await card.getAttribute('open')===null)await card.locator('summary').click();
-   await card.locator('select[name=technicalProcedure]').selectOption(procedure);
+   assert.equal(await card.locator('select[name=technicalProcedure]').inputValue(),procedure);
    await card.locator('input[name=technicalDate]').fill('2026-12-01');
    await card.locator('select[name=technicalMode]').selectOption(procedure==='ROP'?'onsite':'remote');
    if(procedure==='SHARE')await card.getByLabel('Техническая возможность дистанционной оценки').check();
