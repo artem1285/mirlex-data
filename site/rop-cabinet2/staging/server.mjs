@@ -712,7 +712,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(await authorize(technicalScope)!==true)throw blocked('FORBIDDEN',403);
     const technical=await database.readSavedRevision(technicalScope);
     if(technical?.prepared?.draft?.status!=='STAGING_DECLARED_TECHNICAL_DRAFT'||
-       technical.prepared.draft.formId!==technicalFormId)throw blocked('TECHNICAL_DOSSIER_REQUIRED',422);
+       technical.prepared.draft.formId!==technicalFormId||
+       technical.prepared.draft.organizationId!==organizationId||
+       technical.prepared.draft.year!==year||
+       technical.prepared.draft.applicationDate>input.applicationDate)
+      throw blocked('TECHNICAL_DOSSIER_REQUIRED',422);
     const copies=[];
     for(const a of input.attachments){
      if(!a||!uuid.test(a.documentId??'')||!Number.isSafeInteger(a.version)||a.version<1||
