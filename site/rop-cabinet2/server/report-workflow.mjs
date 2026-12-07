@@ -106,3 +106,21 @@ export async function saveDeclaredTechnicalDossier({session,request,result,autho
   officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
  return persistPreparedReport({session,request,prepared,database});
 }
+
+
+export async function saveDeclaredProductionStatement({session,request,result,authorize,database,journalSources}={}){
+ const {organizationId,year,reportId,formId,sourceIds}=request??{};
+ if(session?.authenticated!==true||!id(session.subjectId)||!id(organizationId)||reportId!==formId||
+    !/^PP1991_(ROP|SHARE)_PRODUCTION$/.test(formId)||!Array.isArray(sourceIds)||!sourceIds.length||
+    !sourceIds.every(id)||new Set(sourceIds).size!==sourceIds.length||
+    result?.status!=='STAGING_DECLARED_PRODUCTION_DRAFT'||result.organizationId!==organizationId||
+    result.year!==year||result.formId!==formId||result.publicationAllowed!==false||
+    result.officialReportAllowed!==false||result.canFileWithAuthority!==false||
+    result.requiresTechnicalConfirmation!==true||!Array.isArray(result.tables?.[0]?.rows)||
+    !result.tables[0].rows.length||result.tables[0].rows.some(row=>!sourceIds.includes(row.id)))
+   return deny('REPORT_RESULT_SCOPE');
+ if(await authorize({organizationId,year,reportId,subjectId:session.subjectId,permission:'rop:draft:read'})!==true)return deny('FORBIDDEN');
+ const prepared={status:'STAGING_PREPARED_REPORT',organizationId,year,formId,sourceIds:[...sourceIds].sort(),
+  draft:result,journalSources,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
+ return persistPreparedReport({session,request,prepared,database});
+}
