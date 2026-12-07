@@ -9,8 +9,21 @@ const confirmSession=async()=>{
  return (await result.json()).authenticated===true;
 };
 function enter(){
- if(window.parent===window)location.replace('./');
- else window.parent.postMessage('mirlex:cabinet2:authenticated',new URL(cabinet).origin);
+ if(window.parent===window){location.replace(cabinet);return;}
+ // The published T123 iframe may not install a message listener. Keep the
+ // authenticated session usable without depending on parent-page scripts.
+ window.parent.postMessage('mirlex:cabinet2:authenticated',new URL(cabinet).origin);
+ let link=document.querySelector('#mirlex-open-cabinet');
+ if(!link){
+  link=document.createElement('a');
+  link.id='mirlex-open-cabinet';
+  link.href=cabinet;
+  link.target='_top';
+  link.rel='noopener noreferrer';
+  link.textContent='Перейти в кабинет № 2';
+  status.after(link);
+ }
+ status.textContent='Вход выполнен. Перейдите в кабинет № 2.';
 }
 form.addEventListener('submit',async event=>{
  event.preventDefault();
