@@ -117,7 +117,53 @@
         "expert_target": "ECO_EXPERT",
         "priority": "HIGH_PREAUDIT",
         "score": 85
-      }
+      },
+      "updates": [
+        {
+          "date": "2026-12-02",
+          "status": "RESEARCH_ONLY_OFFICIAL_RPN_NOTICE_VERIFIED",
+          "source": "https://rpn.gov.ru/press/news/rosprirodnadzor_napominaet_o_neobkhodimosti_korrektirovki_svedeniy_v_reestre_obektov_nvos/",
+          "official_facts": {
+            "objects_still_old_category_as_of": "2026-12-01",
+            "total": 97290,
+            "category_I": 3800,
+            "category_II": 25387,
+            "category_III": 68103,
+            "regulator_recommended_submit_by": "2027-03-01",
+            "trigger": "notification in LK after 2026-12-01",
+            "authority_self_correction": "3 months after each notification under PP 830 clause 47, based only on registry data",
+            "risk": "Higher category may be assigned when documents supporting lower category are absent; one-time criteria-change correction cannot be repeated merely on same ground"
+          },
+          "legal_sources": [
+            "ПП РФ 29.05.2026 №636 (effective 2026-09-01)",
+            "ПП РФ 07.05.2022 №830, p.42-47; verify current text before activation",
+            "ФЗ 10.01.2002 №7-ФЗ ст.69.2"
+          ],
+          "physical_chain": "Real technology, capacity, emission and waste operations → relevant PP636 category criteria → documents absent from registry → agency reclassification based on old registry → mismatched category/permit and reporting risk",
+          "red_flag": "Old PP2398 category and no supporting process/equipment evidence submitted",
+          "diagnostic_questions": [
+            "Какую категорию объект получает по ПП №636 с учётом фактической технологии и мощности?",
+            "Какие сведения в реестре устарели и какие регламенты, паспорта оборудования, проекты подтверждают нужный критерий?",
+            "Получено ли уведомление РПН и когда истекают три месяца именно с даты его направления?"
+          ],
+          "expert_target": "ECO_EXPERT",
+          "score": {
+            "rarity": 12,
+            "risk": 24,
+            "repeatability": 20,
+            "commercial_diagnosis": 20,
+            "novelty": 9,
+            "total": 85
+          },
+          "hypotheses": [
+            "HYPOTHESIS_UNVERIFIED: массовая автоматическая корректировка может повлиять на категорию и состав разрешительных обязанностей отдельных объектов"
+          ],
+          "guardrails": [
+            "Do not claim statutory universal deadline 2027-03-01: this is RPN recommendation",
+            "Do not claim expert application before independent live test"
+          ]
+        }
+      ]
     }
   ]
 }
