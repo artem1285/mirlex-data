@@ -1758,32 +1758,110 @@ function productionStatementEditor(procedure){
  const selected=kind,year=workingYear,owner=current.profile.id;
  const sameScope=()=>selected===kind&&year===workingYear&&current?.profile.id===owner;
  const formId='PP1991_'+procedure+'_PRODUCTION';
+ const technicalFormId='PP1991_'+procedure+'_TECHNICAL';
  const dateField=field('Дата заявления о производстве','productionDate',year+'-12-01','date');
  const dateInput=dateField.querySelector('input');dateInput.min=year+'-01-01';dateInput.max=year+'-12-31';
- const versionField=field('Версия сохранённой технической заявки','productionTechnicalVersion','1','number');
- const versionInput=versionField.querySelector('input');versionInput.min='1';versionInput.step='1';
+ const technicalVersions=node('select');
+ technicalVersions.setAttribute('aria-label','Сохранённая версия технической заявки');
+ const versions=node('select');versions.setAttribute('aria-label','Сохранённые заявления о производстве');
+ const attachments=node('div'),attachmentRows=[];
+ const status=node('p');status.setAttribute('aria-live','polite');
+ const exports=node('div');
+ const refresh=()=>{
+  const selectedTechnical=technicalVersions.value,selectedProduction=versions.value;
+  const entries=(current.history??[]);
+  const fill=(element,formId,previous)=>{
+   element.replaceChildren(node('option','Выберите сохранённую версию'));
+   element.firstChild.value='';
+   for(const item of entries.filter(h=>h.report_id===formId)){
+    const option=node('option','Версия '+item.version+' · '+String(item.created_at??'').slice(0,10));
+    option.value=String(item.version);element.append(option);
+   }
+   if([...element.options].some(o=>o.value===previous))element.value=previous;
+  };
+  fill(technicalVersions,technicalFormId,selectedTechnical);
+  fill(versions,formId,selectedProduction);
+ };
+ const showExports=()=>{
+  exports.replaceChildren();
+  if(!versions.value)return;
+  exports.append(node('p','Выгрузка сохранённой версии '+versions.value+' — черновик заявителя, не ведомственное решение.'),
+   ...[['HTML','html'],['XLSX','xlsx'],['XML','xls'],['JSON','json']].map(([label,format])=>
+    link(label,endpoint('report',{form:formId,version:versions.value,format},selected))));
+ };
+ versions.addEventListener('change',showExports);
+ function addAttachment(value={}){
+  const key=value.documentId?value.documentId+':'+value.version:'';
+  const options=current.documents.map(d=>[d.id+':'+d.version,d.name+' · версия '+d.version]);
+  if(key&&!options.some(([k])=>k===key))options.push([key,(value.name||value.documentId)+' · версия '+value.version+' (из сохранённого заявления)']);
+  const document=selectField('productionOriginal',[['','Выберите сохранённый оригинал'],...options],key);
+  const purpose=field('Назначение документа','productionOriginalKind',value.kind||'additional');
+  const item={read:()=>{const [documentId,version]=document.value.split(':');return {documentId,version:Number(version),kind:purpose.querySelector('input').value.trim()};}};
+  const download=link('Скачать оригинал','#');
+  const sync=()=>{
+   const ref=item.read();
+   download.hidden=!ref.documentId||!Number.isSafeInteger(ref.version)||ref.version<1;
+   if(!download.hidden)download.href=endpoint('document',{id:ref.documentId,version:ref.version,year},selected);
+  };
+  document.addEventListener('change',sync);sync();
+  const panel=node('fieldset',null,node('label','Оригинал',document),purpose,download,
+   button('Удалить приложение',()=>{attachmentRows.splice(attachmentRows.indexOf(item),1);panel.remove();}));
+  attachmentRows.push(item);attachments.append(panel);
+ }
+ let busy=false;
  const action=button('Сохранить заявление о производстве',async()=>{
-  if(!sameScope())return;
-  const technicalVersion=Number(versionInput.value);
+  if(!sameScope()||busy)return;
+  const technicalVersion=Number(technicalVersions.value);
+  const copies=attachmentRows.map(r=>r.read());
+  const keys=copies.map(x=>x.documentId+':'+x.version);
   if(!dateInput.validity.valid||!Number.isSafeInteger(technicalVersion)||technicalVersion<1){
-   status.textContent='Укажите дату и номер сохранённой версии технической заявки.';return;
+   status.textContent='Выберите дату и существующую версию технической заявки.';return;
   }
-  action.disabled=true;
+  if(copies.some(x=>!x.documentId||!Number.isSafeInteger(x.version)||x.version<1||!x.kind)||
+     new Set(keys).size!==keys.length){
+   status.textContent='Для каждого приложения выберите отдельную версию оригинала и укажите назначение.';return;
+  }
+  busy=true;const controls=[...form.querySelectorAll('input,select,button')],states=controls.map(c=>[c,c.disabled]);
+  controls.forEach(c=>{c.disabled=true;});
   try{
    const saved=await request(endpoint('report',{form:formId},selected),'POST',{
-    applicationDate:dateInput.value,technicalVersion,attachments:[]
-   });
+    applicationDate:dateInput.value,technicalVersion,attachments:copies
+   },owner);
    if(sameScope()){
-    await load();
-    if(sameScope())status.textContent='Заявление заявителя сохранено, версия '+saved.revision.version+
-     '. Подтверждение Минпромторга и право на коэффициент не установлены.';
+    if(!Array.isArray(current.history))current.history=[];
+    if(!current.history.some(h=>h.report_id===formId&&String(h.version)===String(saved.revision.version)))
+     current.history.unshift({report_id:formId,version:saved.revision.version,created_at:saved.revision.created_at??new Date().toISOString()});
+    refresh();versions.value=String(saved.revision.version);showExports();
+    status.textContent='Сохранена версия '+saved.revision.version+'. Ведомственное подтверждение, коэффициент и зачёт не установлены.';
    }
-  }catch(error){if(sameScope())showError(error);}
-  finally{action.disabled=false;}
+  }catch(error){if(sameScope())status.textContent=error.message||'Ошибка сохранения заявления.';}
+  finally{busy=false;states.forEach(([c,disabled])=>{if(c.isConnected)c.disabled=disabled;});}
  });
- return styled('article','mx-card',null,node('h3',formNames[formId]),
-  node('p','Черновик из текущего материального баланса журнала. Укажите версию ранее сохранённой технической заявки той же процедуры. Ведомственное подтверждение не создаётся.'),
-  dateField,versionField,action);
+ const reopen=button('Открыть сохранённое заявление',async()=>{
+  if(!sameScope()||busy||!versions.value)return;
+  busy=true;const controls=[...form.querySelectorAll('input,select,button')],states=controls.map(c=>[c,c.disabled]);
+  controls.forEach(c=>{c.disabled=true;});
+  try{
+   const version=versions.value;
+   const response=await request(endpoint('report',{form:formId,version,format:'json'},selected));
+   const draft=response?.payload?.prepared?.draft;
+   if(!sameScope())return;
+   if(draft?.status!=='STAGING_DECLARED_PRODUCTION_DRAFT'||draft.formId!==formId||
+      draft.organizationId!==owner||draft.year!==year||!Array.isArray(draft.attachments))
+    throw Error('Сохранённое заявление не соответствует организации, году или процедуре.');
+   dateInput.value=draft.applicationDate;
+   technicalVersions.value=String(draft.technicalDossier?.version??'');
+   attachments.replaceChildren();attachmentRows.splice(0);draft.attachments.forEach(addAttachment);
+   showExports();status.textContent='Открыта версия '+version+'. Следующее сохранение создаст новую редакцию.';
+  }catch(error){if(sameScope())status.textContent=error.message||'Ошибка открытия заявления.';}
+  finally{busy=false;states.forEach(([c,disabled])=>{if(c.isConnected)c.disabled=disabled;});}
+ });
+ const form=styled('article','mx-card',null,node('h3',formNames[formId]),
+  node('p','Черновик из текущего материального баланса журнала. Выберите сохранённую техническую заявку той же процедуры. Приложения — только ранее сохранённые оригиналы. Ведомственное подтверждение не создаётся.'),
+  dateField,node('label','Техническая заявка',technicalVersions),
+  node('h4','Приложения'),attachments,button('Добавить приложение',()=>{if(!busy)addAttachment();}),
+  action,node('label','История заявлений',versions),reopen,exports,status);
+ refresh();showExports();return form;
 }
 
 function technicalDossierEditor(lockedProcedure){
