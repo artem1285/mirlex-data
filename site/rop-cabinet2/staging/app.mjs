@@ -9,7 +9,7 @@ if(root.dataset.authenticatedOnly==='true'){
  for(const option of [...selector.options])if(option.value!=='work')option.remove();
 }else if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
 const sections=[...root.querySelectorAll('[data-section]')];
-const formNames={PP1991_ROP_TECHNICAL:'Техническая заявка · РОП',PP1991_SHARE_TECHNICAL:'Техническая заявка · доля вторсырья',PP1991_ROP_APP1:'Предварительный баланс · понижающий коэффициент РОП',PP1991_SHARE_APP1:'Предварительный баланс · доля вторсырья',PP1486_APP1:'Сведения о декларациях на товары · приложение № 1',PP1486_APP2:'Сведения о CN 23 · приложение № 2',PP1486_APP3:'Сведения о статистических формах · приложение № 3',PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
+const formNames={PP1991_ROP_PRODUCTION:'Заявление о производстве · РОП',PP1991_SHARE_PRODUCTION:'Заявление о производстве · доля вторсырья',PP1991_ROP_TECHNICAL:'Техническая заявка · РОП',PP1991_SHARE_TECHNICAL:'Техническая заявка · доля вторсырья',PP1991_ROP_APP1:'Предварительный баланс · понижающий коэффициент РОП',PP1991_SHARE_APP1:'Предварительный баланс · доля вторсырья',PP1486_APP1:'Сведения о декларациях на товары · приложение № 1',PP1486_APP2:'Сведения о CN 23 · приложение № 2',PP1486_APP3:'Сведения о статистических формах · приложение № 3',PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
 const stateErrors={ORGANIZATION_CONTEXT_CHANGED:'Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',
@@ -1754,6 +1754,38 @@ function prepareReport(id){
  return row;
 }
 
+function productionStatementEditor(procedure){
+ const selected=kind,year=workingYear,owner=current.profile.id;
+ const sameScope=()=>selected===kind&&year===workingYear&&current?.profile.id===owner;
+ const formId='PP1991_'+procedure+'_PRODUCTION';
+ const dateField=field('Дата заявления о производстве','productionDate',year+'-12-01','date');
+ const dateInput=dateField.querySelector('input');dateInput.min=year+'-01-01';dateInput.max=year+'-12-31';
+ const versionField=field('Версия сохранённой технической заявки','productionTechnicalVersion','1','number');
+ const versionInput=versionField.querySelector('input');versionInput.min='1';versionInput.step='1';
+ const action=button('Сохранить заявление о производстве',async()=>{
+  if(!sameScope())return;
+  const technicalVersion=Number(versionInput.value);
+  if(!dateInput.validity.valid||!Number.isSafeInteger(technicalVersion)||technicalVersion<1){
+   status.textContent='Укажите дату и номер сохранённой версии технической заявки.';return;
+  }
+  action.disabled=true;
+  try{
+   const saved=await request(endpoint('report',{form:formId},selected),'POST',{
+    applicationDate:dateInput.value,technicalVersion,attachments:[]
+   });
+   if(sameScope()){
+    await load();
+    if(sameScope())status.textContent='Заявление заявителя сохранено, версия '+saved.revision.version+
+     '. Подтверждение Минпромторга и право на коэффициент не установлены.';
+   }
+  }catch(error){if(sameScope())showError(error);}
+  finally{action.disabled=false;}
+ });
+ return styled('article','mx-card',null,node('h3',formNames[formId]),
+  node('p','Черновик из текущего материального баланса журнала. Укажите версию ранее сохранённой технической заявки той же процедуры. Ведомственное подтверждение не создаётся.'),
+  dateField,versionField,action);
+}
+
 function technicalDossierEditor(lockedProcedure){
  const selected=kind,year=workingYear,owner=current.profile.id;
  const sameScope=()=>selected===kind&&year===workingYear&&current?.profile.id===owner;
@@ -2048,7 +2080,7 @@ function reporting({forms,history,year}){
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
     ...available.map(prepareReport),
-    ...(['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[technicalDossierEditor(key==='share'?'SHARE':'ROP')]:[]),
+    ...(['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[technicalDossierEditor(key==='share'?'SHARE':'ROP'),productionStatementEditor(key==='share'?'SHARE':'ROP')]:[]),
     ...(isWorking()&&available.length<ids.length?reportingSourceNotes(key,ids.filter(id=>!forms.includes(id))):
      available.length||['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
