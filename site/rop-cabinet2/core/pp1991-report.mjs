@@ -130,6 +130,7 @@ export function build1991DeclaredProduction({procedure,organizationId,year,organ
     !Array.isArray(balance.tables?.[0]?.rows)||!balance.tables[0].rows.length||
     !technicalRevision||technicalRevision.formId!=='PP1991_'+procedure+'_TECHNICAL'||
     !Number.isSafeInteger(technicalRevision.version)||technicalRevision.version<1||
+    !/^[a-f0-9]{64}$/.test(technicalRevision.digest??'')||
     !Array.isArray(attachments)||attachments.length>100)
    return bad('PRODUCTION_DECLARATION_CONTEXT');
  const refs=new Set(),copies=[];
@@ -141,7 +142,7 @@ export function build1991DeclaredProduction({procedure,organizationId,year,organ
   refs.add(key);copies.push({documentId:a.documentId,version:a.version,name:a.name,kind:a.kind,sha256:a.sha256});
  }
  return {status:'STAGING_DECLARED_PRODUCTION_DRAFT',formId,organizationId,year,organization:profile,
-  applicationDate,technicalDossier:{formId:technicalRevision.formId,version:technicalRevision.version},
+  applicationDate,technicalDossier:{formId:technicalRevision.formId,version:technicalRevision.version,digest:technicalRevision.digest},
   materialBalanceFormId:balance.formId,productBalances:balance.productBalances,
   tables:balance.tables,attachments:copies,source,
   officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,
