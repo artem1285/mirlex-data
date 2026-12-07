@@ -142,7 +142,7 @@ import re,sys
 uri=sys.argv[1]
 config=sys.stdin.read()
 # Inspect only the HTTPS core.mirlex.pro server, not a different vhost.
-servers=re.finditer(r"\\bserver\\s*\\{",config)
+servers=re.finditer(r"\bserver\s*\{",config)
 for match in servers:
     depth=1; end=match.end()
     while depth and end<len(config):
@@ -150,9 +150,9 @@ for match in servers:
         elif config[end]=="}": depth-=1
         end+=1
     block=config[match.end():end-1]
-    if not re.search(r"\\bserver_name\\s+[^;]*\\bcore\\.mirlex\\.pro\\b",block) or not re.search(r"\\blisten\\s+[^;]*\\b443\\b[^;]*\\bssl\\b",block):
+    if not re.search(r"\bserver_name\s+[^;]*\bcore\.mirlex\.pro\b",block) or not re.search(r"\blisten\s+[^;]*\b443\b[^;]*\bssl\b",block):
         continue
-    for loc in re.finditer(r"\\blocation\\s+(?:\\^~\\s+|=\\s+)?(/auth/|/api/test/)\\s*\\{",block):
+    for loc in re.finditer(r"\blocation\s+(?:\^~\s+|=\s+)?(/auth/|/api/test/)\s*\{",block):
         if loc.group(1)!=uri: continue
         depth=1; pos=loc.end()
         while depth and pos<len(block):
@@ -160,7 +160,7 @@ for match in servers:
             elif block[pos]=="}": depth-=1
             pos+=1
         body=block[loc.end():pos-1]
-        if re.search(r"\\ballow\\s+127\\.0\\.0\\.1\\s*;",body) and re.search(r"\\bdeny\\s+all\\s*;",body):
+        if re.search(r"\ballow\s+127\.0\.0\.1\s*;",body) and re.search(r"\bdeny\s+all\s*;",body):
             sys.exit(0)
 sys.exit(1)
 ' "$uri"
