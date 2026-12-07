@@ -1,4 +1,4 @@
-import {build1991DeclaredBalance,build1991DeclaredTechnical} from '../core/pp1991-report.mjs';
+import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
 import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
@@ -23,7 +23,7 @@ import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
-import {savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,exportSavedReport} from '../server/report-workflow.mjs';
+import {savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,saveDeclaredProductionStatement,exportSavedReport} from '../server/report-workflow.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
@@ -694,6 +694,49 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(req.method==='GET'){
     const output=await exportSavedReport({session,request:{...request,version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},
      authorize,readSavedRevision:database.readSavedRevision});
+    return sendReport(res,output,{preview:url.searchParams.get('preview')==='1'});
+   }
+  }
+  if(working&&url.pathname==='/api/report'&&/^PP1991_(ROP|SHARE)_PRODUCTION$/.test(formId??'')){
+   const procedure=formId.includes('_ROP_')?'ROP':'SHARE';
+   const request={organizationId,year,formId,reportId:formId};
+   if(req.method==='POST'){
+    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+    const input=await body(req,128*1024);
+    if(!input||!Number.isSafeInteger(input.technicalVersion)||input.technicalVersion<1||
+       typeof input.applicationDate!=='string'||!Array.isArray(input.attachments)||input.attachments.length>100)
+     throw blocked('INVALID_INPUT',422);
+    const technicalFormId='PP1991_'+procedure+'_TECHNICAL';
+    const technicalScope={organizationId,year,reportId:technicalFormId,version:input.technicalVersion,
+     subjectId:session.subjectId,permission:'rop:draft:read'};
+    if(await authorize(technicalScope)!==true)throw blocked('FORBIDDEN',403);
+    const technical=await database.readSavedRevision(technicalScope);
+    if(technical?.prepared?.draft?.status!=='STAGING_DECLARED_TECHNICAL_DRAFT'||
+       technical.prepared.draft.formId!==technicalFormId)throw blocked('TECHNICAL_DOSSIER_REQUIRED',422);
+    const copies=[];
+    for(const a of input.attachments){
+     if(!a||!uuid.test(a.documentId??'')||!Number.isSafeInteger(a.version)||a.version<1||
+        a.version>2147483647||typeof a.kind!=='string')throw blocked('INVALID_INPUT',422);
+     const loaded=await readActOriginal({pool,session,authorize:documentAuth,
+      request:{organizationId,year,documentId:a.documentId,version:a.version}});
+     if(loaded.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
+     copies.push({organizationId,documentId:a.documentId,version:a.version,kind:a.kind,
+      name:loaded.original.fileName,sha256:loaded.original.sha256});
+    }
+    const balance=materialDrafts()['PP1991_'+procedure+'_APP1'];
+    if(balance?.result?.status!=='STAGING_DECLARED_MATERIAL_BALANCE')return reply(res,422,balance?.result??{status:'BLOCKED',reason:'MATERIAL_BALANCE_REQUIRED'});
+    const result=build1991DeclaredProduction({procedure,organizationId,year,organization:reportingProfile,
+     applicationDate:input.applicationDate,balance:balance.result,
+     technicalRevision:{formId:technicalFormId,version:input.technicalVersion},attachments:copies});
+    if(result.status!=='STAGING_DECLARED_PRODUCTION_DRAFT')return reply(res,422,result);
+    const journalSources=await reportJournalSources({pool,organizationId,year,operations:scopedOperations,sourceIds:balance.sourceIds});
+    const saved=await saveDeclaredProductionStatement({session,request:{...request,sourceIds:balance.sourceIds},
+     result,authorize,database,journalSources});
+    return reply(res,saved.status==='STAGING_SAVED_REPORT'?201:422,saved);
+   }
+   if(req.method==='GET'){
+    const output=await exportSavedReport({session,request:{...request,version:Number(url.searchParams.get('version')),
+     format:url.searchParams.get('format')},authorize,readSavedRevision:database.readSavedRevision});
     return sendReport(res,output,{preview:url.searchParams.get('preview')==='1'});
    }
   }
