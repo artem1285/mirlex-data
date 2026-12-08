@@ -169,3 +169,7 @@
 #mirlex-cabinet2 .mx-journal-import > .mx-card > label {margin-bottom:6px}
 #mirlex-cabinet2 .mx-import-note {font-size:var(--mx-secondary);color:var(--mx-muted)}
 #mirlex-cabinet2 .mx-journal-import input[type=file] {min-width:0;width:100%}
+
+#mirlex-cabinet2 .mx-requisites-heading {flex-wrap:wrap;gap:.5rem}
+#mirlex-cabinet2 .mx-top > .mx-line {flex-wrap:wrap}
+#mirlex-cabinet2 .mx-assistant {color:#3CB371;border-color:#3CB371;white-space:nowrap}

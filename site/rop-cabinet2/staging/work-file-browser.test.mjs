@@ -97,9 +97,9 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
   assert.equal(await button('Экспорт').count(),0);
   await button('Поставки').waitFor();
-  const importBox=area.locator('summary').getByText('Импорт Excel в журнал',{exact:true}).locator('..');
+  const importBox=area.locator('.mx-journal-import');
   const choose=async file=>{await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);await button('Предпросмотр',importBox).click();};
-  await importBox.locator('summary').click();
+
   await context.setOffline(true);
   await choose(workbook([production]));
   await importBox.getByText('Нет связи с сервером. Повторите попытку.').waitFor();
@@ -144,7 +144,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await foreign.close();
   await button('История изменений',operation).click();
   await area.getByRole('cell',{name:'Накладная XLSX'}).waitFor();
-  await importBox.locator('summary').click();
+
   await choose(workbook([production]));
   await importBox.getByText('Дубль операции в журнале или файле.').waitFor();
   await go('organization');
@@ -233,8 +233,8 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   await second.goto(base);
   await second.locator('#scenario').selectOption('training');
   await second.locator('[data-section=accounting]').click();
-  const importBox=page=>page.locator('summary').getByText('Импорт Excel в журнал',{exact:true}).locator('..');
-  for(const page of [first,second])await importBox(page).locator('summary').click();
+  const importBox=page=>page.locator('.mx-journal-import');
+
 
   const metrics={};
   async function measure(key,operation){
