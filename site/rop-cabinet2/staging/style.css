@@ -4,10 +4,10 @@
  --mx-ink:#1f2a32;
  --mx-muted:#4e5b64;
  --mx-accent:#3cb371;
- --mx-text:1.125rem;
- --mx-label:1.0625rem;
- --mx-secondary:1rem;
- --mx-inset:clamp(0.75rem,4vw,2rem);
+ --mx-text:.9375rem;
+ --mx-label:.875rem;
+ --mx-secondary:.8125rem;
+ --mx-inset:clamp(.75rem,3vw,1.5rem);
  --mx-control-height:2.5rem;
  --mx-control-radius:.4375rem;
  box-sizing:border-box;
@@ -18,20 +18,20 @@
  overflow:hidden;
  background:var(--mx-paper);
  color:var(--mx-ink);
- font:var(--mx-text)/1.5 Inter,Arial,sans-serif;
+ font:var(--mx-text)/1.45 Inter,Arial,sans-serif;
  overflow-wrap:anywhere;
 }
 #mirlex-cabinet2 * {box-sizing:border-box}
 #mirlex-cabinet2 h1,#mirlex-cabinet2 h2,#mirlex-cabinet2 h3,#mirlex-cabinet2 p {margin:0}
-#mirlex-cabinet2 h1 {font-size:2rem;letter-spacing:-.4px}
+#mirlex-cabinet2 h1 {font-size:1.625rem;letter-spacing:-.4px}
 #mirlex-cabinet2 h1 span {color:var(--mx-accent);font-weight:550}
-#mirlex-cabinet2 h2 {font-size:1.75rem;font-weight:650;margin-bottom:8px}
-#mirlex-cabinet2 h3 {font-size:1.375rem;font-weight:650;margin-bottom:5px}
+#mirlex-cabinet2 h2 {font-size:1.375rem;font-weight:650;margin-bottom:8px}
+#mirlex-cabinet2 h3 {font-size:1.125rem;font-weight:650;margin-bottom:5px}
 #mirlex-cabinet2 small,#mirlex-cabinet2 .mx-panel > :is(h2,.mx-line) + p,#mirlex-cabinet2 .mx-card p,#mirlex-cabinet2 .mx-choice p {
  color:var(--mx-muted);font-size:var(--mx-secondary);
 }
 #mirlex-cabinet2 p + p {margin-top:4px}
-#mirlex-cabinet2 .mx-top {background:var(--mx-ink);color:white;padding:1.5rem var(--mx-inset)}
+#mirlex-cabinet2 .mx-top {background:var(--mx-ink);color:white;padding:1rem var(--mx-inset)}
 #mirlex-cabinet2 .mx-top p {color:var(--mx-paper);font-size:var(--mx-secondary)}
 #mirlex-cabinet2 .mx-top button,#mirlex-cabinet2 .mx-top select {color:white;border-color:#b3b9bd;background:transparent}
 #mirlex-cabinet2 .mx-top option {color:var(--mx-ink);background:white}
@@ -48,7 +48,7 @@
 #mirlex-cabinet2 .mx-card-action button {width:100%}
 #mirlex-cabinet2 .mx-card strong + p {margin-top:2px}
 #mirlex-cabinet2 .mx-card .mx-row > strong + p {margin-top:8px}
-#mirlex-cabinet2 .mx-panel {padding-top:1.5rem;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
+#mirlex-cabinet2 .mx-panel {padding-top:1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
 #mirlex-cabinet2 .mx-panel > h2,#mirlex-cabinet2 .mx-line > h2 {margin-bottom:0}
 #mirlex-cabinet2 .mx-card {border:1px solid var(--mx-line);border-radius:11px;padding:clamp(.75rem,2vw,1rem)}
 #mirlex-cabinet2 .mx-card p {margin-bottom:5px}
@@ -161,3 +161,11 @@
 @media (max-width:600px) {
  #mirlex-cabinet2 .mx-organization-fields {grid-template-columns:minmax(0,1fr)}
 }
+
+#mirlex-cabinet2 .mx-journal-import {display:grid;gap:8px;min-width:0;border:1px solid var(--mx-line);border-radius:8px;padding:12px}
+#mirlex-cabinet2 .mx-import-heading {flex-wrap:wrap;gap:8px}
+#mirlex-cabinet2 .mx-import-heading a {font-size:var(--mx-label)}
+#mirlex-cabinet2 .mx-journal-import > .mx-card {border:0;padding:0;min-width:0}
+#mirlex-cabinet2 .mx-journal-import > .mx-card > label {margin-bottom:6px}
+#mirlex-cabinet2 .mx-import-note {font-size:var(--mx-secondary);color:var(--mx-muted)}
+#mirlex-cabinet2 .mx-journal-import input[type=file] {min-width:0;width:100%}
