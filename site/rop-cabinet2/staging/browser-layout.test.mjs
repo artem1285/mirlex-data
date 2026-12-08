@@ -50,6 +50,21 @@ async function checkHelp(page,scope){
  await help.focus();
  await page.keyboard.press('Enter');
  await scope.getByRole('dialog',{name:'Путеводитель по РОП'}).waitFor();
+ const guide=scope.getByRole('dialog',{name:'Путеводитель по РОП'});
+ const typography=await guide.evaluate(el=>{
+  const root=parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const size=selector=>parseFloat(getComputedStyle(el.querySelector(selector)).fontSize)/root;
+  const control=el.querySelector('input[type=search]');
+  const rect=el.getBoundingClientRect();
+  return {title:size('h2'),topic:size('details > summary'),question:size('details details > summary'),body:size('details details p'),label:size('label'),caption:size(':scope > p'),input:size('input[type=search]'),button:size('button'),controlHeight:parseFloat(getComputedStyle(control).minHeight)/root,radius:parseFloat(getComputedStyle(control).borderRadius),fits:rect.left>=-1&&rect.top>=-1&&rect.right<=document.documentElement.clientWidth+1&&rect.bottom<=document.documentElement.clientHeight+1};
+ });
+ assert.equal(typography.title,1.375);
+ assert.equal(typography.topic,1);
+ for(const key of ['question','body','label','input','button'])assert.equal(typography[key],.875,key);
+ assert.equal(typography.caption,.8125);
+ assert.equal(typography.controlHeight,2.125);
+ assert.equal(typography.radius,7);
+ assert.equal(typography.fits,true);
  assert.equal(await scope.getByRole('searchbox').evaluate(el=>el===el.ownerDocument.activeElement),true);
  await page.keyboard.press('Tab');
  assert.equal(await scope.getByRole('dialog').evaluate(el=>el.contains(el.ownerDocument.activeElement)),true);
