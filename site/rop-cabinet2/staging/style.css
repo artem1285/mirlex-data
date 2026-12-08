@@ -106,15 +106,26 @@
 #mirlex-cabinet2 .mx-report > p {margin:6px 0 0}
 #mirlex-cabinet2 .mx-card > details:not(.mx-report) {margin-top:8px;text-align:center}
 #mirlex-cabinet2 #help {
+ --mx-text:.875rem;--mx-label:.875rem;--mx-secondary:.8125rem;--mx-control-height:2.125rem;
  width:min(42rem,calc(100% - 24px));max-height:calc(100% - 24px);margin:auto;
- background:var(--mx-paper);color:var(--mx-ink);padding:var(--mx-inset);overflow:auto;
+ background:var(--mx-paper);color:var(--mx-ink);padding:clamp(.75rem,2vw,1.25rem);overflow:auto;
+ border:1px solid var(--mx-line);border-radius:8px;font-size:var(--mx-text);line-height:1.45;
 }
 #mirlex-cabinet2 #help::backdrop {background:rgb(0 0 0 / .35)}
+#mirlex-cabinet2 #help h2 {font-size:1.375rem;line-height:1.25;margin:0}
+#mirlex-cabinet2 #help p {font-size:var(--mx-text);margin:4px 0}
 #mirlex-cabinet2 #help > p {color:var(--mx-muted);font-size:var(--mx-secondary)}
-#mirlex-cabinet2 #help h4,#mirlex-cabinet2 #help > div > details > summary {font-size:1.375rem}
-#mirlex-cabinet2 #help .mx-context {flex-wrap:wrap}
-#mirlex-cabinet2 #help summary {padding-block:5px}
-#mirlex-cabinet2 #help details details {margin:4px 0 4px 12px}
+#mirlex-cabinet2 #help h4 {font-size:1rem;margin:10px 0 4px}
+#mirlex-cabinet2 #help > div > details > summary {font-size:1rem;line-height:1.35}
+#mirlex-cabinet2 #help details details summary {font-size:.875rem;line-height:1.4}
+#mirlex-cabinet2 #help .mx-context {flex-wrap:wrap;margin-top:.5rem}
+#mirlex-cabinet2 #help summary {padding-block:3px;min-height:24px}
+#mirlex-cabinet2 #help details details {margin:3px 0 3px 12px}
+#mirlex-cabinet2 #help label {margin:8px 0;font-size:var(--mx-label)}
+#mirlex-cabinet2 #help :is(button,input,select) {font-size:var(--mx-text);min-height:var(--mx-control-height);border-radius:7px;padding:4px 8px}
+#mirlex-cabinet2 #help .mx-line {gap:8px}
+#mirlex-cabinet2 #help .mx-pills {gap:6px}
+#mirlex-cabinet2 #help ol {margin:4px 0;padding-left:1.5em}
 #mirlex-cabinet2 footer {margin-top:1.5rem;font-size:var(--mx-secondary);color:var(--mx-muted)}
 #mirlex-cabinet2 footer button {border:0;padding:2px 0;font-size:var(--mx-text);color:var(--mx-ink)}
 @media (max-width:480px) {
