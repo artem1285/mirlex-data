@@ -450,8 +450,10 @@ if(selected.includes('chromium')){
    await input('inn').focus();
    await input('name').focus();
    assert.equal(await area.locator('#organization-error-inn').isVisible(),false);
-   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+   await input('inn').fill('123');
+   await input('name').focus();
    await area.locator('#organization-error-inn').waitFor();
+   await input('inn').clear();
    await input('name').fill('ООО Введено вручную');
    await input('preparerName').fill('Эколог');
    await searchMode.click();
