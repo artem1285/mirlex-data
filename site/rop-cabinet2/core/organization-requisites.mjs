@@ -36,7 +36,7 @@ const patterns={
  oktmo:[/^(?:\d{8}|\d{11})$/,'Введите 8 или 11 цифр ОКТМО.'],
  phone:[/^\+?[0-9 ()-]+$/,'Введите телефон с 7–15 цифрами. Плюс допустим только в начале.']
 };
-export function organizationErrors(profile){
+export function organizationErrors(profile,{draft=false}={}){
  const errors={};
  const ip=typeof profile.inn==='string'&&profile.inn.trim().length===12;
  for(const [key,field] of Object.entries(organizationFields)){
@@ -44,7 +44,7 @@ export function organizationErrors(profile){
   if(typeof raw!=='string'){errors[key]='Введите значение текстом.';continue;}
   const value=raw.trim();
   if(!value){
-   if(field.required||key==='kpp'&&!ip)errors[key]='Заполните поле «'+field.label+'».';
+   if(!draft&&(field.required||key==='kpp'&&!ip))errors[key]='Заполните поле «'+field.label+'».';
    continue;
   }
   if(raw.length>field.max){errors[key]='Допустимо не более '+field.max+' символов.';continue;}
