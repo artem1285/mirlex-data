@@ -786,5 +786,53 @@
       "total": 85
     },
     "next": "Find exact court case, decision, methodology, samples and primary proof of payment; deduplicate existing LOS contour before indexing and live retrieval"
+  },
+  "orenburg_vodokanal_sewer_overflow_2026_12_09": {
+    "existing_id": "IND-LOS-001",
+    "status": "RESEARCH_ONLY",
+    "event_published": "2026-12-07",
+    "official_sources": [
+      "https://rpn.gov.ru/news/",
+      "https://t.me/s/Rosprirodnadzor_official"
+    ],
+    "facts_attributed_to_rpn": {
+      "company": "ООО Оренбург Водоканал",
+      "location": "Оренбург, микрорайон Авиагородок",
+      "soil_area_m2_approx": 1300,
+      "compensation_rub": "более 9,8 млн",
+      "outcome": "RPN reports full collection",
+      "source": "RPN news and official Telegram"
+    },
+    "physical_chain": "канализационная насосная станция → колодец-гаситель → выход сточных вод → почва → загрязнение",
+    "evidence_limits": "Official press release confirms agency account; court case number, complete judgment, laboratory data, methodology and precise sum not independently located; avoid treating as independently verified court reasoning",
+    "red_flag": "канализационные стоки выходят из колодца-гасителя на почву",
+    "diagnostic_questions": [
+      "Есть ли гидравлические переполнения, аварийные переливы и пути выхода стоков из колодцев и КНС на грунт?",
+      "Какие журналы аварий, обследования сетей, акты ремонта и лабораторные пробы подтверждают предотвращение загрязнения?",
+      "Есть ли подтвержденные границы загрязнения, причинная связь, расчет вреда и документы об устранении последствий?"
+    ],
+    "mirlex_checks": [
+      "inspect actual sewer discharge pathways",
+      "compare maintenance and incident logs with physical inspections",
+      "verify sampling, affected soil boundary and harm assessment"
+    ],
+    "expert": "ECO_EXPERT",
+    "related_ids": [
+      "IND-WATER-001",
+      "IND-STORM-001"
+    ],
+    "service": "Вода, предаудит, аутсорсинг",
+    "score": {
+      "rarity": 16,
+      "risk": 24,
+      "repeatability": 19,
+      "commercial": 18,
+      "novelty": 8,
+      "total": 85
+    },
+    "hypotheses": [
+      "HYPOTHESIS_UNVERIFIED: pressure surges and blocked damping manholes may be leading indicators; verify site-specific hydraulic records"
+    ],
+    "next": "Find exact court case, decision, methodology, samples and primary proof of payment; deduplicate existing LOS contour before indexing and live retrieval"
   }
 }
