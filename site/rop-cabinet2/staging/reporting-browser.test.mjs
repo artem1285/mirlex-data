@@ -634,7 +634,7 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
     const site=sites.nth(i);
     for(const [label,value] of Object.entries({'Адрес площадки':'Площадка '+i,'ОКТМО':'12345678','Наименование оборудования':'Линия '+i,'Технологическая операция':'Изготовление','Производственная мощность':'100','Единица мощности':'кг/ч','Дата ввода в эксплуатацию':'2026-01-01','Наименование вторсырья':'Вторсырьё','ОКПД 2 вторсырья':'38.32.33','Наименование продукции':'Одеяла','ОКПД 2 продукции':'13.92.11.110'}))await site.getByLabel(label,{exact:true}).fill(value);
    }
-   await dossier.getByRole('button',{name:'Добавить приложение',exact:true}).click();
+   await dossier.getByRole('article').getByRole('button',{name:'Добавить приложение',exact:true}).click();
    await dossier.locator('select[name=technicalAttachmentDocument]').selectOption(original.id+':'+original.version);
    const form='PP1991_'+procedure+'_TECHNICAL';
    const pending=app.page.waitForResponse(r=>r.url().includes('form='+form)&&r.request().method()==='POST');
