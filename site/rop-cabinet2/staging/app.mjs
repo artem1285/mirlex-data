@@ -221,13 +221,15 @@ function organizationFormValidation(form){
  }
  const activities=form.querySelector('input[name=activities]');
  const group=activities.closest('fieldset');
+ group.classList.add('mx-required-activities');
+ group.querySelector('p').textContent='Можно выбрать несколько видов. Выберите хотя бы один.';
  const message=node('small');
  message.id='organization-error-activities';
  message.hidden=true;
  group.append(message);
  for(const choice of group.querySelectorAll('input')){
   choice.setAttribute('aria-describedby',message.id);
-  choice.addEventListener('change',()=>setField('activities',''));
+  choice.addEventListener('change',()=>{if(attempted)setField('activities',form.querySelector('input[name=activities]:checked')?'':'Выберите хотя бы один вид деятельности.');});
  }
  targets.set('activities',{input:activities,message});
  function setField(key,value){
@@ -236,6 +238,7 @@ function organizationFormValidation(form){
   target.message.textContent=value;
   target.message.hidden=!value;
   target.input.setAttribute('aria-invalid',String(Boolean(value)));
+  if(key==='activities'){group.classList.toggle('mx-activities-invalid',Boolean(value));for(const choice of group.querySelectorAll('input'))choice.setAttribute('aria-invalid',String(Boolean(value)));}
  }
  return errors=>{
   attempted=true;
@@ -268,6 +271,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
   syncPartyType();
   for(const input of controls){input.removeAttribute('aria-invalid');}
   for(const error of fields.querySelectorAll('small[id^="organization-error-"]')){error.hidden=true;error.textContent='';}
+  fields.querySelector('.mx-required-activities')?.classList.remove('mx-activities-invalid');
  }
  const clear=button('Очистить поля',()=>{
   restore(blank());drafts[mode]=snapshot();
@@ -454,6 +458,7 @@ function edit(label,name,value,next,type,extra=[]){
     if(form.querySelector('.mx-organization-fields').hidden){status.textContent='Сначала заполните реквизиты.';return;}
     if(String(profileDetails.inn??'').length===12){profileDetails.kpp='';profileDetails.legalForm='';}
     const errors=organizationErrors({...profileDetails,name:values.get(name)},{draft:true});
+    if(!profileDetails.activities.length)errors.activities='Выберите хотя бы один вид деятельности.';
     showFields(errors);
     if(Object.keys(errors).length){status.textContent='Исправьте отмеченные поля.';return;}
    }

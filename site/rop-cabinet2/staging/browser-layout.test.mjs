@@ -412,7 +412,12 @@ if(selected.includes('chromium')){
     input.dispatchEvent(new ClipboardEvent('paste',{clipboardData,bubbles:true,cancelable:true}));
    });
    assert.equal(await okved.inputValue(),'46.90');
+   for(const choice of await area.locator('input[name=activities]').all())await choice.uncheck();
+   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+   await area.locator('#organization-error-activities').getByText('Выберите хотя бы один вид деятельности.').waitFor();
+   assert.equal(await area.locator('.mx-activities-invalid').count(),1);
    await area.locator('input[value=nonEaeu]').check();
+   assert.equal(await area.locator('#organization-error-activities').isVisible(),false);
    const submit=area.getByRole('button',{name:'Сохранить и перейти к учёту'});
    await submit.click();
    await area.locator('#organization-error-ogrn').getByText(/контрольная цифра/).waitFor();

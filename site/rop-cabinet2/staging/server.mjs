@@ -483,6 +483,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(working){
     const profile={...state.profileDetails,...details,name:edit.name};
     const fields=organizationErrors(profile,{draft:true});
+    if(!Array.isArray(profile.activities)||!profile.activities.length)fields.activities='Выберите хотя бы один вид деятельности.';
     if(Object.keys(fields).length)return reply(res,422,{reason:'INVALID_PROFILE',fields});
    }
    const result=await pool.query('update mirlex2_demo_scenario set name=$2,gross_kg=$3,version=version+1,visited=true,profile_details=profile_details || $5::jsonb where organization_id=$1 and version=$4',
