@@ -962,10 +962,6 @@ function filePreview(label,accept,route,onPreview){
  return styled('div','mx-card',null,node('label',label,input),preview,message,output);
 }
 function journalImport(){
- const instructions=node('details',null,node('summary','Требования к файлу Excel'),
-  node('p','Заполните колонки шаблона. Даты: ДД.ММ.ГГГГ или ГГГГ-ММ-ДД. Масса — целые кг, платежи — рубли. Коды с ведущими нулями сохраняйте как текст. До 500 строк, файл до 2 МБ.'),
-  node('p','Виды операций: '+Object.values(operationLabels).join('; ')+'.'),
-  node('p','Если есть формулы, пересчитайте книгу в Excel, сохраните копию и замените формулы проверенными значениями (Главная → Вставить → Значения). Исходную книгу сохраните отдельно.'));
  const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue,summary},output,{url,payload,organizationId,valid})=>{
   if(summary)output.append(node('p','Прошли проверку: '+summary.valid+'. Отклонено строк: '+summary.invalid+
    '. Листов с ошибкой структуры: '+summary.unreadSheets+'. К импорту: '+(proof?summary.valid:0)+'.'));
@@ -1020,7 +1016,7 @@ function journalImport(){
   const cancel=button('Отменить импорт',()=>output.replaceChildren());
   output.append(commit,cancel,message);
  });
- return node('details',null,node('summary','Импорт Excel в журнал'),node('p','1. Скачайте и заполните шаблон. 2. Загрузите файл. 3. Проверьте строки и подтвердите импорт.'),link('Скачать шаблон XLSX',endpoint('journal-import-template')),panel,instructions);
+ return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template'))),panel,styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Заполняйте шаблон значениями без формул. После предпросмотра подтвердите импорт.'));
 }
 function primaryDocuments(){
  const file=node('input');
