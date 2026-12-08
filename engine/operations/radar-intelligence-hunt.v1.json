@@ -701,5 +701,42 @@
     ],
     "routing": "ECO_EXPERT only until verified; ROP_EXPERT only if separate ROP obligation established",
     "next_verification": "Locate official Rosprirodnadzor post and A33 court decision; distinguish parallel regional claim; do not activate expert rule until primary verification and live regression"
+  },
+  "diesel_nvos_case_2026_12_08": {
+    "status": "RESEARCH_ONLY",
+    "existing_id": "IND-ENERGY-001",
+    "case": "А33-21970/2025",
+    "cassation": "Ф02-2893/26",
+    "date": "2026-11-13",
+    "publication": "2026-12-07",
+    "enterprise": "ООО Ванаварские электросети",
+    "sources": [
+      "https://base.garant.ru/37767411/",
+      "https://www.consultant.ru/document/cons_doc_LAW_535435/",
+      "https://rpn.gov.ru/upload/iblock/fca/xttx36boybanaxbnpidxaq2p3tdm7oqr/Postanovlenie-Pravitelstva-RF-ot-29.05.2026-N-636-Ob-utver.pdf"
+    ],
+    "historical_law": "ПП 2398 п.7,8; ПП 830 п.34; приказ 871 п.43",
+    "current_law": "ПП 636 с 01.09.2026 п.7,8",
+    "physical_chain": "прием топлива → перелив → резервуар → выброс H2S → генерация",
+    "holding": "отказ в III→IV оставлен в силе; малые расчетные выбросы не равны отсутствию; хранение отражено в документах",
+    "guardrail": "Не считать H2S автоматическим основанием III категории по ПП 636: проверить специальный критерий п.8, все виды деятельности, источники и сбросы; судебный акт применял 2398.",
+    "diagnostic_questions": [
+      "Какова проектная мощность и какие виды деятельности фактически осуществляются в границах объекта?",
+      "Есть ли прием, перелив и хранение топлива, какие источники и вещества отражены в инвентаризации без искусственного округления до нуля?",
+      "Соответствует ли объект подп.2 п.7 и специальному п.8 ПП 636 с учетом иных видов деятельности и критериев более высокой категории?"
+    ],
+    "red_flag": "Категория по мощности без анализа резервуаров и инвентаризации",
+    "expert": "ECO_EXPERT",
+    "site": "Предложение для проверки ветки энергетики квиза НВОС; не менять интерфейс или правила без отдельной проверки",
+    "score": {
+      "rarity": 20,
+      "risk": 23,
+      "repeatability": 20,
+      "commercial": 20,
+      "novelty": 9,
+      "total": 92
+    },
+    "hypothesis": "HYPOTHESIS_UNVERIFIED: аналогичная судебная логика применима к смешанной деятельности по 636; требуется практика и регрессия",
+    "verification_limits": "Текст кассации доступен в Гарант; официальный файл суда отдельно не получен; live и автономное применение не подтверждены"
   }
 }
