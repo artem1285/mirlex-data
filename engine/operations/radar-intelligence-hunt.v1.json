@@ -658,5 +658,48 @@
       "archive_completeness"
     ],
     "no_unverified_expert_feeding_claim": true
+  },
+  "kraslesinvest_soil_case_lead_2026_12_08": {
+    "status": "RESEARCH_ONLY_UNVERIFIED_SPECIFIC_JUDGMENT",
+    "existing_id": "IND-WOOD-001",
+    "enterprise": "АО Краслесинвест",
+    "location": "Богучанский муниципальный округ, Красноярский край",
+    "user_reported": {
+      "claim_rub_approx": 78900000,
+      "soil_covered_m2": 177500,
+      "claimant": "Росприроднадзор",
+      "outcome": "first instance claim reportedly granted"
+    },
+    "independently_found": {
+      "regional_ministry_statement": "https://t.me/s/chasovitinva/2257",
+      "findings": [
+        "waste accumulation on soil",
+        "no specialized storage site",
+        "missing waste accounting journal and passports",
+        "order to remedy reported"
+      ],
+      "different_claim": "September 2026 regional ecology ministry lawsuit reportedly 151 million rubles; do not conflate with federal regulator 78.9m claim"
+    },
+    "unverified": [
+      "exact court case number for 78.9m",
+      "full decision and effective status",
+      "precise affected area 177500 m2",
+      "legal classification of covered soil and waste",
+      "methodology calculation"
+    ],
+    "physical_chain": "wood processing → sawdust/wood residues → accumulation or placement on soil → soil-cover overlap → potential soil harm",
+    "red_flags": [
+      "waste stored directly on bare soil",
+      "no approved or physically equipped accumulation site",
+      "mismatch of waste passport, accounting and actual stockpiles",
+      "exposure to precipitation and wind"
+    ],
+    "diagnostic_questions": [
+      "Где физически находятся все древесные отходы и подтверждены ли покрытие площадок, границы и сроки накопления?",
+      "Согласуются ли паспорта, ФККО, журналы движения отходов и фактические объёмы с площадками и договорными маршрутами?",
+      "Какие акты обследования, координаты, площадь перекрытия и применимая методика подтверждают размер вреда почвам?"
+    ],
+    "routing": "ECO_EXPERT only until verified; ROP_EXPERT only if separate ROP obligation established",
+    "next_verification": "Locate official Rosprirodnadzor post and A33 court decision; distinguish parallel regional claim; do not activate expert rule until primary verification and live regression"
   }
 }
