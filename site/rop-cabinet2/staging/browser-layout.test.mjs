@@ -471,6 +471,8 @@ if(selected.includes('chromium')){
    await area.getByRole('button',{name:'Заменить реквизиты'}).click();
    assert.deepEqual(sent.slice(0,2).map(item=>item.query),['Подсказка','0199999992']);
    await input('address').waitFor();
+   assert.equal(await area.getByLabel('Тип организации').inputValue(),'LEGAL');
+   assert.equal(await input('kpp').isVisible(),true);
    for(const [key,value] of Object.entries(details))assert.equal(await input(key).inputValue(),value);
    await input('address').fill('Адрес уточнён вручную');
    await area.locator('input[value=nonEaeu]').check();
@@ -500,6 +502,25 @@ if(selected.includes('chromium')){
    const manualSaved=await manual.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
    assert.equal(manualSaved.profile.name,'ООО Ручной ввод');
    assert.equal(manualSaved.profile.okpo,'00123456');
+   await manualArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await manual.locator('[data-section=organization]').click();
+   const type=manualArea.getByLabel('Тип организации');
+   assert.equal(await type.inputValue(),'LEGAL');
+   const inn=manualArea.locator('input[name=inn]'),kpp=manualArea.locator('input[name=kpp]');
+   await inn.clear();
+   await type.selectOption('INDIVIDUAL');
+   assert.equal(await inn.getAttribute('placeholder'),'12 цифр');
+   assert.equal(await kpp.isVisible(),true);
+   assert.equal(await kpp.inputValue(),'0199AB001');
+   await kpp.clear();
+   await kpp.waitFor({state:'hidden'});
+   await inn.fill('784806113663');
+   assert.equal(await type.inputValue(),'INDIVIDUAL');
+   await type.selectOption('LEGAL');
+   assert.equal(await type.inputValue(),'INDIVIDUAL');
+   await inn.fill('0199999992');
+   assert.equal(await type.inputValue(),'LEGAL');
+   await kpp.waitFor({state:'visible'});
   }finally{await browser.close();}
  });
  test('Organization lookup never mixes branches with different KPP',{timeout:60000},async()=>{
