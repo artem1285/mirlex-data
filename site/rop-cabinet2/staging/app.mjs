@@ -1785,6 +1785,7 @@ function productionStatementEditor(procedure){
   exports.replaceChildren();
   if(!versions.value)return;
   exports.append(node('p','Выгрузка сохранённой версии '+versions.value+' — черновик заявителя, не ведомственное решение.'),
+   link('Предпросмотр',endpoint('report',{form:formId,version:versions.value,format:'html',preview:1},selected)),
    ...[['HTML','html'],['XLSX','xlsx'],['XML','xls'],['JSON','json']].map(([label,format])=>
     link(label,endpoint('report',{form:formId,version:versions.value,format},selected))));
  };
@@ -2034,6 +2035,7 @@ function technicalDossierEditor(lockedProcedure){
   const form='PP1991_'+procedure.value+'_TECHNICAL',version=versions.value;
   const file=format=>endpoint('report',{form,version,format},selected);
   technicalExports.append(node('p','Выгрузка сохранённой версии '+version+' (черновик заявителя, не ведомственное решение)'),
+   link('Предпросмотр',endpoint('report',{form,version,format:'html',preview:1},selected)),
    ...[['HTML','html'],['XLSX','xlsx'],['XML','xls'],['JSON','json']].map(([label,format])=>link(label,file(format))));
  };
  versions.addEventListener('change',showTechnicalExports);
