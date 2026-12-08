@@ -621,22 +621,24 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
    const reportTitle=procedure==='ROP'?'Подтверждение использования вторсырья для РОП':'Подтверждение доли вторичного сырья';
    const card=app.area.locator('details.mx-report').filter({has:app.page.locator('summary').getByText(reportTitle,{exact:true})});
    if(await card.getAttribute('open')===null)await card.locator('summary').click();
-   assert.equal(await card.locator('select[name=technicalProcedure]').inputValue(),procedure);
-   await card.locator('input[name=technicalDate]').fill('2026-12-01');
-   await card.locator('select[name=technicalMode]').selectOption(procedure==='ROP'?'onsite':'remote');
-   if(procedure==='SHARE')await card.getByLabel('Техническая возможность дистанционной оценки').check();
-   await card.getByRole('button',{name:'Добавить площадку',exact:true}).click();
-   const sites=card.getByRole('group',{name:'Производственная площадка',exact:true});
+   const dossier=card.locator('form').filter({has:app.page.locator('select[name=technicalProcedure]')});
+   assert.equal(await dossier.count(),1);
+   assert.equal(await dossier.locator('select[name=technicalProcedure]').inputValue(),procedure);
+   await dossier.locator('input[name=technicalDate]').fill('2026-12-01');
+   await dossier.locator('select[name=technicalMode]').selectOption(procedure==='ROP'?'onsite':'remote');
+   if(procedure==='SHARE')await dossier.getByLabel('Техническая возможность дистанционной оценки').check();
+   await dossier.getByRole('button',{name:'Добавить площадку',exact:true}).click();
+   const sites=dossier.getByRole('group',{name:'Производственная площадка',exact:true});
    assert.equal(await sites.count(),2);
    for(let i=0;i<2;i++){
     const site=sites.nth(i);
     for(const [label,value] of Object.entries({'Адрес площадки':'Площадка '+i,'ОКТМО':'12345678','Наименование оборудования':'Линия '+i,'Технологическая операция':'Изготовление','Производственная мощность':'100','Единица мощности':'кг/ч','Дата ввода в эксплуатацию':'2026-01-01','Наименование вторсырья':'Вторсырьё','ОКПД 2 вторсырья':'38.32.33','Наименование продукции':'Одеяла','ОКПД 2 продукции':'13.92.11.110'}))await site.getByLabel(label,{exact:true}).fill(value);
    }
-   await card.getByRole('button',{name:'Добавить приложение',exact:true}).click();
-   await card.locator('select[name=technicalAttachmentDocument]').selectOption(original.id+':'+original.version);
+   await dossier.getByRole('button',{name:'Добавить приложение',exact:true}).click();
+   await dossier.locator('select[name=technicalAttachmentDocument]').selectOption(original.id+':'+original.version);
    const form='PP1991_'+procedure+'_TECHNICAL';
    const pending=app.page.waitForResponse(r=>r.url().includes('form='+form)&&r.request().method()==='POST');
-   await card.getByRole('button',{name:'Сохранить техническую заявку',exact:true}).click();
+   await dossier.getByRole('button',{name:'Сохранить техническую заявку',exact:true}).click();
    const response=await pending;assert.equal(response.status(),201,await response.text());
    const saved=await response.json();
    assert.equal(saved.prepared.draft.fields.sites.length,2);
@@ -645,7 +647,7 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
    assert.equal(saved.prepared.draft.fields.missingAttachments.length,6);
    assert.equal(saved.prepared.draft.fields.registryExemption,null);
    assert.equal(saved.prepared.canFileWithAuthority,false);
-   await app.page.getByText(/Сохранена версия 1. Недостающих основных приложений: 6/).waitFor();
+   await app.page.getByText(/Сохранена версия 1\. Можно продолжить редактирование;.*Недостающих приложений: 6;/).waitFor();
    await checkDeliverables(app,saved,{name:'ООО Техническая оценка'});
    const invalid=await app.page.evaluate(async ({form,original})=>{
     const url='/api/report?scenario=training&year=2026&form='+form;
