@@ -376,8 +376,9 @@ function edit(label,name,value,next,type,extra=[]){
   const fields=styled('div','mx-organization-fields',null,...form.children);
   for(const key of ['inn','kpp','ogrn','okved','okpo','okato','oktmo','phone'])
    fields.querySelector('[name="'+key+'"]').closest('label').classList.add('mx-requisite-short');
-  const inn=form.elements.namedItem('inn'),kpp=form.elements.namedItem('kpp');
+  const inn=fields.querySelector('input[name=inn]'),kpp=fields.querySelector('input[name=kpp]');
   const partyType=selectField('',[['','Не выбран'],['LEGAL','Юридическое лицо'],['INDIVIDUAL','Индивидуальный предприниматель']]);
+  partyType.setAttribute('aria-label','Тип организации');
   const typeLabel=node('label','Тип организации',partyType);
   const typeNote=node('small','Тип определяется автоматически по ИНН при поиске или загрузке карточки.');
   typeLabel.append(typeNote);
