@@ -738,5 +738,27 @@
     },
     "hypothesis": "HYPOTHESIS_UNVERIFIED: аналогичная судебная логика применима к смешанной деятельности по 636; требуется практика и регрессия",
     "verification_limits": "Текст кассации доступен в Гарант; официальный файл суда отдельно не получен; live и автономное применение не подтверждены"
+  },
+  "water_preventive_inspection_2026_11_25": {
+    "status": "RESEARCH_ONLY",
+    "existing_id": "IND-WATER-001",
+    "source": "https://rpn.gov.ru/press/news/narusheniya_pri_vodopolzovanii_kakie_oshibki_chashche_vsego_dopuskayut_predpriyatiya/",
+    "published": "2026-11-25",
+    "source_type": "official preventive guidance, not law",
+    "findings": [
+      "missing permits",
+      "actual outlet differs from documents",
+      "missing discharge inventory",
+      "exceedances",
+      "PEC and NVOS payment errors"
+    ],
+    "diagnostic_questions": [
+      "Совпадают ли фактические координаты и маршрут каждого выпуска с разрешительными документами?",
+      "Полны ли инвентаризация сбросов, применимые нормативы и программа ПЭК?",
+      "Согласуются ли протоколы, объемы сбросов и расчет платы НВОС?"
+    ],
+    "expert": "ECO_EXPERT",
+    "source_gap": "Dzen direct access failed; official RPN mirror verified",
+    "mandatory_monitoring": "Every cycle search official preventive guidance and typical violations across all 58 industries, including Dzen indexed search and RPN mirrors; convert into pred audit checks; deduplicate; verify current law and live expert application before activation."
   }
 }
