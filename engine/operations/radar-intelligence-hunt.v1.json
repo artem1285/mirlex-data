@@ -760,5 +760,31 @@
     "expert": "ECO_EXPERT",
     "source_gap": "Dzen direct access failed; official RPN mirror verified",
     "mandatory_monitoring": "Every cycle search official preventive guidance and typical violations across all 58 industries, including Dzen indexed search and RPN mirrors; convert into pred audit checks; deduplicate; verify current law and live expert application before activation."
+  },
+  "orenburg_vodokanal_sewer_soil_2026_12_08": {
+    "status": "RESEARCH_ONLY_UNVERIFIED_COURT_CASE",
+    "existing_id": "IND-LOS-001",
+    "publication_date": "2026-12-07",
+    "primary_source": "https://rpn.gov.ru/news/",
+    "secondary_official_channel": "https://t.me/s/Rosprirodnadzor_official",
+    "reported_fact": "RPN reports 9.8m RUB soil harm fully recovered following sewage escape from KNS Gazprom calming manhole in Orenburg Aviagorodok, ~1300 sq m soil impact",
+    "physical_chain": "канализационная сеть → колодец-гаситель → аварийный выход стоков → почвенный покров → загрязнение → иск о вреде",
+    "red_flag": "Фактические аварийные точки сетей и пути растекания стоков не учтены в предаудите",
+    "diagnostic_questions": [
+      "Где находятся колодцы-гасители, аварийные переливы и потенциальные пути попадания стоков на грунт?",
+      "Какие журналы аварий, обследования сетей, акты ремонта и лабораторные пробы подтверждают предотвращение загрязнения?",
+      "Есть ли подтвержденные границы загрязнения, причинная связь, расчет вреда и документы об устранении последствий?"
+    ],
+    "source_limit": "No matching full court judgment or case number located; no independent court confirmation of payment; do not conflate with 2021 pond incident or other litigation",
+    "expert": "ECO_EXPERT",
+    "score": {
+      "rarity": 16,
+      "risk": 24,
+      "repeatability": 19,
+      "commercial": 18,
+      "novelty": 8,
+      "total": 85
+    },
+    "next": "Find exact court case, decision, methodology, samples and primary proof of payment; deduplicate existing LOS contour before indexing and live retrieval"
   }
 }
