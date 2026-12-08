@@ -388,8 +388,7 @@ function edit(label,name,value,next,type,extra=[]){
    const profileDetails=Object.fromEntries([...values].filter(([key])=>![name,'activities','flags'].includes(key)));
    if(isWorking()&&name==='name'){profileDetails.activities=values.getAll('activities');profileDetails.flags=values.getAll('flags');}
    if(showFields){
-    const errors=organizationErrors({...profileDetails,name:values.get(name)});
-    if(!profileDetails.activities.length)errors.activities='Выберите хотя бы один вид деятельности.';
+    const errors=organizationErrors({...profileDetails,name:values.get(name)},{draft:true});
     showFields(errors);
     if(Object.keys(errors).length){status.textContent='Исправьте отмеченные поля.';return;}
    }
