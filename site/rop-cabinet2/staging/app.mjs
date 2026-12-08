@@ -376,6 +376,31 @@ function edit(label,name,value,next,type,extra=[]){
   const fields=styled('div','mx-organization-fields',null,...form.children);
   for(const key of ['inn','kpp','ogrn','okved','okpo','okato','oktmo','phone'])
    fields.querySelector('[name="'+key+'"]').closest('label').classList.add('mx-requisite-short');
+  const inn=form.elements.namedItem('inn'),kpp=form.elements.namedItem('kpp');
+  const partyType=selectField('',[['','Не выбран'],['LEGAL','Юридическое лицо'],['INDIVIDUAL','Индивидуальный предприниматель']]);
+  const typeLabel=node('label','Тип организации',partyType);
+  const typeNote=node('small','Тип определяется автоматически по ИНН при поиске или загрузке карточки.');
+  typeLabel.append(typeNote);
+  fields.prepend(typeLabel);
+  const inferType=()=>inn.value.length===10?'LEGAL':inn.value.length===12?'INDIVIDUAL':'';
+  function syncPartyType(){
+   const ip=partyType.value==='INDIVIDUAL';
+   kpp.closest('label').hidden=ip&&!kpp.value.trim();
+   kpp.required=partyType.value==='LEGAL';
+   inn.placeholder=ip?'12 цифр':partyType.value==='LEGAL'?'10 цифр':'10 или 12 цифр';
+  }
+  partyType.value=inferType();
+  syncPartyType();
+  inn.addEventListener('input',()=>{const inferred=inferType();if(inferred)partyType.value=inferred;syncPartyType();});
+  kpp.addEventListener('input',syncPartyType);
+  partyType.addEventListener('change',()=>{
+   const inferred=inferType();
+   if(inferred&&inferred!==partyType.value){
+    partyType.value=inferred;
+    typeNote.textContent='Тип соответствует текущему ИНН. Для изменения типа сначала измените ИНН.';
+   }else typeNote.textContent='Тип определяется автоматически по ИНН при поиске или загрузке карточки.';
+   syncPartyType();
+  });
   form.append(fields);
   form.prepend(...organizationSearch(form,fields));
  }
