@@ -1337,6 +1337,17 @@
       "status": "RESEARCH_ONLY_PRIMARY_PROSECUTOR_NEWS_VERIFIED_COURT_FILE_AND_NPA_PENDING",
       "source_radar": "Жёсткий радар MIRLEX",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-08-wasteops001-khor-repeat-illegal-storage-soil-criminal.json",
+      "cards": 1,
+      "existing_id": "IND-WASTEOPS-001",
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "source_radar": "Жёсткий радар",
+      "status": "OFFICIAL_PROSECUTOR_PRIMARY_RESEARCH_ONLY_CRIMINAL_CASE_TEXT_PENDING",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
