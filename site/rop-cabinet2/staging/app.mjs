@@ -961,8 +961,10 @@ function filePreview(label,accept,route,onPreview){
  return styled('div','mx-card',null,node('label',label,input),preview,message,output);
 }
 function journalImport(){
- const instructions=node('p','Колонки XLSX: Вид операции, Дата, Наименование, Код, Количество, Документ. Дата — ячейка Excel, ГГГГ-ММ-ДД или ДД.ММ.ГГГГ. Коды с ведущими нулями храните как текст. Укажите целые килограммы, для платежа — рубли. Не более 500 строк за один импорт.');
- const types=node('p','Виды операций: '+Object.entries(operationLabels).map(([id,label])=>label+' ('+id+')').join(', ')+'.');
+ const instructions=node('details',null,node('summary','Требования к файлу Excel'),
+  node('p','Заполните колонки шаблона. Даты: ДД.ММ.ГГГГ или ГГГГ-ММ-ДД. Масса — целые кг, платежи — рубли. Коды с ведущими нулями сохраняйте как текст. До 500 строк, файл до 2 МБ.'),
+  node('p','Виды операций: '+Object.values(operationLabels).join('; ')+'.'),
+  node('p','Если есть формулы, пересчитайте книгу в Excel, сохраните копию и замените формулы проверенными значениями (Главная → Вставить → Значения). Исходную книгу сохраните отдельно.'));
  const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue,summary},output,{url,payload,organizationId,valid})=>{
   if(summary)output.append(node('p','Прошли проверку: '+summary.valid+'. Отклонено строк: '+summary.invalid+
    '. Листов с ошибкой структуры: '+summary.unreadSheets+'. К импорту: '+(proof?summary.valid:0)+'.'));
@@ -1017,7 +1019,7 @@ function journalImport(){
   const cancel=button('Отменить импорт',()=>output.replaceChildren());
   output.append(commit,cancel,message);
  });
- return node('details',null,node('summary','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template')),instructions,types,panel);
+ return node('details',null,node('summary','Импорт Excel в журнал'),node('p','1. Скачайте и заполните шаблон. 2. Загрузите файл. 3. Проверьте строки и подтвердите импорт.'),link('Скачать шаблон XLSX',endpoint('journal-import-template')),panel,instructions);
 }
 function primaryDocuments(){
  const file=node('input');
