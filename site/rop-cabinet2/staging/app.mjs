@@ -256,7 +256,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
  const panel=node('div',null,searchRow,message,results,confirmation);
  let serial=0,timer;
  let mode='manual';
- const controls=[...fields.querySelectorAll('input[name],select[name]')];
+ const controls=[...fields.querySelectorAll('input[name],select[name]')].filter(input=>input.name!=='mx-party-choice');
  const snapshot=()=>({type:partyType.value,values:controls.map(input=>input.type==='checkbox'?input.checked:input.value)});
  const blank=()=>({type:'',values:controls.map(input=>input.type==='checkbox'?false:'')});
  const drafts={manual:snapshot(),search:blank(),word:blank()};
@@ -275,7 +275,8 @@ function organizationSearch(form,fields,partyType,syncPartyType){
   if(mode==='word'){const file=card.querySelector('input[type=file]');file.value='';file.dispatchEvent(new Event('change'));visible.word=false;fields.hidden=true;}
  });
  const heading=styled('div','mx-line mx-requisites-heading',null,node('strong','Реквизиты организации'),clear);
- fields.prepend(heading);
+ fields.querySelector('.mx-party-type').after(heading);
+ syncPartyType();
  const searchMode=button('Поиск организации',()=>setMode('search'));
  const manualMode=button('Ручной ввод',()=>setMode('manual'));
  const cardMode=button('Карточка Word',()=>setMode('word'));
@@ -285,7 +286,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
   for(const [key,warning] of Object.entries(warnings))output.append(node('p',organizationFields[key].label+' · '+warning));
   if(rows.length)output.append(button('Подставить распознанные реквизиты',()=>{if(mode==='word')apply(values,output);}));
  });
- const modes=styled('div','mx-pills',null,searchMode,manualMode,cardMode);
+ const modes=styled('div','mx-pills mx-entry-modes',null,searchMode,manualMode,cardMode);
  modes.setAttribute('role','group');
  modes.setAttribute('aria-label','Способ заполнения реквизитов');
  function setMode(next){
@@ -293,7 +294,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
   panel.hidden=mode!=='search';
   card.hidden=mode!=='word';
   fields.hidden=!visible[mode];
-  partyType.closest('label').hidden=mode!=='manual';
+  fields.querySelector('.mx-party-type').hidden=mode!=='manual';
   searchMode.setAttribute('aria-pressed',String(mode==='search'));
   manualMode.setAttribute('aria-pressed',String(mode==='manual'));
   cardMode.setAttribute('aria-pressed',String(mode==='word'));
@@ -399,13 +400,23 @@ function edit(label,name,value,next,type,extra=[]){
   const inn=fields.querySelector('input[name=inn]'),kpp=fields.querySelector('input[name=kpp]');
   const partyType=selectField('',[['','Не выбран'],['LEGAL','Юридическое лицо'],['INDIVIDUAL','Индивидуальный предприниматель']]);
   partyType.setAttribute('aria-label','Тип организации');
-  const typeLabel=node('label','Тип организации',partyType);
-  const typeNote=node('small');
-  typeLabel.append(typeNote);
+  partyType.hidden=true;
+  const typeLabel=styled('div','mx-party-type',null,partyType);
+  typeLabel.setAttribute('role','group');
+  typeLabel.setAttribute('aria-label','Тип организации');
+  const radios=[];
+  for(const [value,title] of [['LEGAL','Юридическое лицо'],['INDIVIDUAL','Индивидуальный предприниматель']]){
+   const radio=node('input');radio.type='radio';radio.name='mx-party-choice';radio.value=value;
+   radio.addEventListener('change',()=>{if(radio.checked){partyType.value=value;partyType.dispatchEvent(new Event('change'));}});
+   radios.push(radio);typeLabel.append(node('label',null,radio,title));
+  }
   fields.prepend(typeLabel);
   const inferType=()=>inn.value.length===10?'LEGAL':inn.value.length===12?'INDIVIDUAL':'';
   function syncPartyType(){
    const ip=partyType.value==='INDIVIDUAL';
+   for(const radio of radios)radio.checked=radio.value===partyType.value;
+   fields.classList.toggle('mx-ip-fields',ip);
+   const title=fields.querySelector('.mx-requisites-heading strong');if(title)title.textContent=ip?'Реквизиты ИП':'Реквизиты организации';
    kpp.closest('label').hidden=ip;
    const legalForm=fields.querySelector('input[name=legalForm]');
    if(legalForm)legalForm.closest('label').hidden=ip;
@@ -424,8 +435,8 @@ function edit(label,name,value,next,type,extra=[]){
    const inferred=inferType();
    if(inferred&&inferred!==partyType.value){
     partyType.value=inferred;
-    typeNote.textContent='Тип соответствует текущему ИНН. Для изменения типа сначала измените ИНН.';
-   }else typeNote.textContent='Тип определяется автоматически по ИНН при поиске или загрузке карточки.';
+    status.textContent='Для изменения типа сначала измените ИНН.';
+   }
    syncPartyType();
   });
   form.append(fields);
@@ -437,7 +448,7 @@ function edit(label,name,value,next,type,extra=[]){
   const selected=kind, id=++loading;
   try{
    const values=new FormData(form);
-   const profileDetails=Object.fromEntries([...values].filter(([key])=>![name,'activities','flags'].includes(key)));
+   const profileDetails=Object.fromEntries([...values].filter(([key])=>![name,'activities','flags','mx-party-choice'].includes(key)));
    if(isWorking()&&name==='name'){profileDetails.activities=values.getAll('activities');profileDetails.flags=values.getAll('flags');}
    if(showFields){
     if(form.querySelector('.mx-organization-fields').hidden){status.textContent='Сначала заполните реквизиты.';return;}
@@ -2280,7 +2291,13 @@ const assistantButton=button('Assistant',()=>{
  dialog.addEventListener('close',()=>{dialog.remove();assistantButton.focus();});
  root.append(dialog);dialog.showModal();
 });
-assistantButton.className='mx-assistant';helpToggle.before(assistantButton);
+assistantButton.className='mx-assistant';
+const sparkle=document.createElementNS('http://www.w3.org/2000/svg','svg');
+sparkle.setAttribute('viewBox','0 0 16 16');sparkle.setAttribute('aria-hidden','true');
+const sparklePath=document.createElementNS('http://www.w3.org/2000/svg','path');
+sparklePath.setAttribute('d','M7 2l1.5 4.5L13 8l-4.5 1.5L7 14l-1.5-4.5L1 8l4.5-1.5L7 2zm6-1v4m-2-2h4');sparklePath.setAttribute('fill','none');sparklePath.setAttribute('stroke','currentColor');sparkle.append(sparklePath);assistantButton.prepend(sparkle);
+const headerActions=styled('div','mx-header-actions',null);
+helpToggle.before(headerActions);headerActions.append(logout,assistantButton,helpToggle);
 const search=node('input');
 search.type='search';
 search.placeholder='Например: масса упаковки, вторсырьё, ДТ';
