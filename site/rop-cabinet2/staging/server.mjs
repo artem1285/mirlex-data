@@ -297,9 +297,15 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const invalid=rows.filter(row=>row.input&&!row.operation).length;
    const unreadSheets=rows.filter(row=>!row.input).length;
    const ready=valid>0&&!invalid&&!unreadSheets&&state.operations.length+valid<=journalOperationLimit;
-   if(data.proof===undefined)return reply(res,200,{rows,proof:ready?proof:null,summary:{valid,invalid,unreadSheets},
+   if(data.proof===undefined)return reply(res,200,{rows,proof:ready?proof:null,selectionProof:valid>0&&!unreadSheets?proof:null,summary:{valid,invalid,unreadSheets},
     issue:!rows.length?'В книге нет строк операций.':state.operations.length+valid>journalOperationLimit?'Превышен лимит журнала в '+journalOperationLimit+' операций.':null});
-   if(!ready)throw blocked('INVALID_JOURNAL_FILE',422);
+   if(data.selectedRows!==undefined){
+    const selected=data.selectedRows;
+    if(!Array.isArray(selected)||!selected.length||selected.length>rows.length||
+       new Set(selected).size!==selected.length||selected.some(index=>!Number.isSafeInteger(index)||index<0||index>=rows.length||!rows[index].operation)||unreadSheets||
+       state.operations.length+selected.length>journalOperationLimit)throw blocked('INVALID_JOURNAL_FILE',422);
+    rows=selected.map(index=>rows[index]);
+   }else if(!ready)throw blocked('INVALID_JOURNAL_FILE',422);
    if(!await authorize({organizationId,year,subjectId:session.subjectId,permission:'rop:document:write'}))
     throw blocked('FORBIDDEN',403);
    const count=await saveJournalImport(pool,{organizationId,year,version:state.version,subjectId:session.subjectId,file,rows});

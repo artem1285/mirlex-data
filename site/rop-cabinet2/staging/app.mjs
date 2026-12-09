@@ -1044,12 +1044,35 @@ function filePreview(label,accept,route,onPreview){
  return styled('div','mx-card',null,node('label',label,input),preview,...(route==='journal-import'?[clear]:[]),message,output);
 }
 function journalImport(){
- const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue,summary},output,{url,payload,organizationId,valid})=>{
+ const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,selectionProof,issue,summary},output,{url,payload,organizationId,valid})=>{
   if(summary)output.append(node('p','Прошли проверку: '+summary.valid+'. Отклонено строк: '+summary.invalid+
    '. Листов с ошибкой структуры: '+summary.unreadSheets+'. К импорту: '+(proof?summary.valid:0)+'.'));
   if(issue)output.append(node('p',issue));
-  const previewRows=rows.map(({sheet,row,input,error,sourceLine})=>[sheet,String(row),operationLabels[input?.type]??'',input?.date,input?.name,input?.code,
-   input?.quantity,input?.reference,sourceLine,error??'Готово к импорту']);
+  const eligible=rows.flatMap((row,index)=>row.operation?[index]:[]);
+  const selected=new Set(eligible);
+  const countLabel=node('span');
+  const selectAll=node('input');selectAll.type='checkbox';selectAll.checked=eligible.length>0;
+  const checks=new Map();
+  let commit;
+  const sync=()=>{
+   countLabel.textContent='Выбрано: '+selected.size;
+   selectAll.checked=eligible.length>0&&selected.size===eligible.length;
+   selectAll.indeterminate=selected.size>0&&selected.size<eligible.length;
+   for(const [index,check] of checks)check.checked=selected.has(index);
+   if(commit){commit.disabled=!selected.size;commit.textContent='Внести в журнал ('+selected.size+')';}
+  };
+  selectAll.disabled=!eligible.length;
+  selectAll.addEventListener('change',()=>{selected.clear();if(selectAll.checked)for(const index of eligible)selected.add(index);sync();});
+  output.append(styled('div','mx-line',null,node('label',null,selectAll,'Выбрать все готовые'),countLabel));
+  const previewRows=rows.map(({sheet,row,input,error,sourceLine,operation},index)=>{
+   const check=node('input');check.type='checkbox';check.checked=selected.has(index);check.disabled=!operation;
+   check.setAttribute('aria-label','Выбрать строку '+row+' листа '+sheet);
+   checks.set(index,check);
+   check.addEventListener('change',()=>{if(check.checked)selected.add(index);else selected.delete(index);sync();});
+   return [check,sheet,String(row),operationLabels[input?.type]??'',input?.date,input?.name,input?.code,
+    input?.quantity,input?.reference,sourceLine,error??'Готово к импорту'];
+  });
+  sync();
   if(rows.length){
    const results=node('div');
    const draw=(offset,focus)=>{
@@ -1060,7 +1083,7 @@ function journalImport(){
     next.disabled=offset+limit>=rows.length;
     const range=node('p','Строки предпросмотра '+(offset+1)+'–'+Math.min(offset+limit,rows.length)+' из '+rows.length);
     range.setAttribute('role','status');
-    results.replaceChildren(table(['Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Результат'],
+    results.replaceChildren(table(['Выбор','Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Результат'],
      previewRows.slice(offset,offset+limit)));
     if(rows.length>limit){
      results.append(styled('div','mx-pills',null,back,range,next));
@@ -1070,15 +1093,15 @@ function journalImport(){
    draw(0);
    output.append(results);
   }
-  if(!proof)return;
+  if(!proof&&!selectionProof)return;
   const message=node('p');
   message.setAttribute('role','status');
-  const commit=button('Подтвердить импорт',async()=>{
+  commit=button('Внести в журнал',async()=>{
    if(!valid())return;
    commit.disabled=true;
    cancel.disabled=true;
    try{
-    const {count}=await request(url,'POST',{...payload,proof},organizationId);
+    const {count}=await request(url,'POST',{...payload,proof:selectionProof??proof,selectedRows:[...selected].sort((a,b)=>a-b)},organizationId);
     if(valid()){
      // load() replaces the journal DOM, invalidating the old preview token.
      // Preserve the successful commit notice after rendering the refreshed state.
@@ -1093,10 +1116,10 @@ function journalImport(){
    }catch(error){
     if(valid())message.textContent=error.reason==='STATE_CONFLICT'?'Журнал изменился. Откройте предпросмотр заново.':
      error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;
-   }finally{commit.disabled=false;cancel.disabled=false;}
+   }finally{cancel.disabled=false;sync();}
   });
   const cancel=button('Отменить импорт',()=>output.replaceChildren());
-  output.append(commit,cancel,message);
+  output.append(commit,cancel,message);sync();
  });
  return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template'))),panel,styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Заполняйте шаблон значениями без формул. После предпросмотра подтвердите импорт.'));
 }
