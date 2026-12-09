@@ -485,6 +485,7 @@ if(selected.includes('chromium')){
    await lookup.fill('Подсказка');
    await lookup.press('Enter');
    await area.getByRole('button',{name:/ООО Подсказка · ИНН/}).click();
+   await input('name').waitFor({state:'visible'});
    assert.equal(await input('name').inputValue(),details.name);
    await manualMode.click();
    await lookup.waitFor({state:'hidden'});
