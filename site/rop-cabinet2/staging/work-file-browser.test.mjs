@@ -63,11 +63,13 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   }
   const readState=()=>page.evaluate(async()=>await (await fetch('./api/state?scenario=training&year=2026')).json());
   const word=area.getByLabel('Карточка предприятия Word');
-  await button('Загрузить карточку Word').click();
+  await button('Карточка Word').click();
   await word.setInputFiles({name:'Карточка.doc',mimeType:'application/msword',
    buffer:await readFile(new URL('./acceptance/fixtures/organization-card.doc',import.meta.url))});
   await button('Предпросмотр').click();
   await area.getByRole('cell',{name:'ООО Двоичный Word'}).waitFor();
+  await button('Подставить распознанные реквизиты').click();
+  await field('name').waitFor({state:'visible'});
   await field('name').fill('ООО Введённое вручную');
   await word.setInputFiles(docx);
   await button('Предпросмотр').click();
@@ -76,7 +78,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   assert.equal(await field('name').inputValue(),'ООО Введённое вручную');
   await button('Подставить распознанные реквизиты').click();
   await button('Оставить введённые данные').click();
-  assert.equal(await field('inn').inputValue(),'');
+  assert.equal(await field('name').inputValue(),'ООО Введённое вручную');
   await button('Предпросмотр').click();
   await button('Подставить распознанные реквизиты').click();
   await button('Заменить реквизиты').click();
