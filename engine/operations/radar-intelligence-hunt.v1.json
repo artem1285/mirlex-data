@@ -834,5 +834,38 @@
       "HYPOTHESIS_UNVERIFIED: pressure surges and blocked damping manholes may be leading indicators; verify site-specific hydraulic records"
     ],
     "next": "Find exact court case, decision, methodology, samples and primary proof of payment; deduplicate existing LOS contour before indexing and live retrieval"
+  },
+  "agz_sergach_soil_case_lead_2026_12_09": {
+    "status": "RESEARCH_ONLY_UNVERIFIED_COURT_TEXT",
+    "existing_id": "IND-LANDFILL-001",
+    "publication_date": "2026-12-04",
+    "sources": [
+      "https://rpn.gov.ru/news/",
+      "https://t.me/s/Rosprirodnadzor_official"
+    ],
+    "enterprise": "ООО АГЖО-Сергач",
+    "reported_claim_rub": 1011840,
+    "reported_fact": "Pollutants detected in soil on adjacent land near landfill by laboratory testing; RPN states court judgment entered into force",
+    "physical_chain": "landfill operation → possible migration beyond site → soil sampling on neighboring parcels → claimed soil harm",
+    "evidence_limits": "Official RPN report corroborated; no full court act, lab protocols or causation analysis retrieved",
+    "red_flag": "Pollution detected outside landfill perimeter",
+    "diagnostic_questions": [
+      "Есть ли подтвержденные границы полигона и программа контроля почв на прилегающей территории?",
+      "Какие результаты фоновых и контрольных проб, направления стока и источники загрязнения документированы?",
+      "Подтверждены ли методика, исходные данные расчета вреда и вступление решения в силу полным судебным актом?"
+    ],
+    "score": {
+      "rarity": 14,
+      "risk": 20,
+      "repeatability": 18,
+      "commercial": 18,
+      "novelty": 6,
+      "total": 76
+    },
+    "hypotheses": [
+      "HYPOTHESIS_UNVERIFIED: leachate or surface runoff caused migration; official report does not establish exact pathway"
+    ],
+    "expert": "ECO_EXPERT",
+    "next": "Find case number and full judicial act, compare with existing IND-LANDFILL-001, only then consider indexed card and regression"
   }
 }
