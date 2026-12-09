@@ -902,5 +902,40 @@
       "novelty": 10,
       "total": 87
     }
+  },
+  "agzho_sergach_soil_cases_2026_12_09": {
+    "status": "RESEARCH_ONLY_DISTINCT_CASE_CHECK_REQUIRED",
+    "existing_id": "IND-LANDFILL-001",
+    "recent_official_telegram": "https://t.me/s/Rosprirodnadzor_official",
+    "reported_2026_12_04": {
+      "claim_rub": 1011840,
+      "inspection": "2025 autumn",
+      "outcome": "court award reportedly final"
+    },
+    "earlier_official": "https://rpn.gov.ru/press/news/ooo_agzho_sergach_vozmestilo_ushcherb_ot_deyatelnosti_poligona_tko_v_nizhegorodskoy_oblasti/",
+    "earlier_2026_08_13": {
+      "claim_rub": 1081080,
+      "inspection": "2023",
+      "outcome": "paid to budget"
+    },
+    "other_official": "https://rpn.gov.ru/regions/52/news/poligon-tbo-v-sergachskom-rayone-nizhegorodskoy-okazyvaet-negativnoe-vliyanie-pa-pochvu-5953752.html",
+    "red_flag": "Same operator and landfill have multiple soil damage reports with different amounts and inspection periods; NEVER conflate them",
+    "physical_chain": "landfill operations → potential migration or waste placement beyond perimeter → neighboring soil sampling → soil damage claim",
+    "diagnostic_questions": [
+      "Каковы фактические границы карт и зафиксированы ли отходы/загрязнения за периметром?",
+      "Какие пробы почв, контрольные точки и альтернативные источники загрязнения документированы?",
+      "К какому периоду, делу, методике и стадии взыскания относится каждая из сумм 1 011 840 и 1 081 080 руб.?"
+    ],
+    "expert": "ECO_EXPERT",
+    "score": {
+      "rarity": 17,
+      "risk": 21,
+      "repeatability": 18,
+      "commercial": 18,
+      "novelty": 8,
+      "total": 82
+    },
+    "hypothesis": "HYPOTHESIS_UNVERIFIED: 2025 inspection relates to new 2026 litigation, not 2023 case",
+    "next": "Find exact court case numbers and full decisions for both; do not activate or index as verified until primary court texts and regression"
   }
 }
