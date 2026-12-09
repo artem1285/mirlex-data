@@ -1,3 +1,4 @@
+import {workingRopClassification} from './working-rop-classification.mjs';
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import rates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
 import experimentList from '../data/pp750-list.staging.json' with {type:'json'};
@@ -33,13 +34,25 @@ function select(rows,name){
  return rows.length===1?rows[0]:null;
 }
 const tnCandidates=code=>catalog.data.filter(r=>r.section!==3&&r.tnRules?.some(rule=>code.startsWith(rule.codeDigits)));
-export function classifyWorkingOperation(entry){
+export function classifyWorkingOperation(entry,review=entry.ropStatus?workingRopClassification(entry,entry.reportYear):null){
+ if(entry.ropStatus){
+  if(review?.status!=='listed')return null;
+  const match=review.positions[0];
+  const row=catalog.data.find(candidate=>candidate.section===match.section&&candidate.group===match.group&&
+   candidate.name===match.name&&(candidate.okpd??null)===match.okpd);
+  if(match.section===3){
+   const [letter,number]=match.code.split('/');
+   return {...row,table:2,code:match.code,materialLetter:letter==='-'?null:letter,materialCode:String(Number(number))};
+  }
+  return origin[entry.type]==='production_rf'?{...row,table:1,code:match.code}:
+   {...row,table:1,code:match.code,tnved:match.code,tnName:match.name,legalOkpd:row.okpd,okpd:null};
+ }
  if(origin[entry.type]==='production_rf'){
   const section=entry.type==='production'?1:2;
   const row=select(byCode.get(section+':'+entry.code)??[],entry.name);
   return row?{...row,table:1,code:row.okpd}:null;
  }
- const mark=entry.code.toUpperCase().match(/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/);
+ const mark=(entry.packagingMark??entry.code).toUpperCase().match(/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/);
  if(mark){
   const [,letter,number]=mark,code=String(Number(number));
   const rows=catalog.data.filter(r=>r.section===3&&
@@ -127,10 +140,15 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  const goodsScope=new Map();
  for(const entry of operations){
   if(!Object.hasOwn(origin,entry.type))continue;
-  const legal=classifyWorkingOperation(entry),eventOrigin=origin[entry.type];
+  const review=entry.ropStatus?workingRopClassification(entry,year):null;
+  const eventOrigin=origin[entry.type];
+  const legal=classifyWorkingOperation(entry,review);
   if(!legal){
-   if(attachedParents.has(entry.id)&&eventOrigin!=='production_rf'&&/^\d{10}$/.test(entry.code)&&!tnCandidates(entry.code).length&&
-      (eventOrigin==='import_eaeu'||match750(experimentList.rows,{tnved:entry.code,group:0,identityVerified:true}).status==='NO_CODE_MATCH')){
+   const codeOutsideExperiment=eventOrigin!=='import_non_eaeu'||
+    match750(experimentList.rows,{tnved:entry.code,group:0,identityVerified:true}).status==='NO_CODE_MATCH';
+   if((review?.status==='not_listed'&&(entry.packagingMark||codeOutsideExperiment))||
+      (!review&&attachedParents.has(entry.id)&&eventOrigin!=='production_rf'&&/^\d{10}$/.test(entry.code)&&
+       !tnCandidates(entry.code).length&&codeOutsideExperiment)){
     goodsScope.set(entry.id,false);
     continue;
    }
@@ -144,7 +162,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   if(seenIds.has(entry.id)||recordSource(entry,legal)){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
   seenIds.add(entry.id);
   const confirmed=classificationById.get(entry.id);
-  if(confirmed&&(confirmed.group!==legal.group||confirmed.code!==entry.code)){
+  if(confirmed&&(confirmed.group!==legal.group||confirmed.code!==(entry.packagingMark??entry.code))){
    fail('VERIFIED_CLASSIFICATION_SCOPE',entry.id);continue;
   }
   const scope=eventOrigin==='import_non_eaeu'&&legal.table===1?

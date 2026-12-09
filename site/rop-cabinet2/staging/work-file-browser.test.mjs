@@ -180,7 +180,11 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await edit.getByLabel('Наименование',{exact:true}).fill('Уточнённая строка');
   await checkIntakeWidths(page,edit.getByLabel('Наименование',{exact:true}));
   await edit.getByRole('button',{name:'Проверить строку'}).click();
-  await importBox.getByRole('cell',{name:'Уточнённая строка',exact:true}).waitFor();
+  const correctedRow=importBox.getByRole('row').filter({hasText:'Уточнённая строка'});
+  await correctedRow.getByText('Подпадает под РОП',{exact:true}).waitFor();
+  await correctedRow.getByText('Основание по ПП № 2414',{exact:true}).click();
+  await correctedRow.getByText(/2026 · 30 %/).waitFor();
+  await checkIntakeWidths(page,importBox.getByLabel('Книга Excel (.xlsx)'));
   page.once('dialog',dialog=>dialog.dismiss());
   await importBox.getByRole('button',{name:'Удалить строку',exact:true}).last().click();
   assert.equal(await importBox.getByRole('button',{name:'Удалить строку',exact:true}).count(),3);

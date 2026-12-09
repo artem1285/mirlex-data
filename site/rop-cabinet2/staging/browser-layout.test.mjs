@@ -436,6 +436,11 @@ if(selected.includes('chromium')){
    for(const [name,value] of Object.entries({date:'2026-03-04',name:'Одеяла (кроме электрических одеял)',
     code:'6301100000',quantity:'20',reference:'ДТ F001-F005'}))
     await form.locator('input[name='+name+']').fill(value);
+   await form.getByText('Подпадает под РОП',{exact:true}).waitFor();
+   await form.locator('input[name=name]').fill('Одеяло');
+   await form.getByText('Требуется уточнение',{exact:true}).waitFor();
+   await form.locator('input[name=name]').fill('Одеяла (кроме электрических одеял)');
+   await form.getByText('Подпадает под РОП',{exact:true}).waitFor();
    await form.getByRole('button',{name:'Сохранить операцию'}).click();
    await area.getByText('2026-03-04 · ДТ F001-F005',{exact:true}).waitFor();
    await page.reload();

@@ -1,3 +1,4 @@
+import {workingRopClassification} from '../core/working-rop-classification.mjs';
 import {validJournalSourceLine} from '../staging/work-account.mjs';
 import {duplicatesJournalPayment} from './accounting-nomenclature.mjs';
 import {workingSourceGuard} from '../core/pp1990-working-journal.mjs';
@@ -158,11 +159,12 @@ export async function readOrganizationCard({extension,buffer}){
 export const operationLabels={production:'Производство товаров',packaging:'Производство упаковки',eaeu:'Поставка из ЕАЭС',
  nonEaeu:'Поставка вне ЕАЭС',export:'Вывоз',secondary:'Вторичное сырьё',recycling:'Утилизация',payment:'Платёж'};
 const columns={type:'Вид операции',date:'Дата',name:'Наименование',code:'Код',quantity:'Количество',reference:'Документ'};
+const packagingHeading='Маркировка упаковки';
 const lineHeading='Строка первичного документа';
-export const journalTemplate=()=>draftXlsx([{name:'Журнал операций',rows:[[...Object.values(columns),lineHeading]]}]);
+export const journalTemplate=()=>draftXlsx([{name:'Журнал операций',rows:[[...Object.values(columns),lineHeading,packagingHeading]]}]);
 const lower=value=>String(value??'').trim().toLocaleLowerCase('ru').replaceAll('ё','е');
 const types=new Map(Object.entries(operationLabels).flatMap(([key,label])=>[[lower(key),key],[lower(label),key]]));
-const identity=op=>JSON.stringify([op.reportYear,op.type,op.date,lower(op.name),op.code,
+const identity=op=>JSON.stringify([op.reportYear,op.type,op.date,lower(op.name),op.packagingMark??op.code,
  op.type==='payment'?Number(op.quantity.replace(',','.')):op.quantity,lower(op.reference),op.sourceLine??null]);
 const inputQuantity=(value,type)=>{
  const valueText=String(value??'').trim();
@@ -200,13 +202,15 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
   const headings=(values[header]??[]).map(lower);
   const indexes=explicit?.columns??Object.fromEntries(Object.entries(columns).map(([key,label])=>[key,headings.indexOf(lower(label))]));
   const lineColumn=explicit?indexes.sourceLine??-1:headings.indexOf(lower(lineHeading));
+  const packagingColumn=explicit?indexes.packagingMark??-1:headings.indexOf(lower(packagingHeading));
+  const requiredAndMapped=[...Object.keys(columns).map(key=>indexes[key]),...[lineColumn,packagingColumn].filter(index=>index!==-1)];
   const width=values.reduce((max,row)=>Math.max(max,row.length),0);
-  if(width)layouts.push({sheet,header:header<0?0:header,indexes:{...indexes,sourceLine:lineColumn},width,
+  if(width)layouts.push({sheet,header:header<0?0:header,indexes:{...indexes,sourceLine:lineColumn,packagingMark:packagingColumn},width,
    headers:values.slice(0,10).map(row=>row.map(cell=>String(cell??'').slice(0,100)))});
   if(explicit&&(!Number.isInteger(header)||header<0||header>=Math.min(10,values.length)||
-   Object.keys(indexes).some(key=>key!=='sourceLine'&&!Object.hasOwn(columns,key))||
-   [...Object.keys(columns).map(key=>indexes[key]),...(lineColumn===-1?[]:[lineColumn])].some(index=>!Number.isInteger(index)||index<0||index>=width)||
-   new Set([...Object.keys(columns).map(key=>indexes[key]),...(lineColumn===-1?[]:[lineColumn])]).size!==(lineColumn===-1?6:7)))
+   Object.keys(indexes).some(key=>!['sourceLine','packagingMark'].includes(key)&&!Object.hasOwn(columns,key))||
+   requiredAndMapped.some(index=>!Number.isInteger(index)||index<0||index>=width)||
+   new Set(requiredAndMapped).size!==requiredAndMapped.length))
    throw new WorkbookImportError('INVALID_JOURNAL_MAPPING',{sheet});
   if(header<0){
    if(values.some(row=>row.some(cell=>cell!==null&&String(cell).trim())))rows.push({sheet,row:1,error:'В первых десяти строках нет заголовка «Вид операции». Укажите строку заголовков и сопоставьте столбцы.'});
@@ -216,10 +220,10 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
    rows.push({sheet,row:header+1,error:'Требуются уникальные колонки: '+Object.values(columns).join(', ')+'.'});
    continue;
   }
-  if(!explicit&&lineColumn!==headings.lastIndexOf(lower(lineHeading))){
-   rows.push({sheet,row:header+1,error:'Колонка «'+lineHeading+'» должна быть уникальна.'});continue;
+  if(!explicit&&(lineColumn!==headings.lastIndexOf(lower(lineHeading))||packagingColumn!==headings.lastIndexOf(lower(packagingHeading)))){
+   rows.push({sheet,row:header+1,error:'Необязательные колонки должны быть уникальны.'});continue;
   }
-  const selectedColumns=new Set([...Object.values(indexes),lineColumn]);
+  const selectedColumns=new Set([...Object.values(indexes),lineColumn,packagingColumn]);
   for(const [offset,cells] of values.slice(header+1).entries()){
    if(!cells.some(cell=>cell!==null&&String(cell).trim()))continue;
    if(++sourceRows>journalRowLimit)throw new WorkbookImportError('WORKBOOK_ROW_LIMIT',{sheet,row:header+offset+2});
@@ -229,18 +233,18 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
    editKeys.delete(sourceKey);
    if(edit===null)continue;
    if(edit!==undefined&&(!edit||Array.isArray(edit)||typeof edit!=='object'||
-     Object.entries(edit).some(([key,value])=>!['sourceLine',...Object.keys(columns)].includes(key)||typeof value!=='string'||value.length>250)))
+     Object.entries(edit).some(([key,value])=>!['sourceLine','packagingMark',...Object.keys(columns)].includes(key)||typeof value!=='string'||value.length>250)))
     throw new WorkbookImportError('INVALID_JOURNAL_EDIT',{sheet,row:excelRow});
    const raw=Object.fromEntries(Object.entries(indexes).map(([key,index])=>[key,cells[index]??'']));
    Object.assign(raw,edit);
    const type=types.get(lower(raw.type));
    const input={type,date:inputDate(raw.date),name:String(raw.name),code:String(raw.code),
-    quantity:inputQuantity(raw.quantity,type),reference:String(raw.reference)};
+    quantity:inputQuantity(raw.quantity,type),reference:String(raw.reference),packagingMark:String(edit?.packagingMark??cells[packagingColumn]??'')};
    const operation=normalizeOperation(input,profile,year);
    const line=String(edit?.sourceLine??cells[lineColumn]??'').normalize('NFKC').trim().toLowerCase();
    if(operation&&line)operation.sourceLine=line;
    if(operation)operation.importedFromWorkbook=true;
-   const item={sheet,row:header+offset+2,input,sourceLine:line};
+   const item={sheet,row:header+offset+2,input,sourceLine:line,classification:workingRopClassification(operation??input,year)};
    if(!explicit&&cells.some((cell,column)=>cell!=null&&String(cell).trim()&&!selectedColumns.has(column)))
     item.error='В строке заполнены колонки вне шаблона. Перенесите нужные сведения в колонки импорта.';
    else if(!type)item.error='Неизвестный вид операции.';

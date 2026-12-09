@@ -1,3 +1,4 @@
+import {workingRopClassification} from '../core/working-rop-classification.mjs';
 import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
@@ -275,6 +276,12 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    catch(error){if(error.message==='WORD_IMPORT_BUSY')throw blocked(error.message,503);
     throw blocked('INVALID_WORD_CARD',422);}
    return reply(res,200,extracted);
+  }
+  if(working&&url.pathname==='/api/rop-classification'&&req.method==='POST'){
+   const data=await body(req);
+   if(!data||Object.values(data).some(value=>typeof value!=='string'||value.length>150))
+    throw blocked('INVALID_INPUT',422);
+   return reply(res,200,{classification:workingRopClassification(data,year)});
   }
   if(working&&url.pathname==='/api/journal-import-template'&&req.method==='GET'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);

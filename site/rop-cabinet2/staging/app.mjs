@@ -1069,9 +1069,33 @@ function filePreview(label,accept,route,onPreview){
  input.addEventListener('change',()=>{clear.hidden=!input.files.length;});
  return styled('div','mx-card',null,node('label',label,input),preview,...(route==='journal-import'?[clear]:[]),message,output);
 }
+const ropStatusLabels={listed:'Подпадает под РОП',not_listed:'Не подпадает под РОП',needs_review:'Требуется уточнение'};
+const ropReasons={IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
+ IDENTITY_REQUIRED:'Уточните наименование и код.',
+ IDENTIFIER_NOT_IN_LIST:'В применимом разделе перечня ПП № 2414 код не найден.',
+ AMBIGUOUS_LIST_POSITION:'Код относится к нескольким позициям. Уточните наименование.',
+ RESTRICTION_NEEDS_EVIDENCE:'Применимость зависит от наименования или ограничений позиции перечня.',
+ EXCLUDED_SUBPOSITION:'Подсубпозиция исключена примечанием перечня.',
+ PERIOD_UNSUPPORTED:'Отчётный год пока не поддерживается классификатором.',
+ NORM_NOT_AVAILABLE:'Норматив для отчётного года отсутствует.'};
+function ropClassificationView(classification){
+ if(!classification)return '';
+ const {status:kind,reason,positions,year,resolution,source}=classification;
+ const title=ropStatusLabels[kind];
+ const result=node('div',null,node('strong',title));
+ if(ropReasons[reason])result.append(node('p',ropReasons[reason]));
+ const details=node('details',null,node('summary','Основание по ПП № 2414'),link(resolution,source));
+ for(const item of positions)
+  details.append(node('p','Раздел '+item.section+' · группа '+item.group+' — '+item.groupName),
+   node('p',item.name+' · '+(item.listCode??item.code)+(item.okpd&&item.okpd!==item.code?' · ОКПД 2 '+item.okpd:'')),
+   ...(item.norm==null?[]:[node('p',year+' · '+item.norm+' % · '+item.normBasis)]),
+   ...item.notes.map(note=>node('p','Примечание '+note.number+'. '+note.text)));
+ result.append(details);
+ return result;
+}
 function journalImport(){
  const columns={type:'Вид операции',date:'Дата',name:'Наименование',code:'Код',
-  quantity:'Количество',reference:'Документ',sourceLine:'Строка первичного документа'};
+  quantity:'Количество',reference:'Документ',sourceLine:'Строка первичного документа',packagingMark:'Маркировка упаковки'};
  const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',(initial,output,{url,payload,organizationId,valid})=>{
   let mapping=Object.create(null),edits=Object.create(null);
   const rowKey=({sheet,row})=>JSON.stringify([sheet,row]);
@@ -1108,7 +1132,7 @@ function journalImport(){
      for(const [key,label] of Object.entries(columns)){
       const picker=node('select');
       picker.setAttribute('aria-label',label);
-      const empty=node('option',key==='sourceLine'?'Не использовать':'Выберите столбец');empty.value='';picker.append(empty);
+      const empty=node('option',['sourceLine','packagingMark'].includes(key)?'Не использовать':'Выберите столбец');empty.value='';picker.append(empty);
       const headings=layout.headers[Number(select.value)]??[];
       for(let index=0;index<layout.width;index++){
        const option=node('option',(index+1)+' · '+(headings[index]||'Без названия'));option.value=String(index);picker.append(option);
@@ -1121,7 +1145,7 @@ function journalImport(){
     select.addEventListener('change',drawColumns);drawColumns();
     const apply=button('Проверить сопоставление',()=>{
      const mapped=Object.fromEntries(Object.entries(selectors).filter(([,picker])=>picker.value!=='').map(([key,picker])=>[key,Number(picker.value)]));
-     if(Object.keys(columns).some(key=>key!=='sourceLine'&&!Object.hasOwn(mapped,key))){feedback.textContent='Сопоставьте обязательные столбцы.';return;}
+     if(Object.keys(columns).some(key=>!['sourceLine','packagingMark'].includes(key)&&!Object.hasOwn(mapped,key))){feedback.textContent='Сопоставьте обязательные столбцы.';return;}
      const remaining=Object.fromEntries(Object.entries(edits).filter(([key])=>JSON.parse(key)[0]!==layout.sheet));
      if(Object.keys(remaining).length!==Object.keys(edits).length&&!window.confirm('Сбросить правки строк этого листа при смене сопоставления?'))return;
      recheck({...mapping,[layout.sheet]:{header:Number(select.value),columns:mapped}},remaining);
@@ -1163,7 +1187,7 @@ function journalImport(){
   selectAll.addEventListener('change',()=>{selected.clear();if(selectAll.checked)for(const index of eligible)selected.add(index);sync();});
   previewContent.append(styled('div','mx-line',null,node('label',null,selectAll,'Выбрать все готовые'),countLabel,removeSelected));
   const previewRows=rows.map((entry,index)=>{
-   const {sheet,row,input,error,sourceLine,operation}=entry;
+   const {sheet,row,input,error,sourceLine,operation,classification}=entry;
    const actions=node('div');
    if(input){
     const edit=button('Изменить строку',()=>{
@@ -1196,7 +1220,7 @@ function journalImport(){
    checks.set(index,check);
    check.addEventListener('change',()=>{if(check.checked)selected.add(index);else selected.delete(index);sync();});
    return [check,sheet,String(row),operationLabels[input?.type]??'',input?.date,input?.name,input?.code,
-    input?.quantity,input?.reference,sourceLine,error??'Готово к импорту',actions];
+    input?.quantity,input?.reference,sourceLine,input?.packagingMark||operation?.packagingMark,error??'Готово к импорту',ropClassificationView(classification),actions];
   });
   sync();
   if(rows.length){
@@ -1209,7 +1233,7 @@ function journalImport(){
     next.disabled=offset+limit>=rows.length;
     const range=node('p','Строки предпросмотра '+(offset+1)+'–'+Math.min(offset+limit,rows.length)+' из '+rows.length);
     range.setAttribute('role','status');
-    results.replaceChildren(table(['Выбор','Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Результат','Действия'],
+    results.replaceChildren(table(['Выбор','Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Маркировка упаковки','Результат','Проверка РОП','Действия'],
      previewRows.slice(offset,offset+limit)));
     if(rows.length>limit){
      results.append(styled('div','mx-pills',null,back,range,next));
@@ -1470,7 +1494,11 @@ function operationEditor(entry,allowed,cancel){
  };
  select.addEventListener('change',updateQuantityUnit);
  updateQuantityUnit();
- const code=field('Код ОКПД 2 / ТН ВЭД','code',entry?.code??'');
+ const legacyMark=/^[A-Z-]{1,10}\/[0-9]{1,2}$/i.test(entry?.code??'');
+ const code=field('Код ОКПД 2 / ТН ВЭД','code',legacyMark?'':entry?.code??'');
+ const packaging=field('Маркировка импортной упаковки','packagingMark',entry?.packagingMark??(legacyMark?entry.code:''));
+ packaging.querySelector('input').required=false;
+ const ropResult=node('div');ropResult.setAttribute('aria-live','polite');
  code.querySelector('input').required=false;
  const packageGroup=selectField('packagingGroup',[['','Товар или упаковка по коду операции']]);
  const packageCode=selectField('referenceMarking',[['','Выберите материал']]);
@@ -1524,12 +1552,13 @@ function operationEditor(entry,allowed,cancel){
    for(const [index,item] of list.entries()){
     const option=node('option',item.name+' · группа '+item.group+' · '+item.groupName);
     option.value=String(index+1);packageGroup.append(option);
-    const number=Number(entry?.code?.split('/')[1]);
+    const number=Number((entry?.packagingMark??entry?.code)?.split('/')[1]);
     if(entry?.packagingGroup===item.group&&(item.codes.some(code=>Number(code)===number)||
        item.ranges.some(([low,high])=>number>=Number(low)&&number<=Number(high))))selected=option.value;
    }
    packageGroup.value=selected;
-   updateMarkings(entry?.code);
+   updateMarkings(entry?.packagingMark??entry?.code);
+   checkRop();
    syncPackaging(entry?.packagingParentId??'');
   }).catch(error=>{materialRequest=null;showError(error);});
  }
@@ -1538,8 +1567,12 @@ function operationEditor(entry,allowed,cancel){
   const chosen=materials?.[Number(packageGroup.value)-1];
   if(chosen&&!form.elements.name.value.trim())form.elements.name.value=chosen.groupName;
   syncPackaging();
+  checkRop();
  });
- packageCode.addEventListener('change',()=>{code.querySelector('input').value=packageCode.value;});
+ packageCode.addEventListener('change',()=>{
+  if(packageCode.value)code.querySelector('input').value='';
+  checkRop();
+ });
  panel.addEventListener('toggle',()=>{if(panel.open)loadMaterials();});
  select.addEventListener('change',()=>syncPackaging());
  date.addEventListener('change',()=>syncPackaging());
@@ -1638,7 +1671,7 @@ function operationEditor(entry,allowed,cancel){
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),date,
-  field('Наименование','name',entry?.name??''),code,quantity,
+  field('Наименование','name',entry?.name??''),code,packaging,ropResult,quantity,
   reference,sourceLine,node('label','Сохранённый оригинал',document),securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,customsPanel,materialPanel,submit,button('Отмена',cancel));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -1655,7 +1688,7 @@ function operationEditor(entry,allowed,cancel){
    const selectedMaterial=packageGroup.disabled?null:materials?.[Number(packageGroup.value)-1];
    const packagingGroup=selectedMaterial?.group??null;
    values.actualMarking=packagingGroup?values.actualMarking??null:null;
-   if(packagingGroup)values.code=packageCode.value;
+   if(packagingGroup){values.code='';values.packagingMark=packageCode.value;}
    delete values.referenceMarking;
    delete values.packagingGroup;
    values.packagingStatus=packageStatus.disabled?null:packageStatus.value||null;
@@ -1675,10 +1708,38 @@ function operationEditor(entry,allowed,cancel){
   }
   finally{submit.disabled=false;}
  });
+ let ropRequest=0,timer;
+ const checkRop=()=>{
+  const number=++ropRequest;
+  clearTimeout(timer);
+  const type=select.value,imported=['eaeu','nonEaeu'].includes(type);
+  const material=imported?materials?.[Number(packageGroup.value)-1]:null;
+  packaging.hidden=!imported||Boolean(material);
+  form.elements.packagingMark.disabled=packaging.hidden;
+  form.elements.code.inputMode=imported?'numeric':'text';
+  if(imported&&!form.elements.packagingMark.value)form.elements.code.pattern='[0-9]{10}';
+  else form.elements.code.removeAttribute('pattern');
+  ropResult.replaceChildren();
+  if(!accountingTypes['Поставки'].includes(type))return;
+  timer=setTimeout(async()=>{
+   try{
+    const {classification}=await request(endpoint('rop-classification'),'POST',{type,name:form.elements.name.value,
+     code:material?'':form.elements.code.value,packagingMark:material?packageCode.value:imported?form.elements.packagingMark.value:'',
+     packagingGroup:material?String(material.group):''});
+    if(number===ropRequest&&form.isConnected)ropResult.replaceChildren(ropClassificationView(classification));
+   }catch(error){if(number===ropRequest&&form.isConnected)ropResult.textContent=error.message;}
+  },180);
+ };
+ form.addEventListener('input',event=>{if(['name','code','packagingMark'].includes(event.target.name))checkRop();});
+ select.addEventListener('change',checkRop);
+ checkRop();
  const catalog=node('details',null,node('summary','Проверить РОП по ПП № 2414'),
   catalogSearch(item=>{
-   form.elements.code.value=item.code;
+   if(['eaeu','nonEaeu'].includes(select.value)&&item.code.includes('/')){
+    form.elements.packagingMark.value=item.code;form.elements.code.value='';
+   }else{form.elements.code.value=item.code;form.elements.packagingMark.value='';}
    if(!form.elements.name.value.trim())form.elements.name.value=item.name.slice(0,150);
+   checkRop();
    catalog.open=false;
    form.elements.code.focus();
   },()=>select.value,true));
@@ -1689,8 +1750,11 @@ function operationEditor(entry,allowed,cancel){
   if(!item)return;
   select.value=item.type;
   select.dispatchEvent(new Event('change'));
-  form.elements.code.value=item.code;
+  const marking=['eaeu','nonEaeu'].includes(item.type)&&item.code.includes('/');
+  form.elements.code.value=marking?'':item.code;
+  form.elements.packagingMark.value=marking?item.code:'';
   form.elements.name.value=item.name;
+  checkRop();
  });
  const showCatalog=()=>{catalog.hidden=!accountingTypes['Поставки'].includes(select.value);};
  select.addEventListener('change',showCatalog);
@@ -1761,7 +1825,7 @@ function workingAccounting({profile,state,records},children){
    (accountSection==='Журнал'||accountingTypes[accountSection]?.includes(item.type))&&
    (accountSection!=='Журнал'||(!journalFilters.type||journalFilters.type===item.type)&&
     (!journalFilters.from||item.date>=journalFilters.from)&&(!journalFilters.to||item.date<=journalFilters.to)&&
-    (!query||[item.name,item.code,item.reference].some(value=>value.toLocaleLowerCase('ru').includes(query))))&&
+    (!query||[item.name,item.packagingMark??item.code,item.reference].some(value=>value.toLocaleLowerCase('ru').includes(query))))&&
    (!item.archived||accountSection==='Журнал'&&journalFilters.archive)).sort((a,b)=>b.date.localeCompare(a.date));
   list.replaceChildren();
   if(accountSection==='Журнал'&&!sourceIds)drawBulk(entries);
@@ -1847,11 +1911,11 @@ function workingAccounting({profile,state,records},children){
     node('strong',entry.type==='payment'?rub.format(Number(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
     ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
-    ...(entry.packagingGroup?[node('p','Группа '+entry.packagingGroup+' · справочная маркировка '+entry.code+
+    ...(entry.packagingGroup?[node('p','Группа '+entry.packagingGroup+' · справочная маркировка '+(entry.packagingMark??entry.code)+
      ' · фактическая '+(entry.actualMarking||'не указана'))]:[]),
     ...(parent?[button('Товарная позиция · '+parent.name,()=>openJournalSources([parent.id]))]:[]),
     ...(!entry.packagingGroup&&['production','eaeu','nonEaeu'].includes(entry.type)&&!childIds.length&&
-      !entry.code.includes('/')?[node('small',entry.packagingStatus==='none'?'Без упаковки':'Сведения об упаковке отсутствуют')]:[]),
+      !entry.packagingMark&&!entry.code.includes('/')?[node('small',entry.packagingStatus==='none'?'Без упаковки':'Сведения об упаковке отсутствуют')]:[]),
 
     ...(securityOriginal?[node('p',null,node('span','Приложенный оригинал обеспечения · '),link(securityOriginal.name,fileUrl(securityOriginal)))]:[]),
     ...(entry.recyclingAct?[actDraftPreview(entry.recyclingAct,'Технический акт · '+entry.recyclingAct.number+' · версия '+entry.recyclingAct.version)]:[]),

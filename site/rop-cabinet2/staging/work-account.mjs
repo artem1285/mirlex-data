@@ -1,6 +1,7 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
 import {classifyWorkingOperation,prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
+import {goodsTnved,materialMark,workingRopClassification} from '../core/working-rop-classification.mjs';
 import {year} from './scenario.mjs';
 
 export const activities=['production','packaging','eaeu','nonEaeu'];
@@ -72,7 +73,7 @@ export function normalizePackagingDetails(input,operation){
   if(actual){
    if(typeof actual!=='string'||actual.length>40)return false;
    const cleaned=actual.normalize('NFKC').trim().toUpperCase().replace(/\s*[/ ]\s*(?=\d+$)/,'/');
-   const matched=classifyWorkingOperation({...operation,packagingGroup:group,code:cleaned});
+   const matched=classifyWorkingOperation({...operation,packagingGroup:group,packagingMark:cleaned,code:''});
    if(matched?.table!==2||matched.name!==material.name)return false;
    operation.actualMarking=cleaned;
   }
@@ -142,6 +143,16 @@ export function validJournalSourceLine(line){
  return /^[\p{L}\p{N}._/-]{0,40}$/u.test(line);
 }
 
+const importTypes=['eaeu','nonEaeu'];
+function journalCodes(input){
+ const code=input.code.trim();
+ const declared=(input.packagingMark??'').trim().toUpperCase();
+ // Older clients used CODE/NUMBER in the code column. Store it separately.
+ if(importTypes.includes(input.type)&&!declared&&materialMark.test(code.toUpperCase()))
+  return {code:'',packagingMark:code.toUpperCase()};
+ return {code,packagingMark:declared};
+}
+
 export function operationInputError(input,profile,reportYear=year){
  if(!input||!operationTypes.includes(input.type))return 'Проверьте вид операции.';
  if((activities.includes(input.type)&&!profile.activities.includes(input.type))||
@@ -161,7 +172,11 @@ export function operationInputError(input,profile,reportYear=year){
  const date=typeof input.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.date)?new Date(input.date):null;
  if(!date||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date||
     !activeYears.includes(date.getUTCFullYear()))return 'Укажите существующую дату за '+activeYears.join(' или ')+' год.';
- const code=input.code.trim();
+ if(input.packagingMark!=null&&!journalText(input.packagingMark,14))return 'Проверьте маркировку упаковки.';
+ const {code,packagingMark}=journalCodes(input);
+ if(packagingMark&&(!importTypes.includes(input.type)||code||!materialMark.test(packagingMark)))
+  return 'Укажите маркировку импортной упаковки отдельно от кода товара.';
+ if(importTypes.includes(input.type)&&code&&!goodsTnved.test(code))return 'Код ТН ВЭД ЕАЭС должен состоять из десяти цифр.';
  if((input.type==='production'&&!goodsByCode.get(code))||
     (input.type==='packaging'&&code&&!packagingByCode.get(code)))return 'Выберите подходящий код ОКПД 2 из каталога.';
  return null;
@@ -169,11 +184,11 @@ export function operationInputError(input,profile,reportYear=year){
 
 export function normalizeOperation(input,profile,reportYear=year){
  if(operationInputError(input,profile,reportYear))return null;
- const code=input.code.trim();
+ const {code,packagingMark}=journalCodes(input);
  const sourceLine=input.sourceLine?.normalize('NFKC').trim().toLowerCase();
- const match=input.type==='production'?goodsByCode.get(code):input.type==='packaging'?packagingByCode.get(code):null;
+ const rop=workingRopClassification({...input,code,packagingMark},reportYear);
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
-  name:match?.name??input.name.trim(),date:input.date,reportYear,...(sourceLine?{sourceLine}:{}),...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
+  name:input.name.trim(),...(packagingMark?{packagingMark}:{}),...(rop?{ropStatus:rop.status}:{}),date:input.date,reportYear,...(sourceLine?{sourceLine}:{}),...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
 }
 
 export function workingProfile(organizationId,state){
