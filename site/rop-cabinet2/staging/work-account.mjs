@@ -150,7 +150,7 @@ export function workingProfile(organizationId,state){
  const {profileDetails:details}=state;
  const selected=details.activities??[];
  return {id:organizationId,type:details.inn?.length===12?'ip':'legal',name:state.name,
-  ...details,activities:selected,flags:details.flags??[],
+  ...details,activities:selected,flags:(details.flags??[]).filter(flag=>flag!=='secondary'||selected.some(type=>type==='production'||type==='packaging')),
   roles:[...(selected.some(x=>x==='production'||x==='packaging')?['producer']:[]),
    ...(selected.some(x=>x==='eaeu'||x==='nonEaeu')?['importer']:[])]};
 }
