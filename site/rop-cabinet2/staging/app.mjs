@@ -270,6 +270,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
   partyType.value=draft.type;
   syncPartyType();
   for(const input of controls){input.removeAttribute('aria-invalid');}
+  syncSecondaryFlag(fields);
   for(const error of fields.querySelectorAll('small[id^="organization-error-"]')){error.hidden=true;error.textContent='';}
   fields.querySelector('.mx-required-activities')?.classList.remove('mx-activities-invalid');
  }
@@ -444,7 +445,9 @@ function edit(label,name,value,next,type,extra=[]){
    syncPartyType();
   });
   form.append(fields);
+  fields.addEventListener('change',event=>{if(event.target.name==='activities')syncSecondaryFlag(fields);});
   form.prepend(...organizationSearch(form,fields,partyType,syncPartyType));
+  syncSecondaryFlag(fields);
  }
  form.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -585,6 +588,14 @@ function options(title,hint,choices,selected,name){
   box.append(node('label',null,input,choice));
  });
  return box;
+}
+function syncSecondaryFlag(scope){
+ const secondary=scope.querySelector('input[name=flags][value=secondary]');
+ if(!secondary)return;
+ const production=Boolean(scope.querySelector('input[name=activities][value=production]:checked,input[name=activities][value=packaging]:checked'));
+ secondary.disabled=!production;
+ if(!production)secondary.checked=false;
+ secondary.closest('label').title=production?'':'Доступно при производстве товаров или упаковки';
 }
 function organization({profile,state}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
