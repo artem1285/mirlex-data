@@ -5,7 +5,7 @@ import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../ser
 import {parseOrganizationCard} from '../server/word-import-worker.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
-import {duplicatesWorkingSource} from '../core/pp1990-working-journal.mjs';
+import {duplicatesWorkingSource,workingSourceGuard} from '../core/pp1990-working-journal.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
 import {trainingFiles,trainingRegistry} from './training-files.mjs';
 import {accountLinks,createMirlexAuth} from './mirlex-auth.mjs';
@@ -382,6 +382,40 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const {rows}=await pool.query('select version,snapshot,created_at from mirlex2_operation_history where organization_id=$1 and operation_id=$2 order by version desc',[organizationId,id]);
    return reply(res,200,{history:rows});
   }
+  if(working&&url.pathname==='/api/journal-status'&&req.method==='PUT'){
+   const edit=await body(req,512*1024);
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   if(edit?.version!==state.version)throw blocked('STATE_CONFLICT',409);
+   const actions=['archive','restore','clear'];
+   if(!actions.includes(edit.action)||
+      (edit.action==='clear'?edit.ids!==undefined:!Array.isArray(edit.ids)||!edit.ids.length||
+       edit.ids.length>journalOperationLimit||!edit.ids.every(id=>typeof id==='string'&&uuid.test(id))))
+    throw blocked('INVALID_INPUT',422);
+   const period=workingPeriod(state,year), restoring=edit.action==='restore';
+   const ids=new Set(edit.ids??[]);
+   const affected=period.filter(op=>(edit.action==='clear'||ids.has(op.id))&&Boolean(op.archived)===restoring);
+   if(edit.action!=='clear'&&affected.length!==ids.size)throw blocked('STATE_CONFLICT',409);
+   const changes=new Map(affected.map(op=>[op.id,{...op,archived:!restoring}]));
+   if(restoring){
+    const guard=workingSourceGuard(period);
+    const payments=state.operations.filter(op=>op.type==='payment'&&!op.archived);
+    for(const entry of changes.values()){
+     if(duplicatesJournalPayment(entry,payments))throw blocked('DUPLICATE_PAYMENT',422);
+     if(guard(entry))throw blocked('DUPLICATE_OPERATION_LINE',422);
+     if(entry.type==='payment')payments.push(entry);
+    }
+   }
+   if(changes.size){
+    const operations=state.operations.map(op=>changes.get(op.id)??op);
+    const result=await pool.query(`with updated as (
+     update mirlex2_demo_scenario set operations=$2::jsonb,version=version+1 where organization_id=$1 and version=$3 returning version
+    ) insert into mirlex2_operation_history(organization_id,operation_id,version,snapshot)
+     select $1,(entry->>'id')::uuid,updated.version,entry from updated cross join jsonb_array_elements($4::jsonb) entry`,
+    [organizationId,JSON.stringify(operations),edit.version,JSON.stringify([...changes.values()])]);
+    if(result.rowCount!==changes.size)throw blocked('STATE_CONFLICT',409);
+    state=await loadState();
+   }
+  }
   if(working&&url.pathname==='/api/operation'&&req.method==='PUT'){
    const edit=await body(req);
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
@@ -545,7 +579,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const [payments,evidence]=await Promise.all([loadWorkingPayments(scope),loadWorkingEvidence(scope)]);
    return workContext(organizationId,state,payments,evidence,year);
   };
-  if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&url.pathname==='/api/operation'&&req.method==='PUT')){
+  if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&['/api/operation','/api/journal-status'].includes(url.pathname)&&req.method==='PUT')){
    const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind}=await context();
    const {rows:history}=await pool.query(`select report_id,version,created_at,
     case when split_part(report_id,':',1) in ('PP741_APP2','PP1990_APP2') then body#>>'{journalSources,0,reference}' end as shipment_reference

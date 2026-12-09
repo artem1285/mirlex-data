@@ -1496,6 +1496,42 @@ function workingAccounting({profile,state,records},children){
  if(accountSection==='Загрузка документов')return [...children,...primaryDocuments(),contractDocuments()];
  const allowed=[...profile.activities,...profile.flags,'payment'].filter(key=>accountSection==='Журнал'||accountingTypes[accountSection]?.includes(key));
  const editor=node('div'),list=node('div');
+ const selection=new Set();
+ const bulk=styled('div','mx-pills');
+ function confirmStatus(action,ids){
+  const restoring=action==='restore', clearing=action==='clear';
+  const count=clearing?state.operations.filter(op=>!op.archived).length:ids.length;
+  const confirm=button(restoring?'Подтвердить восстановление':'Подтвердить архивирование',async()=>{
+   confirm.disabled=true;
+   try{
+    current=await request(endpoint('journal-status'),'PUT',{version:state.version,action,...(clearing?{}:{ids})});
+    if(restoring)journalFilters.archive=false;
+    render();
+    status.textContent=(restoring?'Восстановлено операций: ':'Перенесено в архив: ')+count+'.';
+   }catch(error){showError(error);}
+   finally{confirm.disabled=false;}
+  });
+  editor.replaceChildren(node('p',(restoring?'Вернуть в расчёт':'Перенести в архив')+' '+count+
+   ' операций за '+current.year+' год?'),confirm,button('Отмена',()=>editor.replaceChildren()));
+  confirm.focus();
+ }
+ function drawBulk(entries){
+  const selected=entries.filter(op=>selection.has(op.id));
+  const active=selected.filter(op=>!op.archived), archived=selected.filter(op=>op.archived);
+  const selectVisible=node('input');selectVisible.type='checkbox';
+  selectVisible.checked=entries.length>0&&selected.length===entries.length;
+  selectVisible.indeterminate=selected.length>0&&selected.length<entries.length;
+  selectVisible.disabled=!entries.length;
+  selectVisible.addEventListener('change',()=>{
+   for(const op of entries)if(selectVisible.checked)selection.add(op.id);else selection.delete(op.id);
+   draw();
+  });
+  bulk.replaceChildren(node('label',null,selectVisible,'Выбрать видимые операции'),
+   node('span','Выбрано: '+selected.length),
+   ...(active.length?[button('Архивировать выбранные',()=>confirmStatus('archive',active.map(op=>op.id)))]:[]),
+   ...(archived.length?[button('Восстановить выбранные',()=>confirmStatus('restore',archived.map(op=>op.id)))]:[]),
+   ...(state.operations.some(op=>!op.archived)?[button('Очистить журнал за '+current.year+' год',()=>confirmStatus('clear'))]:[]));
+ }
  const add=button('＋ Добавить',()=>{
   editor.replaceChildren(operationEditor(null,allowed,()=>{editor.replaceChildren();add.focus();}));
   editor.querySelector('select').focus();
@@ -1514,6 +1550,7 @@ function workingAccounting({profile,state,records},children){
     (!query||[item.name,item.code,item.reference].some(value=>value.toLocaleLowerCase('ru').includes(query))))&&
    (!item.archived||accountSection==='Журнал'&&journalFilters.archive)).sort((a,b)=>b.date.localeCompare(a.date));
   list.replaceChildren();
+  if(accountSection==='Журнал'&&!sourceIds)drawBulk(entries);
   if(!allowed.length)list.append(node('p','Укажите соответствующий вид деятельности или признак в разделе «Организация».'));
   if(!entries.length)list.append(node('p','Операций по выбранным условиям нет.'));
   const sources=new Map(state.operations.map(item=>[item.id,item]));
@@ -1534,6 +1571,15 @@ function workingAccounting({profile,state,records},children){
       button('Отмена',()=>editor.replaceChildren()));
      confirm.focus();
     }));
+   }
+   if(entry.archived)actions.append(button('Восстановить',()=>confirmStatus('restore',[entry.id])));
+   if(accountSection==='Журнал'&&!sourceIds){
+    const checked=node('input');checked.type='checkbox';checked.checked=selection.has(entry.id);
+    checked.addEventListener('change',()=>{
+     if(checked.checked)selection.add(entry.id);else selection.delete(entry.id);
+     drawBulk(entries);
+    });
+    actions.append(node('label',null,checked,'Выбрать '+entry.reference));
    }
    actions.append(button('История изменений',async()=>{
     try{
@@ -1596,7 +1642,7 @@ function workingAccounting({profile,state,records},children){
    journalFilters[key]=key==='archive'?control.checked:control.value;
    draw();
   });
-  children.push(journalImport());
+  children.push(journalImport(),bulk);
   children.push(styled('div','mx-card',null,node('label','Поиск по наименованию, коду или документу',query),
    node('label','Вид операции',type),styled('div','mx-grid',null,node('label','Дата с',from),node('label','Дата по',to)),
    node('label',null,archived,'Показать архивные операции')));
