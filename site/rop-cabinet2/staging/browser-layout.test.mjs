@@ -337,8 +337,12 @@ if(selected.includes('chromium')){
     await area.getByText('2026-03-04 · Синтетический документ',{exact:true}).waitFor();
    }
    await visit(page,'overview','Обзор');
-   await area.getByText('Вывоз по журналу',{exact:true}).waitFor();
-   assert.equal(await area.getByText('20 кг',{exact:true}).count(),3);
+   for(const label of ['Экспорт','Утилизировано']){
+    const card=area.locator('.mx-overview-grid > .mx-card').filter({has:page.getByText(label,{exact:true})});
+    await card.waitFor();
+    assert.equal(await card.locator('strong').textContent(),'20 кг');
+   }
+   assert.equal(await area.getByText('Вывоз по журналу',{exact:true}).count(),0);
    await area.getByRole('combobox',{name:'Отчётный год'}).selectOption('2027');
    await area.getByRole('combobox',{name:'Отчётный год'}).locator('xpath=self::*[not(@disabled)]').waitFor();
    await visit(page,'accounting','РОП-Учёт');
