@@ -108,7 +108,19 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await importBox.getByText('Дубль операции в журнале или файле.').waitFor();
   await checkIntakeWidths(page,importBox.getByLabel('Книга Excel (.xlsx)'));
   await importBox.getByText('Операция недоступна для выбранных видов деятельности.').waitFor();
-  assert.equal(await button('Подтвердить импорт',importBox).count(),0);
+  const selectAll=importBox.getByRole('checkbox',{name:'Выбрать все готовые'});
+  const validRow=importBox.getByRole('checkbox',{name:/Выбрать строку/}).first();
+  assert.equal(await validRow.isChecked(),true);
+  assert.equal(await importBox.getByRole('checkbox',{name:/Выбрать строку/}).nth(1).isDisabled(),true);
+  await selectAll.uncheck();
+  assert.equal(await validRow.isChecked(),false);
+  assert.equal(await importBox.getByRole('button',{name:/^Внести в журнал/}).isDisabled(),true);
+  await validRow.check();
+  assert.equal(await selectAll.isChecked(),true);
+  await selectAll.uncheck();
+  await selectAll.check();
+  assert.equal(await validRow.isChecked(),true);
+  assert.equal((await readState()).state.operations.length,0);
   const supply=['eaeu','2026-04-04','Поставка XLSX','6301100000','20','ДТ XLSX'];
   await choose(workbook([production,supply],[payment]));
   await button('Отменить импорт',importBox).click();
@@ -116,9 +128,9 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   const pending=page.waitForResponse(response=>response.url().includes('/api/journal-import?'));
   await button('Предпросмотр',importBox).click();
   const proof=(await (await pending).json()).proof;
-  await button('Подтвердить импорт',importBox).click();
+  await importBox.getByRole('button',{name:'Внести в журнал (3)',exact:true}).click();
   await page.getByText('Импортировано операций: 3.').waitFor();
-  assert.equal(await button('Подтвердить импорт',importBox).count(),0,'Confirmed preview must not remain actionable');
+  assert.equal(await importBox.getByRole('button',{name:/^Внести в журнал/}).count(),0,'Confirmed preview must not remain actionable');
   const headers=await sessionHeaders(page);
   const replay=await page.request.post(new URL('./api/journal-import?scenario=training&year=2026',base).href,
    {headers,data:{name:'Журнал.xlsx',file:workbook([production,supply],[payment]).buffer.toString('base64'),proof}});
@@ -251,7 +263,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
    await box.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);
    await box.getByRole('button',{name:'Предпросмотр',exact:true}).click();
   }
-  const confirmed=page=>importBox(page).getByRole('button',{name:'Подтвердить импорт',exact:true});
+  const confirmed=page=>importBox(page).getByRole('button',{name:/^Внести в журнал/});
   await preview(first,batch(0,501));
   await importBox(first).getByText(/В книге больше 500 строк операций/).waitFor();
   assert.equal(await confirmed(first).count(),0);
