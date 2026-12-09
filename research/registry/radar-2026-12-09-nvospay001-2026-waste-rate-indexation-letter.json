@@ -1,0 +1,58 @@
+{
+  "id": "IND-NVOSPAY-001",
+  "record_date": "2026-12-09",
+  "sector": "All enterprises paying NVOS for waste placement",
+  "contour": "2026 NVOS waste placement rate indexation",
+  "status": "RESEARCH_ONLY_PRIMARY_LETTER_READ_NOT_NPA",
+  "score": {
+    "rarity": 17,
+    "enterprise_risk": 24,
+    "repeatability": 20,
+    "commercial_diagnostic_value": 20,
+    "novelty_to_core": 9,
+    "total": 90
+  },
+  "document": {
+    "number": "Минприроды 27.11.2026 №19-77/51128",
+    "publication_date": "2026-12-09",
+    "full_text": "https://www.consultant.ru/document/cons_doc_LAW_551119/"
+  },
+  "legal_basis": [
+    "ФЗ №7-ФЗ ст.16.3 п.4",
+    "ПП РФ 27.12.2025 №2167 п.1 подп.б",
+    "Распоряжение Правительства РФ 01.09.2025 №2409-р раздел III пп.1–5"
+  ],
+  "physical_chain": "placement of waste I–V classes → identify 2026 base rates under 2409-р → calculate 2026 NVOS declaration → do not additionally index those rates for 2026 → retain other applicable coefficients → 2027 additional coefficient to be set",
+  "evidence": "Full Ministry letter text published 9 Dec 2026, explaining that forecast 2026 indexation is already included in 2026 waste placement rates",
+  "limits": "Letter is interpretative and nonbinding, not an NPA. Narrowly limited to section III items 1–5 waste placement rates and reporting year 2026; no general cancellation of other coefficients. For 2027 await separate governmental coefficient.",
+  "risk": "Double indexation of 2026 waste placement rates and overpayment; incorrect 2027 assumptions",
+  "red_flag": "Calculation spreadsheet applies an extra annual indexation coefficient to 2026 section III items 1–5 waste placement rates",
+  "diagnostic_questions": [
+    "За какой отчетный год и по каким видам отходов рассчитывается плата за размещение?",
+    "Какие ставки из раздела III распоряжения №2409-р и дополнительные коэффициенты фактически использованы в расчете?",
+    "Применена ли повторная индексация к ставкам 2026 года и чем подтвержден каждый множитель?"
+  ],
+  "mirlex_checks": [
+    "Audit calculation formula for 2026 against official rate table and PP2167",
+    "Keep distinction between rate indexation and environmental multiplier coefficients",
+    "For 2027 monitor government act setting additional coefficient; update calculator only after official publication and regression"
+  ],
+  "related_ids": [
+    "IND-NVOSPAY-001"
+  ],
+  "services": [
+    "NVOS payment audit",
+    "2026 NVOS declaration validation"
+  ],
+  "hypotheses": [
+    {
+      "status": "HYPOTHESIS_UNVERIFIED",
+      "text": "Double indexation may be a recurring error in client spreadsheets; test against real anonymized examples"
+    }
+  ],
+  "expert_scope": {
+    "ECO_EXPERT": "RESEARCH_ONLY",
+    "ROP_EXPERT": "OUT_OF_SCOPE"
+  },
+  "dedup_key": "MINPRIRODY-2026-11-27-19-77-51128"
+}
