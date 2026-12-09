@@ -32,7 +32,8 @@ function select(rows,name){
  if(matches.length===1)return matches[0];
  return rows.length===1?rows[0]:null;
 }
-function classify(entry){
+const tnCandidates=code=>catalog.data.filter(r=>r.section!==3&&r.tnRules?.some(rule=>code.startsWith(rule.codeDigits)));
+export function classifyWorkingOperation(entry){
  if(origin[entry.type]==='production_rf'){
   const section=entry.type==='production'?1:2;
   const row=select(byCode.get(section+':'+entry.code)??[],entry.name);
@@ -47,11 +48,11 @@ function classify(entry){
     r.packagingRanges?.some(([lo,hi])=>Number(code)>=Number(lo)&&Number(code)<=Number(hi))));
   const legalGroups=new Set(rows.map(r=>r.group));
   const named=rows.filter(r=>normName(r.name)===normName(entry.name)||normName(catalog.groups[r.group].name)===normName(entry.name));
-  const row=legalGroups.size===1?rows[0]:named.length===1?named[0]:null;
+  const row=entry.packagingGroup?rows.find(row=>row.group===entry.packagingGroup):legalGroups.size===1?rows[0]:named.length===1?named[0]:null;
   return row?{...row,table:2,code:letter+'/'+code,materialLetter:letter==='-'?null:letter,materialCode:code}:null;
  }
  if(!/^\d{10}$/.test(entry.code))return null;
- const candidates=catalog.data.filter(r=>r.section!==3&&r.tnRules?.some(rule=>entry.code.startsWith(rule.codeDigits)));
+ const candidates=tnCandidates(entry.code);
  // A code of the form "из" and a shared code require identity beyond its prefix.
  const confirmed=candidates.filter(r=>normName(r.name)===normName(entry.name));
  const groupsForName=new Set(confirmed.map(r=>r.group));
@@ -61,7 +62,7 @@ function classify(entry){
 }
 function workingSourceIndex(){
  const references=new Map(),documents=new Map(),explicitLines=new Set();
- return (entry,legal=Object.hasOwn(origin,entry.type)?classify(entry):null)=>{
+ return (entry,legal=Object.hasOwn(origin,entry.type)?classifyWorkingOperation(entry):null)=>{
   if(!legal||entry.archived)return false;
   const classification=[origin[entry.type],legal.table,legal.group,legal.code,legal.name];
   const reference=JSON.stringify([normName(entry.reference),...classification]);
@@ -122,10 +123,19 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   }
  }
  const seenIds=new Set(),recordSource=workingSourceIndex(),lines=[];
+ const attachedParents=new Set(operations.map(entry=>entry.packagingParentId).filter(Boolean));
+ const goodsScope=new Map();
  for(const entry of operations){
   if(!Object.hasOwn(origin,entry.type))continue;
-  const legal=classify(entry),eventOrigin=origin[entry.type];
-  if(!legal){fail('CLASSIFICATION_REQUIRED',entry.id);continue;}
+  const legal=classifyWorkingOperation(entry),eventOrigin=origin[entry.type];
+  if(!legal){
+   if(attachedParents.has(entry.id)&&eventOrigin!=='production_rf'&&/^\d{10}$/.test(entry.code)&&!tnCandidates(entry.code).length&&
+      (eventOrigin==='import_eaeu'||match750(experimentList.rows,{tnved:entry.code,group:0,identityVerified:true}).status==='NO_CODE_MATCH')){
+    goodsScope.set(entry.id,false);
+    continue;
+   }
+   fail('CLASSIFICATION_REQUIRED',entry.id);continue;
+  }
   const date=new Date(entry.date);
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==entry.date||
      !entry.date.startsWith(year+'-')||typeof entry.quantity!=='string'||!/^\d{1,12}$/.test(entry.quantity)||BigInt(entry.quantity)<=0n){
@@ -140,6 +150,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const scope=eventOrigin==='import_non_eaeu'&&legal.table===1?
    match750(experimentList.rows,{tnved:legal.tnved,group:legal.group,identityVerified:true,laundryMachine:confirmed?.laundryMachine}):null;
   if(scope?.status==='BLOCKED'){fail(scope.reason,entry.id);continue;}
+  if(legal.section===1)goodsScope.set(entry.id,scope?.status==='CANDIDATE');
   lines.push({entry,legal,confirmed,origin:eventOrigin,listed:scope?.status==='CANDIDATE'});
  }
  const shipments=new Map();
@@ -153,7 +164,8 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  for(const line of lines){
   const {entry,legal}=line;
   if(line.origin==='import_non_eaeu'&&legal.table===2){
-   const goods=shipments.get(JSON.stringify([entry.reference,entry.date]));
+   const goods=entry.packagingParentId?(goodsScope.has(entry.packagingParentId)?[goodsScope.get(entry.packagingParentId)]:null):
+    shipments.get(JSON.stringify([entry.reference,entry.date]));
    if(!goods||new Set(goods).size!==1){fail('PACKAGING_SHIPMENT_LINK_REQUIRED',entry.id);continue;}
    line.listed=goods[0];
   }
@@ -166,7 +178,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   if(rate.status!=='STAGING_RATE'||!Number.isInteger(normPercent)){fail(rate.reason??'NORM_REQUIRED',entry.id);continue;}
   const fields={...zeroMass,id:entry.id,organizationId,year,table:legal.table,group:legal.group,origin:line.origin,
    name:legal.table===2?group.name:legal.name,code:legal.code,okpd:legal.okpd??null,tnved:legal.tnved??null,
-   tnName:legal.tnName,materialLetter:legal.materialLetter,materialCode:legal.materialCode,
+   tnName:legal.tnName,materialLetter:legal.materialLetter,materialCode:legal.materialCode,materialName:legal.table===2?legal.name:undefined,
    normPercent,tyreEvidence,grossKg:'0',sourceRefs:[],shipments:[],releaseDate:entry.date,
    sourceVerified:true,classificationVerified:true,annual741RouteVerified:true};
   const shipment=line.origin==='import_non_eaeu'?{

@@ -28,7 +28,7 @@ import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
 import {loadWorkingPayments} from '../server/pp1990-working-payments.mjs';
-import {activities,flags,canLinkSupply,findImportGoods,journalOperationLimit,workingProfile,findProductionGoods,normalizeOperation,operationInputError,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
+import {activities,flags,canLinkSupply,findImportGoods,journalOperationLimit,workingProfile,findProductionGoods,normalizePackagingDetails,packagingMaterials,normalizeOperation,operationInputError,operationYear,validateSelections,workContext,workingPeriod} from './work-account.mjs';
 import {availableForms,scenarioContext,scenarios,year as defaultYear} from './scenario.mjs';
 
 const require=createRequire(import.meta.url);
@@ -259,6 +259,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   const loadState=async()=> (await pool.query('select operations,profile_details as "profileDetails",name,gross_kg as "grossKg",version,visited from mirlex2_demo_scenario where organization_id=$1',[organizationId])).rows[0];
   let state=await loadState();
   const documentAuth=(_client,scope)=>authorize(scope);
+  if(working&&url.pathname==='/api/packaging-materials'&&req.method==='GET'){
+   return reply(res,200,{materials:packagingMaterials()});
+  }
   if(working&&url.pathname==='/api/nomenclature'&&req.method==='PUT'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    const {status,...result}=await saveNomenclature(pool,organizationId,await body(req),{uuid,activities,findProductionGoods,year});
@@ -432,6 +435,23 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,profile,year);
    if(!op)return reply(res,422,{reason:'INVALID_OPERATION',detail:operationInputError(edit,profile,year)});
    const id=existing?.id??randomUUID();
+   if(edit.archive!==true){
+    const details=Object.fromEntries(['packagingGroup','actualMarking','packagingStatus','packagingParentId'].map(key=>
+     [key,edit[key]===undefined?existing?.[key]:edit[key]]));
+    const period=workingPeriod(state,year);
+    const children=period.filter(item=>item.packagingParentId===id&&!item.archived);
+    if(!normalizePackagingDetails(details,op))throw blocked('PACKAGING_MARKING_CONFLICT',422);
+    if(children.length&&(op.packagingStatus==='none'||op.packagingGroup||op.type!==existing.type||op.date!==existing.date))
+     throw blocked('PACKAGING_HAS_LINKED_ROWS',422);
+    if(details.packagingParentId){
+     const parent=period.find(item=>item.id===details.packagingParentId);
+     if(!parent||parent.id===id||parent.archived||parent.packagingParentId||parent.packagingStatus==='none'||
+        parent.date!==op.date||!(op.packagingGroup&&op.type===parent.type&&/^\d{10}$/.test(parent.code)||
+        op.type==='packaging'&&parent.type==='production'))
+      throw blocked('INVALID_PACKAGING_PARENT',422);
+     op.packagingParentId=parent.id;
+    }
+   }
    if(edit.archive!==true&&edit.documentId){
     const doc=await readActOriginal({pool,session,authorize:documentAuth,
      request:{organizationId,year,documentId:edit.documentId,version:1}});

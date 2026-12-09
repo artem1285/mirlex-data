@@ -1,6 +1,6 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
-import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
+import {classifyWorkingOperation,prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
 import {year} from './scenario.mjs';
 
 export const activities=['production','packaging','eaeu','nonEaeu'];
@@ -52,6 +52,36 @@ export function findImportGoods(query,reportYear){
   if(results.length>=30)break;
  }
  return [...new Map(results.map(item=>[JSON.stringify([item.code,item.name,item.group]),item])).values()].slice(0,30);
+}
+
+export function packagingMaterials(){
+ return catalog.data.filter(row=>row.section===3).map(row=>({name:row.name,group:row.group,
+  groupName:catalog.groups[row.group].name,markings:row.markings??[],codes:row.packagingCodes??[],ranges:row.packagingRanges??[]}));
+}
+export function normalizePackagingDetails(input,operation){
+ const group=input.packagingGroup;
+ const actual=input.actualMarking;
+ const status=input.packagingStatus;
+ if(!group&&!actual&&!status&&!input.packagingParentId)return true;
+ const imported=['eaeu','nonEaeu'].includes(operation.type);
+ if(group||actual){
+  if(!imported||!Number.isInteger(group)||group<33||group>52)return false;
+  const material=classifyWorkingOperation({...operation,packagingGroup:group});
+  if(material?.table!==2)return false;
+  operation.packagingGroup=group;
+  if(actual){
+   if(typeof actual!=='string'||actual.length>40)return false;
+   const cleaned=actual.normalize('NFKC').trim().toUpperCase().replace(/\s*[/ ]\s*(?=\d+$)/,'/');
+   const matched=classifyWorkingOperation({...operation,packagingGroup:group,code:cleaned});
+   if(matched?.table!==2||matched.name!==material.name)return false;
+   operation.actualMarking=cleaned;
+  }
+ }
+ if(status){
+  if(!['none','unknown'].includes(status)||operation.packagingGroup||!['production','eaeu','nonEaeu'].includes(operation.type))return false;
+  operation.packagingStatus=status;
+ }
+ return true;
 }
 
 export function canLinkSupply(type,supplyType){

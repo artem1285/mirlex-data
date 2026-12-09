@@ -43,6 +43,9 @@ INVALID_WORD_CARD:'Не удалось прочитать карточку Word.
  INPUT_TOO_LARGE:'Размер файла превышает 2 МБ.',
  DOCUMENT_NOT_FOUND:'Документ не найден в этой организации.',
  OPERATION_ARCHIVED:'Операция уже архивирована.',
+ PACKAGING_MARKING_CONFLICT:'Сверьте материал, группу и маркировку упаковки со справочником.',
+ PACKAGING_HAS_LINKED_ROWS:'Сначала скорректируйте или архивируйте связанные строки упаковки.',
+ INVALID_PACKAGING_PARENT:'Выберите действующую товарную позицию той же поставки и даты.',
  ACT_DRAFT_NOT_FOUND:'Версия черновика акта не найдена в этом отчётном году.',
  ACT_OPERATION_PERIOD_CONFLICT:'Дата утилизации должна входить в период, указанный в акте.',
  MIRLEX_ACCESS_DENIED:'Проверьте реквизиты входа и право на кабинет № 2.',
@@ -1344,6 +1347,79 @@ function operationEditor(entry,allowed,cancel){
  updateQuantityUnit();
  const code=field('Код ОКПД 2 / ТН ВЭД','code',entry?.code??'');
  code.querySelector('input').required=false;
+ const packageGroup=selectField('packagingGroup',[['','Товар или упаковка по коду операции']]);
+ const packageCode=selectField('referenceMarking',[['','Выберите материал']]);
+ const actualMarking=requisite('Фактическая маркировка (например, PP/5)','actualMarking',entry?.actualMarking??'',{maxLength:40,required:false});
+ const packageStatus=selectField('packagingStatus',[['','Нет сведений'],['none','Без упаковки']],entry?.packagingStatus??'');
+ const statusLabel=node('label','Сведения об упаковке товара',packageStatus);
+ const packageParent=selectField('packagingParentId',[['','Без привязки']]);
+ const parentLabel=node('label','Связанная товарная позиция',packageParent);
+ const materialLabel=node('label','Материал и группа по ПП № 2414',packageGroup);
+ const markingLabel=node('label','Справочная маркировка',packageCode);
+ const panel=node('details',null,node('summary','Упаковка'),statusLabel,materialLabel,markingLabel,actualMarking,parentLabel);
+ panel.open=Boolean(entry?.packagingParentId||entry?.packagingGroup||entry?.packagingStatus);
+ let materials, materialRequest;
+ function syncPackaging(parentId=packageParent.value){
+  const imported=['eaeu','nonEaeu'].includes(select.value), domestic=select.value==='packaging';
+  const packaging=imported&&Boolean(packageGroup.value);
+  panel.hidden=!imported&&!domestic&&select.value!=='production';
+  materialLabel.hidden=!imported;packageGroup.disabled=!imported;
+  markingLabel.hidden=actualMarking.hidden=!packaging;
+  actualMarking.querySelector('input').disabled=!packaging;
+  packageCode.disabled=!packaging;
+  statusLabel.hidden=packaging||domestic||panel.hidden;packageStatus.disabled=statusLabel.hidden;
+  parentLabel.hidden=!packaging&&!domestic;packageParent.disabled=parentLabel.hidden;
+  const parents=current.state.operations.filter(op=>!op.archived&&!op.packagingParentId&&op.packagingStatus!=='none'&&
+   op.date===date.querySelector('input').value&&op.id!==entry?.id&&
+   (domestic?op.type==='production':op.type===select.value&&/^\d{10}$/.test(op.code)));
+  packageParent.replaceChildren(...[['','Без привязки'],...parents.map(op=>[op.id,op.name+' · '+op.reference])].map(([value,label])=>{
+   const option=node('option',label);option.value=value;return option;
+  }));
+  if(parentId&&![...packageParent.options].some(option=>option.value===parentId)){
+   const option=node('option','Привязанная товарная позиция');option.value=parentId;packageParent.append(option);
+  }
+  packageParent.value=parentId??'';
+ }
+ function updateMarkings(preferred){
+  const selected=materials?.[Number(packageGroup.value)-1];
+  const options=selected?[...new Set(selected.codes.concat(selected.ranges.flatMap(([low,high])=>
+   Array.from({length:Number(high)-Number(low)+1},(_,i)=>String(Number(low)+i)))))].flatMap(number=>
+    (selected.markings.length?selected.markings:['-']).map(letter=>letter+'/'+number)):[];
+  packageCode.replaceChildren(...[['','Выберите маркировку'],...options.map(code=>[code,code.replace(/^[-]\//,'Код ')])].map(([value,label])=>{
+   const option=node('option',label);option.value=value;return option;
+  }));
+  packageCode.value=options.includes(preferred)?preferred:'';
+  packageCode.required=Boolean(selected);
+ }
+ function loadMaterials(){
+  if(materials||materialRequest)return;
+  materialRequest=request(endpoint('packaging-materials')).then(({materials:list})=>{
+   materials=list;
+   let selected='';
+   for(const [index,item] of list.entries()){
+    const option=node('option',item.name+' · группа '+item.group+' · '+item.groupName);
+    option.value=String(index+1);packageGroup.append(option);
+    const number=Number(entry?.code?.split('/')[1]);
+    if(entry?.packagingGroup===item.group&&(item.codes.some(code=>Number(code)===number)||
+       item.ranges.some(([low,high])=>number>=Number(low)&&number<=Number(high))))selected=option.value;
+   }
+   packageGroup.value=selected;
+   updateMarkings(entry?.code);
+   syncPackaging(entry?.packagingParentId??'');
+  }).catch(error=>{materialRequest=null;showError(error);});
+ }
+ packageGroup.addEventListener('change',()=>{
+  updateMarkings('');
+  const chosen=materials?.[Number(packageGroup.value)-1];
+  if(chosen&&!form.elements.name.value.trim())form.elements.name.value=chosen.groupName;
+  syncPackaging();
+ });
+ packageCode.addEventListener('change',()=>{code.querySelector('input').value=packageCode.value;});
+ panel.addEventListener('toggle',()=>{if(panel.open)loadMaterials();});
+ select.addEventListener('change',()=>syncPackaging());
+ date.addEventListener('change',()=>syncPackaging());
+ syncPackaging(entry?.packagingParentId??'');
+ if(panel.open)loadMaterials();
  const source=selectField('sourceOperationId',[['','Исходная операция не выбрана']],'');
  const sourceLabel=node('label','Исходная операция',source);
  function updateSources(previous){
@@ -1438,7 +1514,7 @@ function operationEditor(entry,allowed,cancel){
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),date,
   field('Наименование','name',entry?.name??''),code,quantity,
-  reference,sourceLine,node('label','Сохранённый оригинал',document),securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,customsPanel,materialPanel,submit,button('Отмена',cancel));
+  reference,sourceLine,node('label','Сохранённый оригинал',document),securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,customsPanel,materialPanel,submit,button('Отмена',cancel));
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -1447,6 +1523,19 @@ function operationEditor(entry,allowed,cancel){
    const link=parseContract(values.contract);
    const securityOriginal=security.disabled?undefined:parseContract(values.securityOriginal);
    const linkedAct=recyclingAct.disabled?undefined:parseContract(values.recyclingAct);
+   if(entry?.packagingGroup&&!materials){
+    status.textContent='Дождитесь загрузки справочника материалов.';
+    return;
+   }
+   const selectedMaterial=packageGroup.disabled?null:materials?.[Number(packageGroup.value)-1];
+   const packagingGroup=selectedMaterial?.group??null;
+   values.actualMarking=packagingGroup?values.actualMarking??null:null;
+   if(packagingGroup)values.code=packageCode.value;
+   delete values.referenceMarking;
+   delete values.packagingGroup;
+   values.packagingStatus=packageStatus.disabled?null:packageStatus.value||null;
+   values.packagingParentId=packageParent.disabled?null:packageParent.value||null;
+
    delete values.contract;
    delete values.securityOriginal;
    delete values.recyclingAct;
@@ -1457,7 +1546,7 @@ function operationEditor(entry,allowed,cancel){
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
    const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
-   await saveOperation({...values,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
+   await saveOperation({...values,packagingGroup,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
   }
   finally{submit.disabled=false;}
  });
@@ -1554,6 +1643,12 @@ function workingAccounting({profile,state,records},children){
   if(!allowed.length)list.append(node('p','Укажите соответствующий вид деятельности или признак в разделе «Организация».'));
   if(!entries.length)list.append(node('p','Операций по выбранным условиям нет.'));
   const sources=new Map(state.operations.map(item=>[item.id,item]));
+  const packages=new Map();
+  for(const item of state.operations){
+   if(!item.packagingParentId||item.archived)continue;
+   const ids=packages.get(item.packagingParentId)??[];
+   ids.push(item.id);packages.set(item.packagingParentId,ids);
+  }
   for(const entry of entries){
    const actions=styled('div','mx-pills');
    if(!entry.archived){
@@ -1603,6 +1698,19 @@ function workingAccounting({profile,state,records},children){
    const document=current.documents.find(item=>item.id===entry.documentId);
    const securityOriginal=current.documents.find(item=>item.id===entry.securityOriginal?.id&&item.version===entry.securityOriginal.version);
    const linked=sources.get(entry.sourceOperationId);
+   const parent=sources.get(entry.packagingParentId);
+   const childIds=packages.get(entry.id)??[];
+   const childType=entry.type==='production'?'packaging':entry.type;
+   if(!entry.archived&&entry.packagingStatus!=='none'&&
+      (entry.type==='production'||['eaeu','nonEaeu'].includes(entry.type)&&/^\d{10}$/.test(entry.code))&&allowed.includes(childType)){
+    actions.append(button('Добавить упаковку',()=>{
+     editor.replaceChildren(operationEditor({type:childType,date:entry.date,reference:entry.reference,documentId:entry.documentId,
+      packagingParentId:entry.id},[childType],()=>editor.replaceChildren()));
+     editor.querySelector('select').focus();
+    }));
+   }
+   if(childIds.length)actions.append(button('Связанные строки упаковки ('+childIds.length+')',()=>openJournalSources(childIds)));
+
    const scope=current.operationScope?.[entry.id];
    const route=scope?.status==='APPLICABLE'?(scope.beforeRelease?
     'ПП № 750 · довыпускной порядок и годовая отчётность':'ПП № 750 · годовая отчётность'):
@@ -1614,6 +1722,12 @@ function workingAccounting({profile,state,records},children){
     node('strong',entry.type==='payment'?rub.format(Number(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
     ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
+    ...(entry.packagingGroup?[node('p','Группа '+entry.packagingGroup+' · справочная маркировка '+entry.code+
+     ' · фактическая '+(entry.actualMarking||'не указана'))]:[]),
+    ...(parent?[button('Товарная позиция · '+parent.name,()=>openJournalSources([parent.id]))]:[]),
+    ...(!entry.packagingGroup&&['production','eaeu','nonEaeu'].includes(entry.type)&&!childIds.length&&
+      !entry.code.includes('/')?[node('small',entry.packagingStatus==='none'?'Без упаковки':'Сведения об упаковке отсутствуют')]:[]),
+
     ...(securityOriginal?[node('p',null,node('span','Приложенный оригинал обеспечения · '),link(securityOriginal.name,fileUrl(securityOriginal)))]:[]),
     ...(entry.recyclingAct?[actDraftPreview(entry.recyclingAct,'Технический акт · '+entry.recyclingAct.number+' · версия '+entry.recyclingAct.version)]:[]),
     ...(route&&!entry.archived?[node('small',route)]:[]),

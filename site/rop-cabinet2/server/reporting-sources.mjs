@@ -49,10 +49,12 @@ export async function reportJournalSources({pool,organizationId,year,operations,
    where organization_id=$1 and report_year=$2 and document_id=any($3::uuid[])`,
   [organizationId,year,copyIds]):{rows:[]};
  const copiesByRef=new Map(copies.map(d=>[d.id+':'+d.version,d]));
- return rows.map(({id,type,date,name,code,quantity,reference,documentId,contract,sourceOperationId,exportDetails,sourceLine,securityOriginal,recyclingAct})=>({
+ return rows.map(({id,type,date,name,code,quantity,reference,documentId,contract,sourceOperationId,exportDetails,sourceLine,securityOriginal,recyclingAct,packagingGroup,actualMarking,packagingParentId})=>({
   id,type,date,name,code,quantity,reference,...(sourceLine?{sourceLine}:{}),
   ...(documentId?{original:originals.get(documentId)??{id:documentId,unavailable:true}}:{}),
   ...(securityOriginal?{submittedSecurityOriginal:copiesByRef.get(securityOriginal.id+':'+securityOriginal.version)??securityOriginal}:{}),
+  ...(packagingGroup?{packagingGroup,...(actualMarking?{actualMarking}:{})}:{}),
+  ...(packagingParentId?{packagingParentId}:{}),
   ...(recyclingAct?{submittedRecyclingAct:{...recyclingAct,status:'TECHNICAL_INTAKE'}}:{}),
   ...(contract?{contract}:{}),...(sourceOperationId?{sourceOperationId}:{}),
   ...(exportDetails?{exportDetails,transferDocuments:(exportDetails.transferDocumentRefs??[]).map(ref=>copiesByRef.get(ref)??{ref,unavailable:true})}:{})
