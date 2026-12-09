@@ -867,5 +867,40 @@
     ],
     "expert": "ECO_EXPERT",
     "next": "Find case number and full judicial act, compare with existing IND-LANDFILL-001, only then consider indexed card and regression"
+  },
+  "pesticides_bill_1270300_8_2026_12_09": {
+    "status": "RESEARCH_ONLY_NOT_IN_FORCE",
+    "existing_id": "IND-AGRO-003",
+    "bill": "1270300-8",
+    "legislation": "109-ФЗ статья 3",
+    "duma_adopted": "2026-12-08",
+    "official_bill": "https://sozd.duma.gov.ru/bill/1270300-8",
+    "secondary_source": "https://www.interfax.ru/1134135",
+    "rule_proposed": "Применение, реализация, транспортировка, хранение и вывоз пестицидов/агрохимикатов, введённых в обращение во время действовавшей регистрации, после её окончания в пределах срока годности; без производства, расфасовки, ввоза.",
+    "registration_10_years_max_months": 24,
+    "registration_3_years_max_months": 12,
+    "entry_into_force": "UNVERIFIED_PENDING_OFFICIAL_PUBLICATION; media says 10 days after publication",
+    "red_flag": "Do not tell farmers they can already use expired-registration pesticides",
+    "diagnostic_questions": [
+      "Когда закончилась регистрация препарата, на какой срок она выдавалась и был ли он введён в обращение во время её действия?",
+      "Какой срок годности указан изготовителем и подтверждены ли партия, происхождение и документы прослеживаемости?",
+      "Какие операции с препаратом планируются, и вступил ли новый закон в силу на дату операции?"
+    ],
+    "expert": "ECO_EXPERT agricultural compliance; ROP_EXPERT only substantiated referral",
+    "checks": [
+      "Track Federation Council, presidential signature and official publication",
+      "Verify final text and entry date",
+      "Verify special 12/24 month distinction and exclusions",
+      "Do not automatically classify every unregistered product as waste without legal and factual qualification"
+    ],
+    "source_status": "Duma adoption confirmed; final primary signed law unavailable",
+    "score": {
+      "rarity": 16,
+      "risk": 23,
+      "repeatability": 20,
+      "commercial": 18,
+      "novelty": 10,
+      "total": 87
+    }
   }
 }
