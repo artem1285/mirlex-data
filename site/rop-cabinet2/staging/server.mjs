@@ -287,11 +287,17 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const data=await body(req,importBodyLimit);
    const file=importFile(data,['xlsx']);
    if(!file)throw blocked('INVALID_JOURNAL_FILE',422);
-   const proof=journalProof(file,organizationId,year,state.version);
+   const {mapping={},edits={}}=data;
+   if([mapping,edits].some(value=>!value||Array.isArray(value)||typeof value!=='object')||
+     Object.keys(mapping).length>12||Object.keys(edits).length>500||
+     Object.values(mapping).some(value=>!value||typeof value!=='object'||!value.columns||Array.isArray(value.columns)||typeof value.columns!=='object'))
+    throw blocked('INVALID_JOURNAL_MAPPING',422);
+   const layouts=[];
+   const proof=journalProof(file,organizationId,year,state.version,mapping,edits);
    if(data.proof!==undefined&&data.proof!==proof)throw blocked('STATE_CONFLICT',409);
    const profile=workingProfile(organizationId,state);
    let rows;
-   try{rows=await prepareJournalImport(file.buffer,{profile,operations:state.operations,year,operationYear,normalizeOperation,operationInputError});}
+   try{rows=await prepareJournalImport(file.buffer,{profile,operations:state.operations,year,operationYear,normalizeOperation,operationInputError,mapping,edits,layouts});}
    catch(error){
     if(error instanceof WorkbookImportError)return reply(res,422,{reason:error.reason,...error.context});
     throw blocked('INVALID_JOURNAL_FILE',422);
@@ -300,7 +306,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const invalid=rows.filter(row=>row.input&&!row.operation).length;
    const unreadSheets=rows.filter(row=>!row.input).length;
    const ready=valid>0&&!invalid&&!unreadSheets&&state.operations.length+valid<=journalOperationLimit;
-   if(data.proof===undefined)return reply(res,200,{rows,proof:ready?proof:null,selectionProof:valid>0&&!unreadSheets?proof:null,summary:{valid,invalid,unreadSheets},
+   if(data.proof===undefined)return reply(res,200,{rows,layouts,proof:ready?proof:null,selectionProof:valid>0&&!unreadSheets?proof:null,summary:{valid,invalid,unreadSheets},
     issue:!rows.length?'В книге нет строк операций.':state.operations.length+valid>journalOperationLimit?'Превышен лимит журнала в '+journalOperationLimit+' операций.':null});
    if(data.selectedRows!==undefined){
     const selected=data.selectedRows;
@@ -511,6 +517,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    }
    if(existing?.importedFromWorkbook){
     op.importedFromWorkbook=true;
+    if(existing.workbookSource)op.workbookSource=existing.workbookSource;
     if(existing.sourceLine)op.sourceLine=existing.sourceLine;
     else delete op.sourceLine;
    }

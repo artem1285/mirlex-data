@@ -151,7 +151,45 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
    const {state:after}=await (await partial.request.get(endpoint('state'),{headers})).json();
    assert.equal(after.operations.length,1);
    assert.equal(after.operations[0].reference,'ДТ XLSX');
+   const key=JSON.stringify([preview.rows[0].sheet,preview.rows[0].row]);
+   const edits={[key]:{quantity:'1555',reference:'Исправленная накладная'}};
+   const renewed=await (await partial.request.post(endpoint('journal-import'),{headers,data:{...payload,edits}})).json();
+   const tampered=await partial.request.post(endpoint('journal-import'),{headers,data:{...payload,edits:{[key]:{quantity:'999'}},proof:renewed.selectionProof,selectedRows:[0]}});
+   assert.equal(tampered.status(),409);
+   const imported=await partial.request.post(endpoint('journal-import'),{headers,data:{...payload,edits,proof:renewed.selectionProof,selectedRows:[0]}});
+   assert.equal(imported.status(),200);
+   const {state:updated}=await (await partial.request.get(endpoint('state'),{headers})).json();
+   const corrected=updated.operations.find(op=>op.reference==='Исправленная накладная');
+   assert.equal(corrected.quantity,'1555');
+   assert.equal(corrected.workbookSource.row,preview.rows[0].row);
+   const replayPreview=await (await partial.request.post(endpoint('journal-import'),{headers,data:payload})).json();
+   assert.match(replayPreview.rows[0].error,/исходной книги уже импортирована/);
   }finally{await partial.close();}
+  const custom={name:'Моя книга.xlsx',mimeType:workbook([production]).mimeType,buffer:draftXlsx([{name:'Мой лист',rows:[
+   ['Операция','Дата выпуска','Товар','Код товара','Вес','Накладная','Примечание'],
+   [...production,'Внутреннее примечание'],[...supply,'Б'],[...payment,'В']
+  ]}])};
+  await choose(custom);
+  await importBox.getByText('Сопоставить столбцы Excel',{exact:true}).click();
+  await importBox.getByLabel('Строка заголовков').selectOption('1');
+  for(const [index,label] of header.entries())
+   await importBox.getByLabel(label,{exact:true}).selectOption(String(index));
+  await importBox.getByRole('button',{name:'Проверить сопоставление'}).click();
+  await importBox.getByRole('button',{name:'Изменить строку',exact:true}).first().click();
+  const edit=importBox.locator('form');
+  await edit.getByLabel('Наименование',{exact:true}).fill('Уточнённая строка');
+  await checkIntakeWidths(page,edit.getByLabel('Наименование',{exact:true}));
+  await edit.getByRole('button',{name:'Проверить строку'}).click();
+  await importBox.getByRole('cell',{name:'Уточнённая строка',exact:true}).waitFor();
+  page.once('dialog',dialog=>dialog.dismiss());
+  await importBox.getByRole('button',{name:'Удалить строку',exact:true}).last().click();
+  assert.equal(await importBox.getByRole('button',{name:'Удалить строку',exact:true}).count(),3);
+  page.once('dialog',dialog=>dialog.accept());
+  await importBox.getByRole('button',{name:'Удалить строку',exact:true}).last().click();
+  await importBox.getByRole('button',{name:'Внести в журнал (2)',exact:true}).waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await importBox.getByRole('button',{name:'Удалить выбранные строки'}).click();
+  await importBox.getByText('В книге нет строк операций.').waitFor();
   await choose(workbook([production,supply],[payment]));
   await button('Отменить импорт',importBox).click();
   assert.equal((await readState()).state.operations.length,0);

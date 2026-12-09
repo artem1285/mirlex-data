@@ -177,68 +177,97 @@ const inputDate=value=>{
  return parts?parts.slice(1).reverse().join('-'):text;
 };
 
-export async function prepareJournalImport(buffer,{profile,operations,year,operationYear,normalizeOperation,operationInputError}){
+export async function prepareJournalImport(buffer,{profile,operations,year,operationYear,normalizeOperation,operationInputError,mapping={},edits={},layouts=[]}){
  await checkZip(buffer,'xl/workbook.xml',{spreadsheet:true});
  const sheets=await readExcel.readSheetNames(buffer);
  if(sheets.length>12)throw new WorkbookImportError('WORKBOOK_SHEET_LIMIT');
  const seen=new Set(operations.map(op=>identity({...op,reportYear:operationYear(op)})));
  const recordSource=workingSourceGuard(operations.filter(op=>operationYear(op)===year));
  const rows=[];
+ let sourceRows=0;
+ const mappingKeys=new Set(Object.keys(mapping));
+ const editKeys=new Set(Object.keys(edits));
+ const originalHash=digest(buffer);
+ const imported=new Set(operations.filter(op=>op.workbookSource?.sha256===originalHash)
+  .map(op=>JSON.stringify([op.workbookSource.sheet,op.workbookSource.row])));
  const payments=operations.filter(op=>op.type==='payment');
  for(const sheet of sheets){
   const values=await readExcel.default(buffer,{sheet});
-  const header=values.slice(0,10).findIndex(row=>row.some(cell=>lower(cell)===lower(columns.type)));
+  const templateHeader=values.slice(0,10).findIndex(row=>row.some(cell=>lower(cell)===lower(columns.type)));
+  const explicit=Object.hasOwn(mapping,sheet)?mapping[sheet]:null;
+  mappingKeys.delete(sheet);
+  const header=explicit?.header??templateHeader;
+  const headings=(values[header]??[]).map(lower);
+  const indexes=explicit?.columns??Object.fromEntries(Object.entries(columns).map(([key,label])=>[key,headings.indexOf(lower(label))]));
+  const lineColumn=explicit?indexes.sourceLine??-1:headings.indexOf(lower(lineHeading));
+  const width=values.reduce((max,row)=>Math.max(max,row.length),0);
+  if(width)layouts.push({sheet,header:header<0?0:header,indexes:{...indexes,sourceLine:lineColumn},width,
+   headers:values.slice(0,10).map(row=>row.map(cell=>String(cell??'').slice(0,100)))});
+  if(explicit&&(!Number.isInteger(header)||header<0||header>=Math.min(10,values.length)||
+   Object.keys(indexes).some(key=>key!=='sourceLine'&&!Object.hasOwn(columns,key))||
+   [...Object.keys(columns).map(key=>indexes[key]),...(lineColumn===-1?[]:[lineColumn])].some(index=>!Number.isInteger(index)||index<0||index>=width)||
+   new Set([...Object.keys(columns).map(key=>indexes[key]),...(lineColumn===-1?[]:[lineColumn])]).size!==(lineColumn===-1?6:7)))
+   throw new WorkbookImportError('INVALID_JOURNAL_MAPPING',{sheet});
   if(header<0){
-   if(values.some(row=>row.some(cell=>cell!==null&&String(cell).trim())))rows.push({sheet,row:1,error:'В первых десяти строках нет заголовка «Вид операции».'});
+   if(values.some(row=>row.some(cell=>cell!==null&&String(cell).trim())))rows.push({sheet,row:1,error:'В первых десяти строках нет заголовка «Вид операции». Укажите строку заголовков и сопоставьте столбцы.'});
    continue;
   }
-  const headings=values[header].map(lower);
-  const indexes=Object.fromEntries(Object.entries(columns).map(([key,label])=>[key,headings.indexOf(lower(label))]));
-  if(Object.values(indexes).some(index=>index<0)||Object.values(columns).some(label=>headings.filter(x=>x===lower(label)).length!==1)){
+  if(!explicit&&(Object.values(indexes).some(index=>index<0)||Object.values(columns).some(label=>headings.filter(x=>x===lower(label)).length!==1))){
    rows.push({sheet,row:header+1,error:'Требуются уникальные колонки: '+Object.values(columns).join(', ')+'.'});
    continue;
   }
-  const lineColumn=headings.indexOf(lower(lineHeading));
-  if(lineColumn!==headings.lastIndexOf(lower(lineHeading))){
+  if(!explicit&&lineColumn!==headings.lastIndexOf(lower(lineHeading))){
    rows.push({sheet,row:header+1,error:'Колонка «'+lineHeading+'» должна быть уникальна.'});continue;
   }
   const selectedColumns=new Set([...Object.values(indexes),lineColumn]);
   for(const [offset,cells] of values.slice(header+1).entries()){
    if(!cells.some(cell=>cell!==null&&String(cell).trim()))continue;
-   if(rows.length>=journalRowLimit)throw new WorkbookImportError('WORKBOOK_ROW_LIMIT',{sheet,row:header+offset+2});
+   if(++sourceRows>journalRowLimit)throw new WorkbookImportError('WORKBOOK_ROW_LIMIT',{sheet,row:header+offset+2});
+   const excelRow=header+offset+2;
+   const sourceKey=JSON.stringify([sheet,excelRow]);
+   const edit=Object.hasOwn(edits,sourceKey)?edits[sourceKey]:undefined;
+   editKeys.delete(sourceKey);
+   if(edit===null)continue;
+   if(edit!==undefined&&(!edit||Array.isArray(edit)||typeof edit!=='object'||
+     Object.entries(edit).some(([key,value])=>!['sourceLine',...Object.keys(columns)].includes(key)||typeof value!=='string'||value.length>250)))
+    throw new WorkbookImportError('INVALID_JOURNAL_EDIT',{sheet,row:excelRow});
    const raw=Object.fromEntries(Object.entries(indexes).map(([key,index])=>[key,cells[index]??'']));
+   Object.assign(raw,edit);
    const type=types.get(lower(raw.type));
    const input={type,date:inputDate(raw.date),name:String(raw.name),code:String(raw.code),
     quantity:inputQuantity(raw.quantity,type),reference:String(raw.reference)};
    const operation=normalizeOperation(input,profile,year);
-   const line=String(cells[lineColumn]??'').normalize('NFKC').trim().toLowerCase();
+   const line=String(edit?.sourceLine??cells[lineColumn]??'').normalize('NFKC').trim().toLowerCase();
    if(operation&&line)operation.sourceLine=line;
    if(operation)operation.importedFromWorkbook=true;
    const item={sheet,row:header+offset+2,input,sourceLine:line};
-   if(cells.some((cell,column)=>cell!=null&&String(cell).trim()&&!selectedColumns.has(column)))
+   if(!explicit&&cells.some((cell,column)=>cell!=null&&String(cell).trim()&&!selectedColumns.has(column)))
     item.error='В строке заполнены колонки вне шаблона. Перенесите нужные сведения в колонки импорта.';
    else if(!type)item.error='Неизвестный вид операции.';
    else if(type!=='payment'&&![...profile.activities,...profile.flags].includes(type))item.error='Операция недоступна для выбранных видов деятельности.';
    else if(!operation)item.error=operationInputError?.(input,profile,year)??'Проверьте дату и период, код, наименование, количество и документ по правилам журнала.';
    else if(!validJournalSourceLine(line))item.error='Проверьте номер строки первичного документа.';
    else if(duplicatesJournalPayment(operation,payments))item.error='Платёжный документ уже внесён.';
+   else if(imported.has(sourceKey))item.error='Эта строка исходной книги уже импортирована.';
    else if(seen.has(identity(operation))||recordSource(operation))item.error='Дубль операции в журнале или файле.';
    else{item.operation=operation;seen.add(identity(operation));if(operation.type==='payment')payments.push(operation);}
    rows.push(item);
   }
  }
+ if(mappingKeys.size||editKeys.size)throw new WorkbookImportError('INVALID_JOURNAL_MAPPING');
  return rows;
 }
 
 const digest=buffer=>createHash('sha256').update(buffer).digest('hex');
 
-export function journalProof(file,organizationId,year,version){
- return createHmac('sha256',secret).update(JSON.stringify([organizationId,year,version,file.name,digest(file.buffer)])).digest('hex');
+export function journalProof(file,organizationId,year,version,mapping={},edits={}){
+ return createHmac('sha256',secret).update(JSON.stringify([organizationId,year,version,file.name,digest(file.buffer),mapping,edits])).digest('hex');
 }
 
 export async function saveJournalImport(pool,{organizationId,year,version,subjectId,file,rows}){
  const documentId=randomUUID();
- const snapshots=rows.map(({operation})=>({...operation,id:randomUUID(),documentId}));
+ const sha256=digest(file.buffer);
+ const snapshots=rows.map(({operation,sheet,row})=>({...operation,id:randomUUID(),documentId,workbookSource:{sha256,sheet,row}}));
  const result=await pool.query(`with updated as (
   update mirlex2_demo_scenario set operations=operations || $2::jsonb,version=version+1
    where organization_id=$1 and version=$3 returning version
@@ -249,6 +278,6 @@ export async function saveJournalImport(pool,{organizationId,year,version,subjec
  ) insert into mirlex2_operation_history(organization_id,operation_id,version,snapshot)
    select $1,(snapshot->>'id')::uuid,updated.version,snapshot
    from updated cross join original cross join jsonb_array_elements($2::jsonb) as entries(snapshot)`,
-  [organizationId,JSON.stringify(snapshots),version,year,documentId,file.name,digest(file.buffer),file.buffer,subjectId]);
+  [organizationId,JSON.stringify(snapshots),version,year,documentId,file.name,sha256,file.buffer,subjectId]);
  return result.rowCount;
 }

@@ -207,3 +207,7 @@
 #mirlex-cabinet2 .mx-overview-detail > summary::after {content:'⌄';position:absolute;right:0;bottom:0}
 #mirlex-cabinet2 .mx-overview-detail[open] > summary::after {content:'⌃'}
 #mirlex-cabinet2 .mx-overview-detail > summary {min-block-size:3.75rem}
+
+
+#mirlex-cabinet2 .mx-journal-import fieldset{min-width:0;margin-inline:0}
+#mirlex-cabinet2 .mx-journal-import fieldset select{max-width:100%}

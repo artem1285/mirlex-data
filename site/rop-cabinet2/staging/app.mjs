@@ -22,6 +22,8 @@ REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный �
 INVALID_OPERATION_SOURCE:'Выберите допустимую исходную операцию в этом периоде.',DUPLICATE_PAYMENT:'Платёжный документ уже внесён.',
  DUPLICATE_NOMENCLATURE:'Такая позиция уже сохранена.', INVALID_NOMENCLATURE:'Проверьте код и наименование позиции.',
 INVALID_WORD_CARD:'Не удалось прочитать карточку Word. Проверьте формат DOC или DOCX.',
+ INVALID_JOURNAL_MAPPING:'Проверьте строку заголовков и уникальность сопоставленных столбцов.',
+ INVALID_JOURNAL_EDIT:'Проверьте изменения строки предпросмотра.',
  INVALID_JOURNAL_FILE:'Не удалось прочитать книгу Excel. Используйте XLSX до 2 МБ и до 500 строк.',
  WORKBOOK_ROW_LIMIT:'В книге больше 500 строк операций. Разделите её на несколько файлов до 500 строк и импортируйте их по очереди.',
  WORKBOOK_RANGE_LIMIT:'Размер листа превышает технический предел. Перенесите данные в чистый шаблон и разделите их на файлы до 500 строк.',
@@ -1068,17 +1070,89 @@ function filePreview(label,accept,route,onPreview){
  return styled('div','mx-card',null,node('label',label,input),preview,...(route==='journal-import'?[clear]:[]),message,output);
 }
 function journalImport(){
- const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,selectionProof,issue,summary},output,{url,payload,organizationId,valid})=>{
-  if(summary)output.append(node('p','Прошли проверку: '+summary.valid+'. Отклонено строк: '+summary.invalid+
+ const columns={type:'Вид операции',date:'Дата',name:'Наименование',code:'Код',
+  quantity:'Количество',reference:'Документ',sourceLine:'Строка первичного документа'};
+ const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',(initial,output,{url,payload,organizationId,valid})=>{
+  let mapping=Object.create(null),edits=Object.create(null);
+  const rowKey=({sheet,row})=>JSON.stringify([sheet,row]);
+  function renderPreview({rows,layouts,proof,selectionProof,issue,summary},requestedSelection){
+  output.replaceChildren();
+  const feedback=node('p');feedback.setAttribute('role','status');
+  const controls=node('div');
+  const recheck=async (nextMapping,nextEdits,selection)=>{
+   controls.inert=true;
+   previewContent.inert=true;
+   feedback.textContent='Проверяем строки…';
+   try{
+    const reply=await request(url,'POST',{...payload,mapping:nextMapping,edits:nextEdits},organizationId);
+    if(!valid())return;
+    mapping=nextMapping;edits=nextEdits;
+    renderPreview(reply,selection);
+   }catch(error){if(valid())feedback.textContent=error.message;}
+   finally{controls.inert=false;previewContent.inert=false;}
+  };
+  if(layouts?.length){
+   const details=node('details');
+   details.append(node('summary','Сопоставить столбцы Excel'));
+   for(const layout of layouts){
+    const select=node('select');
+    for(let i=0;i<layout.headers.length;i++){
+     const option=node('option','Строка '+(i+1));option.value=String(i);select.append(option);
+    }
+    select.value=String(layout.header);
+    const fields=node('div');
+    let selectors={};
+    const drawColumns=()=>{
+     fields.replaceChildren();
+     selectors={};
+     for(const [key,label] of Object.entries(columns)){
+      const picker=node('select');
+      picker.setAttribute('aria-label',label);
+      const empty=node('option',key==='sourceLine'?'Не использовать':'Выберите столбец');empty.value='';picker.append(empty);
+      const headings=layout.headers[Number(select.value)]??[];
+      for(let index=0;index<layout.width;index++){
+       const option=node('option',(index+1)+' · '+(headings[index]||'Без названия'));option.value=String(index);picker.append(option);
+      }
+      picker.value=Number(select.value)===layout.header&&layout.indexes[key]>=0?String(layout.indexes[key]):'';
+      selectors[key]=picker;
+      fields.append(node('label',label,picker));
+     }
+    };
+    select.addEventListener('change',drawColumns);drawColumns();
+    const apply=button('Проверить сопоставление',()=>{
+     const mapped=Object.fromEntries(Object.entries(selectors).filter(([,picker])=>picker.value!=='').map(([key,picker])=>[key,Number(picker.value)]));
+     if(Object.keys(columns).some(key=>key!=='sourceLine'&&!Object.hasOwn(mapped,key))){feedback.textContent='Сопоставьте обязательные столбцы.';return;}
+     const remaining=Object.fromEntries(Object.entries(edits).filter(([key])=>JSON.parse(key)[0]!==layout.sheet));
+     if(Object.keys(remaining).length!==Object.keys(edits).length&&!window.confirm('Сбросить правки строк этого листа при смене сопоставления?'))return;
+     recheck({...mapping,[layout.sheet]:{header:Number(select.value),columns:mapped}},remaining);
+    });
+    details.append(node('fieldset',null,node('legend',layout.sheet),node('label','Строка заголовков',select),fields,apply));
+   }
+   controls.append(details);
+  }
+  output.append(controls,feedback);
+  const previewContent=node('div');output.append(previewContent);
+  if(summary)previewContent.append(node('p','Прошли проверку: '+summary.valid+'. Отклонено строк: '+summary.invalid+
    '. Листов с ошибкой структуры: '+summary.unreadSheets+'. К импорту: '+(proof?summary.valid:0)+'.'));
-  if(issue)output.append(node('p',issue));
+  if(issue)previewContent.append(node('p',issue));
   const eligible=rows.flatMap((row,index)=>row.operation?[index]:[]);
-  const selected=new Set(eligible);
+  const selected=new Set(eligible.filter(index=>!requestedSelection||requestedSelection.has(rowKey(rows[index]))));
   const countLabel=node('span');
   const selectAll=node('input');selectAll.type='checkbox';selectAll.checked=eligible.length>0;
   const checks=new Map();
+  const editing=node('div');
+  previewContent.append(editing);
+  const selectedKeys=()=>new Set([...selected].map(index=>rowKey(rows[index])));
+  const remove=items=>{
+   if(!items.length||!window.confirm('Удалить из предпросмотра строк: '+items.length+'?'))return;
+   const next={...edits};
+   for(const item of items)next[rowKey(item)]=null;
+   recheck(mapping,next,selectedKeys());
+  };
+  const removeSelected=button('Удалить выбранные строки',()=>remove([...selected].map(index=>rows[index])));
   let commit;
   const sync=()=>{
+   removeSelected.disabled=!selected.size;
    countLabel.textContent='Выбрано: '+selected.size;
    selectAll.checked=eligible.length>0&&selected.size===eligible.length;
    selectAll.indeterminate=selected.size>0&&selected.size<eligible.length;
@@ -1087,14 +1161,42 @@ function journalImport(){
   };
   selectAll.disabled=!eligible.length;
   selectAll.addEventListener('change',()=>{selected.clear();if(selectAll.checked)for(const index of eligible)selected.add(index);sync();});
-  output.append(styled('div','mx-line',null,node('label',null,selectAll,'Выбрать все готовые'),countLabel));
-  const previewRows=rows.map(({sheet,row,input,error,sourceLine,operation},index)=>{
+  previewContent.append(styled('div','mx-line',null,node('label',null,selectAll,'Выбрать все готовые'),countLabel,removeSelected));
+  const previewRows=rows.map((entry,index)=>{
+   const {sheet,row,input,error,sourceLine,operation}=entry;
+   const actions=node('div');
+   if(input){
+    const edit=button('Изменить строку',()=>{
+     const form=node('form',null,node('h4','Строка '+row+' · '+sheet));
+     for(const [key,label] of Object.entries(columns)){
+      const field=key==='type'?node('select'):node('input');
+      field.name=key;
+      if(key==='type')
+       for(const [value,name] of Object.entries(operationLabels)){
+        const option=node('option',name);option.value=value;field.append(option);
+       }
+      else field.maxLength=key==='sourceLine'?40:150;
+      field.value=(key==='sourceLine'?sourceLine:input[key])??'';
+      form.append(node('label',label,field));
+     }
+     const save=node('button','Проверить строку');save.type='submit';
+     form.append(save,button('Отменить правку',()=>{editing.replaceChildren();edit.focus();}));
+     form.addEventListener('submit',event=>{
+      event.preventDefault();
+      const selection=selectedKeys();selection.add(rowKey(entry));
+      recheck(mapping,{...edits,[rowKey(entry)]:Object.fromEntries(new FormData(form))},selection);
+     });
+     editing.replaceChildren(form);
+     form.querySelector('input,select').focus();
+    });
+    actions.append(edit,button('Удалить строку',()=>remove([entry])));
+   }
    const check=node('input');check.type='checkbox';check.checked=selected.has(index);check.disabled=!operation;
    check.setAttribute('aria-label','Выбрать строку '+row+' листа '+sheet);
    checks.set(index,check);
    check.addEventListener('change',()=>{if(check.checked)selected.add(index);else selected.delete(index);sync();});
    return [check,sheet,String(row),operationLabels[input?.type]??'',input?.date,input?.name,input?.code,
-    input?.quantity,input?.reference,sourceLine,error??'Готово к импорту'];
+    input?.quantity,input?.reference,sourceLine,error??'Готово к импорту',actions];
   });
   sync();
   if(rows.length){
@@ -1107,7 +1209,7 @@ function journalImport(){
     next.disabled=offset+limit>=rows.length;
     const range=node('p','Строки предпросмотра '+(offset+1)+'–'+Math.min(offset+limit,rows.length)+' из '+rows.length);
     range.setAttribute('role','status');
-    results.replaceChildren(table(['Выбор','Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Результат'],
+    results.replaceChildren(table(['Выбор','Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Результат','Действия'],
      previewRows.slice(offset,offset+limit)));
     if(rows.length>limit){
      results.append(styled('div','mx-pills',null,back,range,next));
@@ -1115,7 +1217,7 @@ function journalImport(){
     }
    };
    draw(0);
-   output.append(results);
+   previewContent.append(results);
   }
   if(!proof&&!selectionProof)return;
   const message=node('p');
@@ -1125,7 +1227,7 @@ function journalImport(){
    commit.disabled=true;
    cancel.disabled=true;
    try{
-    const {count}=await request(url,'POST',{...payload,proof:selectionProof??proof,selectedRows:[...selected].sort((a,b)=>a-b)},organizationId);
+    const {count}=await request(url,'POST',{...payload,mapping,edits,proof:selectionProof??proof,selectedRows:[...selected].sort((a,b)=>a-b)},organizationId);
     if(valid()){
      // load() replaces the journal DOM, invalidating the old preview token.
      // Preserve the successful commit notice after rendering the refreshed state.
@@ -1143,9 +1245,11 @@ function journalImport(){
    }finally{cancel.disabled=false;sync();}
   });
   const cancel=button('Отменить импорт',()=>output.replaceChildren());
-  output.append(commit,cancel,message);sync();
+  previewContent.append(commit,cancel,message);sync();
+  }
+  renderPreview(initial);
  });
- return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template'))),panel,styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Заполняйте шаблон значениями без формул. После предпросмотра подтвердите импорт.'));
+ return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template'))),panel,styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Используйте значения без формул и при необходимости сопоставьте столбцы. После предпросмотра подтвердите импорт.'));
 }
 function primaryDocuments(){
  const file=node('input');
