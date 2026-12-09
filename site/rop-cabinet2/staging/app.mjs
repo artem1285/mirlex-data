@@ -657,29 +657,53 @@ function workingYearControl(year){
  });
  return select;
 }
-function overview({record,calculation,year,totals,massByKind},amount,remaining){
+function overview({record,calculation,year,totals,massByKind,records=[]},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
  const incomplete=isWorking()&&(!Number(record.grossKg)||calculation.feeKopecks==null);
  const percent=incomplete?null:required?Math.min(100,Math.round(recycled/required*100)):100;
  const stat=(label,value)=>styled('article','mx-card',null,node('p',label),node('strong',value));
 
  const line=(label,value)=>styled('div','mx-line mx-row',null,node('span',label),node('strong',value));
+ const available=new Set(isWorking()?[...current.profile.activities,...current.profile.flags,...current.state.operations.filter(op=>!op.archived).map(op=>op.type)]:[]);
+ const goods=records.filter(row=>Number(row.group)>=1&&Number(row.group)<=16);
+ const packs=records.filter(row=>Number(row.group)>=17&&Number(row.group)<=52);
+ const hasGoods=['production','eaeu','nonEaeu'].some(key=>available.has(key))||goods.length>0;
+ const hasPack=['packaging','eaeu','nonEaeu'].some(key=>available.has(key))||packs.length>0;
+ const detail=(label,rows,pack=false)=>{
+  const mass=rows.reduce((sum,row)=>sum+Number(row.grossKg),0);
+  const summary=node('summary',null,node('p',label),node('strong',kg(mass)));
+  const content=node('div');
+  for(const row of rows){
+   const code=row.materialCode!=null?'Справочная маркировка: '+[row.materialLetter,row.materialCode].filter(Boolean).join(' '):row.tnved?'ТН ВЭД ЕАЭС: '+row.tnved:'ОКПД 2: '+(row.okpd??row.code??'—');
+   content.append(styled('div','mx-row',null,node('strong',row.name+' — '+kg(row.grossKg)),
+    node('p','Группа № '+row.group),node('p',code),node('p','Норматив: '+row.normPercent+'% · ПП № 2414'),
+    ...(row.sourceRefs?.length?[button('Открыть операции',()=>openJournalSources(row.sourceRefs))]:[])));
+  }
+  if(!rows.length)content.append(node('p','Нет классифицированных операций.'));
+  if(pack&&Number(year)===2026)content.append(node('p','2026 год — 75%. С 01.01.2027 — 100% массы упаковки.'));
+  return styled('details','mx-card mx-overview-detail',null,summary,content);
+ };
  const balance=calculation.paymentBalance;
  const paid=balance?.status==='RECONCILED'?balance.forms.reduce((sum,item)=>sum+Number(item.paidKopecks),0):null;
  return [
   styled('div','mx-line',null,node('h2','Обзор'),workingYearControl(year)),node('p','Сводные данные и ближайшие сроки'),
-  styled('div','mx-grid',null,stat(isWorking()?'Учтено товаров и упаковки':'Учтено товаров',kg(isWorking()?
-    ['production','packaging','eaeu','nonEaeu'].reduce((sum,key)=>sum+Number(totals[key]??0),0):record.grossKg)),
-   stat(isWorking()?'Вывоз по журналу':'Вывезено из России',kg(isWorking()?totals.export??0:record.exportKg)),
-   stat('Нужно утилизировать',incomplete?'Нет полного расчёта':kg(required)),stat(isWorking()?'Утилизация по журналу':'Утилизировано',kg(isWorking()?totals.recycling??0:recycled))),
+  styled('div','mx-grid mx-overview-grid',null,...(isWorking()?[
+   ...(hasGoods?[detail('Товары под РОП',goods)]:[]),
+   ...(hasPack?[detail('Упаковка под РОП',packs,true)]:[]),
+   ...(available.has('export')?[stat('Экспорт',kg(totals.export??0))]:[]),
+   stat('Нужно утилизировать',incomplete?'Нет полного расчёта':kg(required)),
+   ...(available.has('recycling')?[stat('Утилизировано',kg(totals.recycling??0))]:[])
+  ]:[stat('Учтено товаров',kg(record.grossKg)),stat('Вывезено из России',kg(record.exportKg)),
+   stat('Нужно утилизировать',kg(required)),stat('Утилизировано',kg(recycled))])),
   styled('article','mx-card',null,node('p','Выполнение норматива утилизации'),
    styled('div','mx-line',null,node('strong',percent==null?'Нет полного расчёта':percent+'%'),node('p',percent==null?'Проверьте учёт и замечания к расчёту.':kg(recycled)+' из '+kg(required))),
    ...(percent==null?[]:[progress(recycled,required)]),
    ...(isWorking()&&massByKind?[
-    line('Произведено товаров',kg(massByKind.producedGoodsKg)),
-    line('Импортировано товаров',kg(massByKind.importedGoodsKg)),
-    line('Масса упаковки',kg(massByKind.packagingKg)),
-    line('Зачтено утилизации',incomplete?'Нет полного расчёта':kg(recycled))
+    ...(available.has('production')?[line('Произведено товаров',kg(massByKind.producedGoodsKg))]:[]),
+    ...(['eaeu','nonEaeu'].some(key=>available.has(key))?[line('Импортировано товаров',kg(massByKind.importedGoodsKg))]:[]),
+    ...(hasPack?[line('Масса упаковки',kg(massByKind.packagingKg))]:[]),
+    ...(available.has('secondary')?[line('Вторичное сырьё',kg(totals.secondary??0)),line('Понижающий коэффициент','Сведения в расчёте')]:[]),
+    ...(available.has('recycling')?[line('Зачтено утилизации',incomplete?'Нет полного расчёта':kg(recycled))]:[])
    ]:[]),
    line('Осталось утилизировать',incomplete?'Нет полного расчёта':kg(remaining)),
    line(isWorking()?'Начисленный экологический сбор':'Экологический сбор по примеру',amount),
@@ -703,7 +727,7 @@ function overview({record,calculation,year,totals,massByKind},amount,remaining){
  ];
 }
 const operationLabels={production:'Производство товаров',packaging:'Производство упаковки',eaeu:'Поставка из ЕАЭС',
- nonEaeu:'Поставка вне ЕАЭС',export:'Вывоз',secondary:'Вторичное сырьё',recycling:'Утилизация',payment:'Платёж'};
+ nonEaeu:'Поставка вне ЕАЭС',export:'Экспорт',secondary:'Вторичное сырьё',recycling:'Утилизация',payment:'Платёж'};
 const journalFilters={query:'',type:'',from:'',to:'',archive:false};
 let journalSourceSelection,reportReleaseSelection;
 function showJournal(){
@@ -1014,7 +1038,10 @@ function filePreview(label,accept,route,onPreview){
   output.replaceChildren();
   message.textContent='';
  });
- return styled('div','mx-card',null,node('label',label,input),preview,message,output);
+ const clear=button('Удалить файл',()=>{input.value='';input.dispatchEvent(new Event('change'));});
+ clear.hidden=true;
+ input.addEventListener('change',()=>{clear.hidden=!input.files.length;});
+ return styled('div','mx-card',null,node('label',label,input),preview,...(route==='journal-import'?[clear]:[]),message,output);
 }
 function journalImport(){
  const panel=filePreview('Книга Excel (.xlsx)','.xlsx','journal-import',({rows,proof,issue,summary},output,{url,payload,organizationId,valid})=>{
@@ -1411,10 +1438,10 @@ function operationEditor(entry,allowed,cancel){
   }
   finally{submit.disabled=false;}
  });
- const catalog=node('details',null,node('summary','Подобрать код производства по ПП № 2414'),
+ const catalog=node('details',null,node('summary','Проверить РОП по ПП № 2414'),
   catalogSearch(item=>{
    form.elements.code.value=item.code;
-   form.elements.name.value=item.name.slice(0,150);
+   if(!form.elements.name.value.trim())form.elements.name.value=item.name.slice(0,150);
    catalog.open=false;
    form.elements.code.focus();
   },()=>select.value,true));

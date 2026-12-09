@@ -198,3 +198,11 @@
 
 /* Approved MIRLEX wordmark: only the middle arm of E is green. */
 #mirlex-cabinet2 h1 .mx-brand-logo {height:.74em;width:3.996em;vertical-align:baseline;display:inline-block}
+
+/* Independent overview disclosure cards. */
+#mirlex-cabinet2 .mx-overview-grid {align-items:start}
+#mirlex-cabinet2 .mx-overview-detail {min-width:0;align-self:start}
+#mirlex-cabinet2 .mx-overview-detail > summary {cursor:pointer;list-style:none;position:relative;padding-right:1rem}
+#mirlex-cabinet2 .mx-overview-detail > summary::-webkit-details-marker {display:none}
+#mirlex-cabinet2 .mx-overview-detail > summary::after {content:'⌄';position:absolute;right:0;bottom:0}
+#mirlex-cabinet2 .mx-overview-detail[open] > summary::after {content:'⌃'}
