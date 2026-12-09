@@ -937,5 +937,32 @@
     },
     "hypothesis": "HYPOTHESIS_UNVERIFIED: 2025 inspection relates to new 2026 litigation, not 2023 case",
     "next": "Find exact court case numbers and full decisions for both; do not activate or index as verified until primary court texts and regression"
+  },
+  "pesticides_saturn_1615_2026_12_10": {
+    "status": "RESEARCH_ONLY_OFFICIAL_PUBLICATION_NOT_YET_VERIFIED",
+    "existing_id": "IND-AGRO-003",
+    "document": "Постановление Правительства РФ от 28.11.2026 №1615",
+    "effective_date_reported": "2027-03-01",
+    "official_regulator_notice": "https://max.ru/id1660077844_gos/AaJZ9g21VfE",
+    "legal_text": "https://www.consultant.ru/document/cons_doc_LAW_550068/",
+    "content": "Порядок приостановления обращения, изъятия и уничтожения пестицидов и агрохимикатов и тары при отсутствии или заведомой недостоверности сведений ФГИС Сатурн",
+    "physical_chain": "партия препарата → регистрация оборота во ФГИС Сатурн → проверка достоверности → решение о приостановлении → изъятие/уничтожение и тара",
+    "red_flag": "Фактический запас не подтвержден данными прослеживаемости или отражен недостоверно",
+    "diagnostic_questions": [
+      "Сверены ли фактические партии, остатки и первичные документы с записями ФГИС Сатурн?",
+      "Есть ли расхождения в идентификаторах, движении и данных о владельце препарата и тары?",
+      "Определены ли ответственные и документы для реагирования на решение уполномоченного органа после вступления новых Правил в силу?"
+    ],
+    "score": {
+      "rarity": 15,
+      "risk": 23,
+      "repeatability": 20,
+      "commercial": 18,
+      "novelty": 10,
+      "total": 86
+    },
+    "expert": "ECO_EXPERT agricultural; ROP_EXPERT only substantiated referral",
+    "legal_guardrail": "Do not conflate expiry of registration under bill 1270300-8 with traceability failures under PP 1615; no present-tense obligation until effective",
+    "verification_gap": "Official publication number/link not obtained, exact procedural deadlines not independently checked, not indexed or live-delivered"
   }
 }
