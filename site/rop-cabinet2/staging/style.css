@@ -206,3 +206,4 @@
 #mirlex-cabinet2 .mx-overview-detail > summary::-webkit-details-marker {display:none}
 #mirlex-cabinet2 .mx-overview-detail > summary::after {content:'⌄';position:absolute;right:0;bottom:0}
 #mirlex-cabinet2 .mx-overview-detail[open] > summary::after {content:'⌃'}
+#mirlex-cabinet2 .mx-overview-detail > summary {min-block-size:3.75rem}

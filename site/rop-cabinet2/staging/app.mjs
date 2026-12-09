@@ -660,6 +660,7 @@ function workingYearControl(year){
  });
  return select;
 }
+const overviewExpanded=new Set();
 function overview({record,calculation,year,totals,massByKind,records=[]},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
  const incomplete=isWorking()&&(!Number(record.grossKg)||calculation.feeKopecks==null);
@@ -667,7 +668,11 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
  const stat=(label,value)=>styled('article','mx-card',null,node('p',label),node('strong',value));
 
  const line=(label,value)=>styled('div','mx-line mx-row',null,node('span',label),node('strong',value));
- const available=new Set(isWorking()?[...current.profile.activities,...current.profile.flags,...current.state.operations.filter(op=>!op.archived).map(op=>op.type)]:[]);
+ const operations=isWorking()?current.state.operations:[];
+ const byId=new Map(operations.map(op=>[op.id,op]));
+ const available=new Set(isWorking()?[...current.profile.activities,...current.profile.flags,...operations.map(op=>op.type)]:[]);
+ const reviewIds=[...new Set((calculation.issues??[]).map(issue=>issue.operationId)
+  .filter(id=>byId.has(id)&&!byId.get(id).archived))];
  const goods=records.filter(row=>Number(row.group)>=1&&Number(row.group)<=16);
  const packs=records.filter(row=>Number(row.group)>=17&&Number(row.group)<=52);
  const hasGoods=['production','eaeu','nonEaeu'].some(key=>available.has(key))||goods.length>0;
@@ -678,13 +683,27 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
   const content=node('div');
   for(const row of rows){
    const code=row.materialCode!=null?'Справочная маркировка: '+[row.materialLetter,row.materialCode].filter(Boolean).join(' '):row.tnved?'ТН ВЭД ЕАЭС: '+row.tnved:'ОКПД 2: '+(row.okpd??row.code??'—');
+   const marking=pack?[...new Set((row.sourceRefs??[]).map(id=>byId.get(id)?.actualMarking??'не указана'))]:[];
    content.append(styled('div','mx-row',null,node('strong',row.name+' — '+kg(row.grossKg)),
-    node('p','Группа № '+row.group),node('p',code),node('p','Норматив: '+row.normPercent+'% · ПП № 2414'),
+    node('p','Группа № '+row.group+' · ПП № 2414'),
+    ...(row.materialName?[node('p','Материал: '+row.materialName)]:[]),
+    node('p',code),...(marking.length?[node('p','Фактическая маркировка: '+marking.join(', '))]:[]),
+    node('p','Норматив: '+row.normPercent+'%'+(pack?'':' · ПП № 2414')),
     ...(row.sourceRefs?.length?[button('Открыть операции',()=>openJournalSources(row.sourceRefs))]:[])));
   }
   if(!rows.length)content.append(node('p','Нет классифицированных операций.'));
-  if(pack&&Number(year)===2026)content.append(node('p','2026 год — 75%. С 01.01.2027 — 100% массы упаковки.'));
-  return styled('details','mx-card mx-overview-detail',null,summary,content);
+  if(pack)content.append(node('p',Number(year)===2026?
+   '2026 год — 75% массы упаковки. Основание: часть 5 статьи 7 Федерального закона № 451-ФЗ.':
+   'С 2027 года — 100% массы упаковки. Основание: пункт 4 статьи 24.2 Федерального закона № 89-ФЗ.'));
+  const card=styled('details','mx-card mx-overview-detail',null,summary,content);
+  const key=current.profile.id+':'+label;
+  card.open=overviewExpanded.has(key);
+  card.addEventListener('toggle',()=>{
+   if(!card.isConnected)return;
+   if(card.open)overviewExpanded.add(key);
+   else overviewExpanded.delete(key);
+  });
+  return card;
  };
  const balance=calculation.paymentBalance;
  const paid=balance?.status==='RECONCILED'?balance.forms.reduce((sum,item)=>sum+Number(item.paidKopecks),0):null;
@@ -695,7 +714,9 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
    ...(hasPack?[detail('Упаковка под РОП',packs,true)]:[]),
    ...(available.has('export')?[stat('Экспорт',kg(totals.export??0))]:[]),
    stat('Нужно утилизировать',incomplete?'Нет полного расчёта':kg(required)),
-   ...(available.has('recycling')?[stat('Утилизировано',kg(totals.recycling??0))]:[])
+   ...(available.has('recycling')?[stat('Утилизировано',kg(totals.recycling??0))]:[]),
+   ...(reviewIds.length?[styled('article','mx-card',null,node('p','Операции, требующие уточнения'),
+    node('strong',String(reviewIds.length)),button('Открыть операции с замечаниями',()=>openJournalSources(reviewIds)))]:[])
   ]:[stat('Учтено товаров',kg(record.grossKg)),stat('Вывезено из России',kg(record.exportKg)),
    stat('Нужно утилизировать',kg(required)),stat('Утилизировано',kg(recycled))])),
   styled('article','mx-card',null,node('p','Выполнение норматива утилизации'),
@@ -705,7 +726,7 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
     ...(available.has('production')?[line('Произведено товаров',kg(massByKind.producedGoodsKg))]:[]),
     ...(['eaeu','nonEaeu'].some(key=>available.has(key))?[line('Импортировано товаров',kg(massByKind.importedGoodsKg))]:[]),
     ...(hasPack?[line('Масса упаковки',kg(massByKind.packagingKg))]:[]),
-    ...(available.has('secondary')?[line('Вторичное сырьё',kg(totals.secondary??0)),line('Понижающий коэффициент','Сведения в расчёте')]:[]),
+    ...(available.has('secondary')?[line('Вторичное сырьё по журналу',kg(totals.secondary??0))]:[]),
     ...(available.has('recycling')?[line('Зачтено утилизации',incomplete?'Нет полного расчёта':kg(recycled))]:[])
    ]:[]),
    line('Осталось утилизировать',incomplete?'Нет полного расчёта':kg(remaining)),
