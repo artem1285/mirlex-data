@@ -195,3 +195,6 @@
 #mirlex-cabinet2 .mx-required-activities.mx-activities-invalid {border:1px solid #a61b29;border-radius:7px;padding:.75rem}
 #mirlex-cabinet2 .mx-required-activities.mx-activities-invalid legend {color:#a61b29}
 #mirlex-cabinet2 .mx-required-activities.mx-activities-invalid input {outline:none}
+
+/* Approved MIRLEX wordmark: only the middle arm of E is green. */
+#mirlex-cabinet2 h1 .mx-brand-logo {height:.74em;width:3.996em;vertical-align:baseline;display:inline-block}
