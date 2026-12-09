@@ -122,6 +122,34 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   assert.equal(await validRow.isChecked(),true);
   assert.equal((await readState()).state.operations.length,0);
   const supply=['eaeu','2026-04-04','Поставка XLSX','6301100000','20','ДТ XLSX'];
+  // A separate organization exercises a partial commit without changing the main fixture.
+  const partial=await browser.newPage();
+  try{
+   await partial.goto(base);
+   await partial.locator('#scenario').selectOption('training');
+   const headers=await sessionHeaders(partial);
+   const endpoint=resource=>new URL('./api/'+resource+'?scenario=training&year=2026',base).href;
+   const {state:initial}=await (await partial.request.get(endpoint('state'),{headers})).json();
+   const saved=await partial.request.put(endpoint('state'),{headers,data:{name:'ООО Частичный импорт',grossKg:'0',version:initial.version,
+    profileDetails:{inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'Испытательный адрес',preparerName:'Эколог',activities:['production','eaeu']}}});
+   assert.equal(saved.status(),200);
+   const fixture=workbook([production,supply,['export','2026-03-04','Вывоз','','1','Экспорт XLSX']]);
+   const payload={name:fixture.name,file:fixture.buffer.toString('base64')};
+   const preview=await (await partial.request.post(endpoint('journal-import'),{headers,data:payload})).json();
+   assert.ok(preview.selectionProof);
+   assert.equal(preview.summary.valid,2);
+   assert.equal(preview.summary.invalid,1);
+   for(const selectedRows of [[2],[0,0],[],[999]]){
+    const rejected=await partial.request.post(endpoint('journal-import'),{headers,data:{...payload,proof:preview.selectionProof,selectedRows}});
+    assert.equal(rejected.status(),422);
+   }
+   const result=await partial.request.post(endpoint('journal-import'),{headers,data:{...payload,proof:preview.selectionProof,selectedRows:[1]}});
+   assert.equal(result.status(),200);
+   assert.equal((await result.json()).count,1);
+   const {state:after}=await (await partial.request.get(endpoint('state'),{headers})).json();
+   assert.equal(after.operations.length,1);
+   assert.equal(after.operations[0].reference,'ДТ XLSX');
+  }finally{await partial.close();}
   await choose(workbook([production,supply],[payment]));
   await button('Отменить импорт',importBox).click();
   assert.equal((await readState()).state.operations.length,0);
