@@ -1,3 +1,4 @@
+import {reportOrganization} from '../core/report-organization.mjs';
 import {persistDraftInTransaction} from '../core/draft-transaction.mjs';
 import {createHash} from 'node:crypto';
 import {calculateBlock2Bundle} from '../core/block2-bundle.mjs';
@@ -13,7 +14,7 @@ const blocked=reason=>({status:'BLOCKED',reason});
 
 // The application role reads only verified snapshots exposed by the accounting
 // view. Authorize receives the same PostgreSQL transaction as the view query.
-export function create1990Or750Accounting({pool,authorize,database}={}){
+export function create1990Or750Accounting({pool,authorize,database,organization}={}){
  if(typeof pool?.connect!=='function'||typeof authorize!=='function')throw Error('ACCOUNTING_CONNECTION_REQUIRED');
  async function load(scope){
   const c=await pool.connect();
@@ -45,10 +46,22 @@ export function create1990Or750Accounting({pool,authorize,database}={}){
   try{
    const trusted=await load(scope);
    if(!trusted)return blocked('ACCOUNTING_DATA_UNAVAILABLE');
+   if(organization){
+    const current=reportOrganization(organization,scope.organizationId);
+    if(!current)return blocked('REPORT_ORGANIZATION_REQUIRED');
+    const reviewed=trusted.input.organization;
+    if(!reviewed||['id','type','inn','ogrn'].some(key=>reviewed[key]!==current[key]))
+     return blocked('REPORT_PROFILE_EVIDENCE_MISMATCH');
+    trusted.input={...trusted.input,organization:{...reviewed,...current}};
+   }
    let document;
    if(Object.hasOwn(securityBuilders,scope.formId)){
     if(trusted.input.shipment?.releaseDate?.slice(0,4)!==String(scope.year))return blocked('ACCOUNTING_SHIPMENT_YEAR');
     document=securityBuilders[scope.formId]({...trusted.input,organizationId:scope.organizationId,serverEvidenceVerified:true});
+    if(document.status==='DOCUMENT_READY'){
+     document={...document,canFileWithAuthority:false,
+      content:document.content.replace('</style>','</style><p><strong>ЧЕРНОВИК MIRLEX — НЕ ДЛЯ ПОДАЧИ.</strong></p>')};
+    }
    }else{
     const input={...trusted.input};
     if(scope.formId==='PP1990_APP3'){

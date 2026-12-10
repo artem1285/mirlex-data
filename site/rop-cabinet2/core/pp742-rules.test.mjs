@@ -4,6 +4,10 @@ let n=0;function eq(actual,expected){assert.equal(actual,expected);n++}
 const base={eventDate:"2026-06-01",reportingYear:2026};
 eq(route742({...base,origin:"production_rf"}).form,"PP742_APPENDIX_1");
 eq(route742({...base,origin:"import_eaeu"}).form,"PP742_APPENDIX_1");
+for(const origin of ["production_rf","import_eaeu"]){
+ eq(route742({origin,eventDate:"2026-12-31",reportingYear:2027}).reason,"REPORTING_YEAR_CONFLICT");
+ eq(route742({origin,eventDate:"2027-01-01",reportingYear:2027}).form,"PP742_APPENDIX_1");
+}
 eq(route742({...base,origin:"import_non_eaeu"}).status,"BLOCKED");
 eq(route742({origin:"import_non_eaeu",eventDate:"2025-08-01",reportingYear:2025}).status,"BLOCKED");
 eq(route742({origin:"import_non_eaeu",eventDate:"2025-08-01",reportingYear:2025,legacyTransitionConfirmed:true,experimentStatus:"not_applicable"}).form,"PP742_APPENDIX_1");
