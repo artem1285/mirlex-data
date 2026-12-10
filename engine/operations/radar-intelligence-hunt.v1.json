@@ -1141,5 +1141,56 @@
       "HYPOTHESIS_UNVERIFIED: у действующих утилизаторов отсутствуют сведения о мощности в реестре"
     ],
     "delivery": "ENGINE_LIVE_PENDING; no autonomous application test"
+  },
+  "rop_utilizer_registry_regulation_project_173649_2026_12_10": {
+    "status": "RESEARCH_ONLY_PROJECT_NOT_IN_FORCE",
+    "existing_id": "ROP-004",
+    "date": "2026-12-10",
+    "sector": "РОП утилизаторы",
+    "official_project_url": "https://regulation.gov.ru/projects/173649/",
+    "project_id": "01/02/12-26/00173649",
+    "publication": "2026-12-08",
+    "consultation_deadline": "2026-12-24",
+    "primary_text_access": "UNVERIFIED direct regulation.gov.ru unavailable",
+    "secondary_sources": [
+      "https://centr-kodeks.ru/news/read/rosprirodnadzor-predlagaet-utverdit-administrativnyi-reglament-vedeniia-reestra-utilizatorov/novosti-ekologii",
+      "https://news.solidwaste.ru/2026/12/rosprirodnadzor-razrabotal-administrativnyj-reglament-vedeniya-reestra-utilizatorov/"
+    ],
+    "law": [
+      "89-ФЗ статья 24.2-3",
+      "ПП РФ 29.12.2023 №2400"
+    ],
+    "physical_chain": "заявление утилизатора → документы оборудования/технологии/мощности → документарная и выездная оценка → решение → запись в реестре → возможность подтверждать РОП",
+    "risk": "отказ в реестре, задержка расширения мощности, неверные данные",
+    "red_flag": "заявленная мощность не подтверждается фактическими техническими параметрами; вторичный обзор указывает расхождение >15% как предлагаемое основание отказа, не действующее правило",
+    "diagnostic_questions": [
+      "Совпадают ли заявленные мощность, оборудование и технологический регламент с фактическими данными площадки?",
+      "Какая операция требуется — включение, изменение, исправление, выписка или исключение — и какие специальные сроки действуют сейчас?",
+      "Есть ли подтверждающие документы и результаты предыдущих выездных оценок, и какие замечания к проекту необходимо направить до 24.12.2026?"
+    ],
+    "mirlex_checks": [
+      "Проверить оригинальный текст и приложения проекта на regulation.gov.ru до принятия",
+      "Сопоставить сроки и исключения проекта с действующими ст.24.2-3 89-ФЗ и ПП2400",
+      "Не активировать проектные сроки 30/25/3 рабочих дня и порог 15% как действующее право",
+      "После принятия — регрессия для ROP_EXPERT и кабинета утилизатора"
+    ],
+    "related_ids": [
+      "ROP-004"
+    ],
+    "service": "РОП: реестр утилизаторов, аудит мощности и документов",
+    "score": {
+      "rarity": 18,
+      "risk": 24,
+      "repeatability": 20,
+      "commercial_diagnostics": 20,
+      "novelty": 10,
+      "total": 92
+    },
+    "hypotheses": [
+      {
+        "status": "HYPOTHESIS_UNVERIFIED",
+        "text": "Специальные сроки и исключения действующего законодательства могут требовать уточнения в проекте"
+      }
+    ]
   }
 }
