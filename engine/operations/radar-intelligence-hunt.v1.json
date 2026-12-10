@@ -964,5 +964,66 @@
     "expert": "ECO_EXPERT agricultural; ROP_EXPERT only substantiated referral",
     "legal_guardrail": "Do not conflate expiry of registration under bill 1270300-8 with traceability failures under PP 1615; no present-tense obligation until effective",
     "verification_gap": "Official publication number/link not obtained, exact procedural deadlines not independently checked, not indexed or live-delivered"
+  },
+  "nvos_payment_indexation_letter_2026_12_09": {
+    "status": "RESEARCH_ONLY",
+    "existing_id": "IND-NVOSPAY-001",
+    "letter": "Минприроды 27.11.2026 №19-77/51128",
+    "publication": "2026-12-09",
+    "full_text": "https://www.consultant.ru/document/cons_doc_LAW_551119/",
+    "law": [
+      "7-ФЗ ст.16.3 п.4",
+      "ПП 27.12.2025 №2167 п.1 подп.б",
+      "Распоряжение 01.09.2025 №2409-р раздел III п.1-5"
+    ],
+    "verified_interpretation": "For reporting year 2026 rates for placement of waste I-V in points 1-5 section III of 2409-р already include 2026 indexation; do not apply another indexation coefficient; separate 2027 coefficient anticipated but not yet set",
+    "legal_force": "Ministry letter is expert position not NPA; verify against primary effective acts before using as binding",
+    "physical_chain": "waste generated → classified I-V → placement mass recorded → apply rate → NVOS declaration",
+    "red_flag": "double indexation of 2026 waste-placement rates",
+    "diagnostic_questions": [
+      "За какой отчетный период рассчитывается плата и к каким именно пунктам раздела III относятся отходы?",
+      "Какие ставки и дополнительные коэффициенты использованы и нет ли повторной индексации 2026 года?",
+      "Согласованы ли массы размещения с журналом отходов, актами полигона и декларацией НВОС?"
+    ],
+    "expert": "ECO_EXPERT",
+    "score": {
+      "rarity": 13,
+      "risk": 23,
+      "repeatability": 20,
+      "commercial": 20,
+      "novelty": 9,
+      "total": 85
+    },
+    "limits": "Primary texts of 2167 and 2409-р not independently inspected this run; no live expert verification"
+  },
+  "waste_class5_transfer_letter_2026_12_09": {
+    "status": "RESEARCH_ONLY",
+    "existing_id": "IND-WASTEOPS-001",
+    "letter": "Минприроды 16.11.2026 №25-78/15619-ОГ",
+    "publication": "2026-11-25 and 2026-12-09 republication",
+    "full_text": "https://www.consultant.ru/document/cons_doc_LAW_551125/",
+    "law": [
+      "89-ФЗ ст.4,19",
+      "ГК РФ ст.209,218",
+      "Приказ Минприроды 16.04.2026 №227 п.9,10,14, приложение 3"
+    ],
+    "verified_interpretation": "Transfer of V-class waste to private individuals remains subject to waste accounting with recipient, mass and purpose; Ministry letter points to specialized operations in model table; distinguish personal use from claimed utilization, don't invent authorization or deem transfer waste recovery",
+    "physical_chain": "enterprise V-class waste → transfer to individual → real destination/use → accounting and traceability",
+    "red_flag": "gift or sale to private person recorded as utilization without proof of actual lawful operation",
+    "diagnostic_questions": [
+      "Каковы ФККО, класс, количество и фактическое состояние передаваемого материала?",
+      "Какими документами подтверждены получатель, дата, масса, цель и реальное дальнейшее использование?",
+      "Как передача отражена в журнале по №227 и не подменена ли операция утилизации простым отчуждением?"
+    ],
+    "expert": "ECO_EXPERT; ROP_EXPERT only if ROP utilization claims implicated",
+    "score": {
+      "rarity": 18,
+      "risk": 23,
+      "repeatability": 19,
+      "commercial": 20,
+      "novelty": 9,
+      "total": 89
+    },
+    "limits": "Letter explicitly disclaims status as official binding clarification; personal use classification unresolved; no live retrieval"
   }
 }
