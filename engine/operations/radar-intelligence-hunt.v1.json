@@ -1025,5 +1025,74 @@
       "total": 89
     },
     "limits": "Letter explicitly disclaims status as official binding clarification; personal use classification unresolved; no live retrieval"
+  },
+  "nvos_indexation_letter_2026_12_09": {
+    "status": "RESEARCH_ONLY",
+    "existing_id": "IND-NVOSPAY-001",
+    "letter": "Минприроды 27.11.2026 №19-77/51128",
+    "publication": "2026-12-09",
+    "primary_document_text": "https://www.consultant.ru/document/cons_doc_LAW_551119/",
+    "legal_basis": [
+      "7-ФЗ ст.16.3 п.4",
+      "ПП 2167 от 27.12.2025",
+      "Распоряжение 2409-р от 01.09.2025"
+    ],
+    "finding": "Для отчетного периода 2026 ставки размещения отходов I-V классов, раздел III п.1-5 распоряжения 2409-р, уже учитывают индексацию; дополнительный коэффициент индексации к ним в 2026 не применяется. На 2027 планируется отдельный коэффициент, размер не установлен этим письмом.",
+    "guardrails": [
+      "Письмо не НПА",
+      "Не переносить вывод на выбросы/сбросы и иные ставки",
+      "Не применять будущий коэффициент 2027 без отдельного акта"
+    ],
+    "physical_chain": "учет фактического размещения по классам → ставка по III разделу → коэффициенты → расчет платы → ДВОС",
+    "red_flag": "Повторная индексация ставки размещения отходов за 2026 год",
+    "diagnostic_questions": [
+      "Какая ставка и редакция распоряжения 2409-р применены к конкретному отходу и периоду?",
+      "Не применен ли дополнительный индексирующий коэффициент к пунктам 1–5 раздела III за 2026 год?",
+      "Разделены ли индексация ставок, иные обязательные коэффициенты и расчёт массы размещённых отходов?"
+    ],
+    "score": {
+      "rarity": 17,
+      "risk": 24,
+      "repeatability": 20,
+      "commercial": 18,
+      "novelty": 9,
+      "total": 88
+    },
+    "expert": "ECO_EXPERT",
+    "hypothesis": "HYPOTHESIS_UNVERIFIED: double indexation error may cause overpayment; test real declarations",
+    "engine_status": "NOT_TESTED",
+    "related_id": "IND-NVOSPAY-001"
+  },
+  "waste_class5_personal_use_letter_2026_12_09": {
+    "status": "RESEARCH_ONLY",
+    "existing_id": "IND-WASTEOPS-001",
+    "letter": "Минприроды 16.11.2026 №25-78/15619-ОГ",
+    "publication": "2026-12-09",
+    "primary_document_text": "https://www.consultant.ru/document/cons_doc_LAW_551125/",
+    "legal_basis": [
+      "89-ФЗ ст.4,19",
+      "ГК РФ ст.209,218",
+      "Приказ Минприроды 16.04.2026 №227 п.9,10,14"
+    ],
+    "finding": "Передача отходов V класса физлицам требует отражения в учете с указанием цели; учет операции в течение 10 рабочих дней. Письмо не официальный нормативный акт и не дает безусловного разрешения на все варианты использования.",
+    "physical_chain": "образование отхода → идентификация → отчуждение физлицу → документ передачи → учет → фактическое использование",
+    "red_flag": "Передача физлицу без документа, массы и цели в журнале",
+    "diagnostic_questions": [
+      "Имеются ли идентификация V класса, право собственности и законное основание передачи?",
+      "Чем подтверждены масса, получатель, дата и цель передачи отходов?",
+      "Внесена ли операция в учет по приказу 227 в установленный срок и допустима ли фактическая операция?"
+    ],
+    "score": {
+      "rarity": 19,
+      "risk": 21,
+      "repeatability": 18,
+      "commercial": 17,
+      "novelty": 9,
+      "total": 84
+    },
+    "expert": "ECO_EXPERT",
+    "engine_status": "NOT_TESTED",
+    "hypothesis": "HYPOTHESIS_UNVERIFIED: frequent personal-use waste handovers lack documentary trail",
+    "related_id": "IND-WASTEOPS-001"
   }
 }
