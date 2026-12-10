@@ -142,8 +142,14 @@ test('All 120 nonempty activity/flag profiles retain historical journal across p
  for(const entry of profiles){
   const change=await api('PUT','state',{name:'ООО 120 профилей',grossKg:'0',version,
    profileDetails:{...profile,...entry}});
-  if(change.status===422){
+  if(entry.flags.includes('secondary')&&!entry.activities.some(role=>role==='production'||role==='packaging')){
+   assert.equal(change.status,422,JSON.stringify(change.data));
    assert.equal(change.data.reason,'INVALID_PROFILE');
+   assert.ok(change.data.fields.flags);
+   const unchanged=await api('GET','state');
+   assert.equal(unchanged.status,200);
+   assert.equal(unchanged.data.state.version,version);
+   assert.equal(unchanged.data.state.operations[0].id,historicalId);
    blocked++;
    continue;
   }
@@ -159,6 +165,6 @@ test('All 120 nonempty activity/flag profiles retain historical journal across p
   pass++;
  }
  assert.equal(pass+blocked,120);
- assert.equal(blocked,0,'Unexpected rejected profiles need explicit legal classification');
- t.diagnostic(JSON.stringify({profiles:120,pass,fail:0,blocked,notRun:0,historicalRecordsPreserved:pass}));
+ assert.equal(blocked,12);
+ t.diagnostic(JSON.stringify({profiles:120,pass,fail:0,expectedRejections:blocked,notRun:0,historicalRecordsPreserved:pass}));
 });

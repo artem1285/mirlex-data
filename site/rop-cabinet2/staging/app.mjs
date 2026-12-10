@@ -686,9 +686,13 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
   for(const row of rows){
    const code=row.materialCode!=null?'Справочная маркировка: '+[row.materialLetter,row.materialCode].filter(Boolean).join(' '):row.tnved?'ТН ВЭД ЕАЭС: '+row.tnved:'ОКПД 2: '+(row.okpd??row.code??'—');
    const marking=pack?[...new Set((row.sourceRefs??[]).map(id=>byId.get(id)?.actualMarking??'не указана'))]:[];
+   const materials=pack?[...new Set((row.sourceRefs??[]).flatMap(id=>{
+    const item=byId.get(id)?.packagingMaterial;
+    return item?[item.name+' · '+item.reference]:[];
+   }))]:[];
    content.append(styled('div','mx-row',null,node('strong',row.name+' — '+kg(row.grossKg)),
     node('p','Группа № '+row.group+' · ПП № 2414'),
-    ...(row.materialName?[node('p','Материал: '+row.materialName)]:[]),
+    ...(materials.length?[node('p','Материал и справочная маркировка: '+materials.join(', '))]:row.materialName?[node('p','Материал: '+row.materialName)]:[]),
     node('p',code),...(marking.length?[node('p','Фактическая маркировка: '+marking.join(', '))]:[]),
     node('p','Норматив: '+row.normPercent+'%'+(pack?'':' · ПП № 2414')),
     ...(row.sourceRefs?.length?[button('Открыть операции',()=>openJournalSources(row.sourceRefs))]:[])));
@@ -1207,8 +1211,7 @@ function journalImport(){
      form.append(save,button('Отменить правку',()=>{editing.replaceChildren();edit.focus();}));
      form.addEventListener('submit',event=>{
       event.preventDefault();
-      const selection=selectedKeys();selection.add(rowKey(entry));
-      recheck(mapping,{...edits,[rowKey(entry)]:Object.fromEntries(new FormData(form))},selection);
+      recheck(mapping,{...edits,[rowKey(entry)]:Object.fromEntries(new FormData(form))},selectedKeys());
      });
      editing.replaceChildren(form);
      form.querySelector('input,select').focus();
@@ -1510,13 +1513,13 @@ function operationEditor(entry,allowed,cancel){
  const materialLabel=node('label','Материал и группа по ПП № 2414',packageGroup);
  const markingLabel=node('label','Справочная маркировка',packageCode);
  const panel=node('details',null,node('summary','Упаковка'),statusLabel,materialLabel,markingLabel,actualMarking,parentLabel);
- panel.open=Boolean(entry?.packagingParentId||entry?.packagingGroup||entry?.packagingStatus);
+ panel.open=Boolean(entry?.packagingParentId||entry?.packagingGroup||entry?.packagingMaterial||entry?.packagingStatus);
  let materials, materialRequest;
  function syncPackaging(parentId=packageParent.value){
   const imported=['eaeu','nonEaeu'].includes(select.value), domestic=select.value==='packaging';
-  const packaging=imported&&Boolean(packageGroup.value);
+  const packaging=(imported||domestic)&&Boolean(packageGroup.value);
   panel.hidden=!imported&&!domestic&&select.value!=='production';
-  materialLabel.hidden=!imported;packageGroup.disabled=!imported;
+  materialLabel.hidden=!imported&&!domestic;packageGroup.disabled=materialLabel.hidden;
   markingLabel.hidden=actualMarking.hidden=!packaging;
   actualMarking.querySelector('input').disabled=!packaging;
   packageCode.disabled=!packaging;
@@ -1552,12 +1555,12 @@ function operationEditor(entry,allowed,cancel){
    for(const [index,item] of list.entries()){
     const option=node('option',item.name+' · группа '+item.group+' · '+item.groupName);
     option.value=String(index+1);packageGroup.append(option);
-    const number=Number((entry?.packagingMark??entry?.code)?.split('/')[1]);
-    if(entry?.packagingGroup===item.group&&(item.codes.some(code=>Number(code)===number)||
+    const number=Number((entry?.packagingMaterial?.reference??entry?.packagingMark??entry?.code)?.split('/')[1]);
+    if((entry?.packagingMaterial?.group??entry?.packagingGroup)===item.group&&(item.codes.some(code=>Number(code)===number)||
        item.ranges.some(([low,high])=>number>=Number(low)&&number<=Number(high))))selected=option.value;
    }
    packageGroup.value=selected;
-   updateMarkings(entry?.packagingMark??entry?.code);
+   updateMarkings(entry?.packagingMaterial?.reference??entry?.packagingMark??entry?.code);
    checkRop();
    syncPackaging(entry?.packagingParentId??'');
   }).catch(error=>{materialRequest=null;showError(error);});
@@ -1565,12 +1568,12 @@ function operationEditor(entry,allowed,cancel){
  packageGroup.addEventListener('change',()=>{
   updateMarkings('');
   const chosen=materials?.[Number(packageGroup.value)-1];
-  if(chosen&&!form.elements.name.value.trim())form.elements.name.value=chosen.groupName;
+  if(chosen&&select.value!=='packaging'&&!form.elements.name.value.trim())form.elements.name.value=chosen.groupName;
   syncPackaging();
   checkRop();
  });
  packageCode.addEventListener('change',()=>{
-  if(packageCode.value)code.querySelector('input').value='';
+  if(packageCode.value&&select.value!=='packaging')code.querySelector('input').value='';
   checkRop();
  });
  panel.addEventListener('toggle',()=>{if(panel.open)loadMaterials();});
@@ -1681,14 +1684,16 @@ function operationEditor(entry,allowed,cancel){
    const link=parseContract(values.contract);
    const securityOriginal=security.disabled?undefined:parseContract(values.securityOriginal);
    const linkedAct=recyclingAct.disabled?undefined:parseContract(values.recyclingAct);
-   if(entry?.packagingGroup&&!materials){
+   if((entry?.packagingGroup||entry?.packagingMaterial)&&!materials){
     status.textContent='Дождитесь загрузки справочника материалов.';
     return;
    }
    const selectedMaterial=packageGroup.disabled?null:materials?.[Number(packageGroup.value)-1];
    const packagingGroup=selectedMaterial?.group??null;
    values.actualMarking=packagingGroup?values.actualMarking??null:null;
-   if(packagingGroup){values.code='';values.packagingMark=packageCode.value;}
+   const domestic=select.value==='packaging';
+   const materialReference=domestic&&packagingGroup?packageCode.value:null;
+   if(!domestic&&packagingGroup){values.code='';values.packagingMark=packageCode.value;}
    delete values.referenceMarking;
    delete values.packagingGroup;
    values.packagingStatus=packageStatus.disabled?null:packageStatus.value||null;
@@ -1704,7 +1709,7 @@ function operationEditor(entry,allowed,cancel){
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
    const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
-   await saveOperation({...values,packagingGroup,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
+   await saveOperation({...values,packagingGroup,materialReference,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
   }
   finally{submit.disabled=false;}
  });
@@ -1782,7 +1787,10 @@ function workingAccounting({profile,state,records},children){
   const confirm=button(restoring?'Подтвердить восстановление':'Подтвердить архивирование',async()=>{
    confirm.disabled=true;
    try{
-    current=await request(endpoint('journal-status'),'PUT',{version:state.version,action,...(clearing?{}:{ids})});
+    const token=++loading;
+    const updated=await request(endpoint('journal-status'),'PUT',{version:state.version,action,...(clearing?{}:{ids})});
+    if(token!==loading)return;
+    current=updated;
     if(restoring)journalFilters.archive=false;
     render();
     status.textContent=(restoring?'Восстановлено операций: ':'Перенесено в архив: ')+count+'.';
@@ -1911,7 +1919,7 @@ function workingAccounting({profile,state,records},children){
     node('strong',entry.type==='payment'?rub.format(Number(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
     ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
-    ...(entry.packagingGroup?[node('p','Группа '+entry.packagingGroup+' · справочная маркировка '+(entry.packagingMark??entry.code)+
+    ...(entry.packagingGroup||entry.packagingMaterial?[node('p','Справочная группа материала '+(entry.packagingMaterial?.group??entry.packagingGroup)+' · справочная маркировка '+(entry.packagingMaterial?.reference??entry.packagingMark??entry.code)+
      ' · фактическая '+(entry.actualMarking||'не указана'))]:[]),
     ...(parent?[button('Товарная позиция · '+parent.name,()=>openJournalSources([parent.id]))]:[]),
     ...(!entry.packagingGroup&&['production','eaeu','nonEaeu'].includes(entry.type)&&!childIds.length&&

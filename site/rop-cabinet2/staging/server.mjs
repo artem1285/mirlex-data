@@ -398,6 +398,10 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const {rows}=await pool.query('select version,snapshot,created_at from mirlex2_operation_history where organization_id=$1 and operation_id=$2 order by version desc',[organizationId,id]);
    return reply(res,200,{history:rows});
   }
+  const validPackagingParent=(child,parent)=>Boolean(parent&&parent.id!==child.id&&!parent.archived&&
+   !parent.packagingParentId&&parent.packagingStatus!=='none'&&parent.date===child.date&&
+   (child.packagingGroup&&child.type===parent.type&&/^\d{10}$/.test(parent.code)||
+    child.type==='packaging'&&parent.type==='production'));
   if(working&&url.pathname==='/api/journal-status'&&req.method==='PUT'){
    const edit=await body(req,512*1024);
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
@@ -412,6 +416,13 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const affected=period.filter(op=>(edit.action==='clear'||ids.has(op.id))&&Boolean(op.archived)===restoring);
    if(edit.action!=='clear'&&affected.length!==ids.size)throw blocked('STATE_CONFLICT',409);
    const changes=new Map(affected.map(op=>[op.id,{...op,archived:!restoring}]));
+   const nextPeriod=new Map(period.map(op=>[op.id,changes.get(op.id)??op]));
+   for(const entry of nextPeriod.values()){
+    const parentId=entry.packagingParentId;
+    if(entry.archived||!parentId||!changes.has(entry.id)&&!changes.has(parentId))continue;
+    if(!validPackagingParent(entry,nextPeriod.get(parentId)))
+     throw blocked(restoring?'INVALID_PACKAGING_PARENT':'PACKAGING_HAS_LINKED_ROWS',422);
+   }
    if(restoring){
     const guard=workingSourceGuard(period);
     const payments=state.operations.filter(op=>op.type==='payment'&&!op.archived);
@@ -448,19 +459,20 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,profile,year);
    if(!op)return reply(res,422,{reason:'INVALID_OPERATION',detail:operationInputError(edit,profile,year)});
    const id=existing?.id??randomUUID();
+   const period=workingPeriod(state,year);
+   const children=period.filter(item=>item.packagingParentId===id&&!item.archived);
+   if(edit.archive===true&&children.length)throw blocked('PACKAGING_HAS_LINKED_ROWS',422);
    if(edit.archive!==true){
-    const details=Object.fromEntries(['packagingGroup','actualMarking','packagingStatus','packagingParentId'].map(key=>
-     [key,edit[key]===undefined?existing?.[key]:edit[key]]));
-    const period=workingPeriod(state,year);
-    const children=period.filter(item=>item.packagingParentId===id&&!item.archived);
+    const packagingDefaults={...existing,packagingGroup:existing?.packagingGroup??existing?.packagingMaterial?.group,
+     materialReference:existing?.packagingMaterial?.reference};
+    const details=Object.fromEntries(['packagingGroup','actualMarking','packagingStatus','packagingParentId','materialReference'].map(key=>
+     [key,edit[key]===undefined?packagingDefaults[key]:edit[key]]));
     if(!normalizePackagingDetails(details,op))throw blocked('PACKAGING_MARKING_CONFLICT',422);
-    if(children.length&&(op.packagingStatus==='none'||op.packagingGroup||op.type!==existing.type||op.date!==existing.date))
+    if(children.some(child=>!validPackagingParent(child,{...op,id,packagingParentId:details.packagingParentId})))
      throw blocked('PACKAGING_HAS_LINKED_ROWS',422);
     if(details.packagingParentId){
      const parent=period.find(item=>item.id===details.packagingParentId);
-     if(!parent||parent.id===id||parent.archived||parent.packagingParentId||parent.packagingStatus==='none'||
-        parent.date!==op.date||!(op.packagingGroup&&op.type===parent.type&&/^\d{10}$/.test(parent.code)||
-        op.type==='packaging'&&parent.type==='production'))
+     if(!validPackagingParent({...op,id},parent))
       throw blocked('INVALID_PACKAGING_PARENT',422);
      op.packagingParentId=parent.id;
     }

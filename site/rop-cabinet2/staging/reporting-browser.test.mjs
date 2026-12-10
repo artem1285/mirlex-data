@@ -268,8 +268,7 @@ test('Mixed browser organization exports reviewed applications, release security
   await tab('Платежи');
   const payment=await app.entry('payment',{quantity:'101.05',reference:'Поручение № 87',original:doc.id});
   await tab('Журнал');
-  const importBox=app.area.locator('details').filter({has:app.page.locator('summary').getByText('Импорт Excel в журнал',{exact:true})});
-  await importBox.locator('summary').click();
+  const importBox=app.area.locator('.mx-journal-import');
   const headings=['Вид операции','Дата','Наименование','Код','Количество','Документ','Строка первичного документа'];
   await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles({name:'Вторая накладная.xlsx',
    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:draftXlsx([{name:'Журнал',rows:[
@@ -277,7 +276,7 @@ test('Mixed browser organization exports reviewed applications, release security
     ['production','2026-03-05',goods,entries.production[0],'150','Накладная из XLSX','2']
    ]}])});
   await app.button('Предпросмотр',importBox).click();
-  await app.button('Подтвердить импорт',importBox).click();
+  await app.button('Внести в журнал (2)',importBox).click();
   await app.page.getByText('Импортировано операций: 2.',{exact:true}).waitFor();
   const data=await app.state();
   const imports=data.state.operations.filter(op=>op.importedFromWorkbook);

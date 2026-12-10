@@ -141,6 +141,12 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
    assert.ok(preview.selectionProof);
    assert.equal(preview.summary.valid,2);
    assert.equal(preview.summary.invalid,1);
+   for(const row of preview.rows.slice(0,2)){
+    const {type,name,code,packagingMark}=row.input;
+    const manual=await partial.request.post(endpoint('rop-classification'),{headers,data:{type,name,code,packagingMark}});
+    assert.equal(manual.status(),200);
+    assert.deepEqual((await manual.json()).classification,row.classification);
+   }
    for(const selectedRows of [[2],[0,0],[],[999]]){
     const rejected=await partial.request.post(endpoint('journal-import'),{headers,data:{...payload,proof:preview.selectionProof,selectedRows}});
     assert.equal(rejected.status(),422);
@@ -175,6 +181,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   for(const [index,label] of header.entries())
    await importBox.getByLabel(label,{exact:true}).selectOption(String(index));
   await importBox.getByRole('button',{name:'Проверить сопоставление'}).click();
+  await importBox.getByRole('checkbox',{name:/Выбрать строку/}).first().uncheck();
   await importBox.getByRole('button',{name:'Изменить строку',exact:true}).first().click();
   const edit=importBox.locator('form');
   await edit.getByLabel('Наименование',{exact:true}).fill('Уточнённая строка');
@@ -182,6 +189,9 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await edit.getByRole('button',{name:'Проверить строку'}).click();
   const correctedRow=importBox.getByRole('row').filter({hasText:'Уточнённая строка'});
   await correctedRow.getByText('Подпадает под РОП',{exact:true}).waitFor();
+  const correctedSelection=correctedRow.getByRole('checkbox');
+  assert.equal(await correctedSelection.isChecked(),false);
+  await correctedSelection.check();
   await correctedRow.getByText('Основание по ПП № 2414',{exact:true}).click();
   await correctedRow.getByText(/2026 · 30 %/).waitFor();
   await checkIntakeWidths(page,importBox.getByLabel('Книга Excel (.xlsx)'));
@@ -549,8 +559,26 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   for(const [name,value] of Object.entries({name:'ООО Повторный вход',inn:'0199999992',kpp:'987654321',
    ogrn:'1260199999993',address:'Испытательный адрес',preparerName:'Эколог'}))await area.locator('[name="'+name+'"]').fill(value);
   await area.locator('[value=production]').check();
+  await area.locator('[value=packaging]').check();
   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  const linked=await page.evaluate(async()=>{
+   const state=await (await fetch('/api/state?scenario=work')).json();
+   const send=async(data,version)=>{
+    const response=await fetch('/api/operation?scenario=work',{method:'PUT',headers:{
+     'Content-Type':'application/json','X-Mirlex-Organization':state.profile.id
+    },body:JSON.stringify({...data,version})});
+    if(!response.ok)throw Error(await response.text());
+    return response.json();
+   };
+   const product=await send({type:'production',date:'2026-03-04',name:'Одеяла',code:'13.92.11.110',
+    quantity:'100',reference:'Товар для упаковки'},state.state.version);
+   const id=product.state.operations[0].id;
+   const pack=await send({type:'packaging',date:'2026-03-04',name:'Поддоны деревянные',code:'16.24.11.110',
+    quantity:'20',reference:'Упаковка для товара',packagingParentId:id,packagingGroup:48,materialReference:'FOR/50',
+    actualMarking:'FOR 50'},product.state.version);
+   return {id,packId:pack.state.operations.find(op=>op.packagingParentId===id).id};
+  });
   await page.getByRole('button',{name:'Выйти',exact:true}).click();
   await area.getByRole('heading',{name:'Вход в MIRLEX'}).waitFor();
   assert.equal(issued.size,0);
@@ -558,6 +586,12 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   assert.equal(issued.size,1);
   await page.locator('[data-section=organization]').click();
   assert.equal(await area.locator('[name=name]').inputValue(),'ООО Повторный вход');
+  const after=await page.evaluate(async()=>await (await fetch('/api/state?scenario=work')).json());
+  const packaging=after.state.operations.find(item=>item.id===linked.packId);
+  assert.equal(packaging.packagingParentId,linked.id);
+  assert.equal(packaging.packagingMaterial.reference,'FOR/50');
+  assert.equal(packaging.actualMarking,'FOR/50');
+  assert.equal(packaging.quantity,'20');
  }finally{
   await browser?.close();
   if(backend?.exitCode===null){const exited=once(backend,'exit');backend.kill();await exited;}

@@ -170,11 +170,21 @@ test('working organization drives journal, calculation and immutable PP741 draft
  assert.equal((await other(report+'&version=1&format=html')).status,422);
  assert.deepEqual((await state(other,'work')).state.operations,[]);
  let next=final;
- for(const type of ['secondary','recycling','payment','eaeu']){
+ for(const type of ['secondary','recycling','payment']){
   const extra=await put('operation',{...operation,type,quantity:'20',version:next.state.version});
-  assert.equal(extra.status,200);
+  assert.equal(extra.status,200,type+' · '+await extra.clone().text());
   next=await extra.json();
  }
+ const importEntry={...operation,type:'eaeu',quantity:'20',version:next.state.version};
+ const rejected=await put('operation',importEntry);
+ assert.equal(rejected.status,422);
+ assert.match((await rejected.json()).detail,/ТН ВЭД ЕАЭС.*десяти цифр/);
+ // This customs code can match several positions. The original source name
+ // does not resolve them, so the journal keeps the entry for clarification.
+ const imported=await put('operation',{...importEntry,code:'6301100000'});
+ assert.equal(imported.status,200,await imported.clone().text());
+ next=await imported.json();
+ assert.equal(next.state.operations.at(-1).ropStatus,'needs_review');
  assert.equal(next.state.operations.length,6);
  assert.equal(next.calculation.feeKopecks,null);
  assert.deepEqual(next.forms,[]);

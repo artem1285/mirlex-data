@@ -1,6 +1,6 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
-import {classifyWorkingOperation,prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
+import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
 import {goodsTnved,materialMark,workingRopClassification} from '../core/working-rop-classification.mjs';
 import {year} from './scenario.mjs';
 
@@ -63,21 +63,28 @@ export function normalizePackagingDetails(input,operation){
  const group=input.packagingGroup;
  const actual=input.actualMarking;
  const status=input.packagingStatus;
- if(!group&&!actual&&!status&&!input.packagingParentId)return true;
- const imported=['eaeu','nonEaeu'].includes(operation.type);
- if(group||actual){
-  if(!imported||!Number.isInteger(group)||group<33||group>52)return false;
-  const material=classifyWorkingOperation({...operation,packagingGroup:group});
-  if(material?.table!==2)return false;
-  operation.packagingGroup=group;
+ const domestic=operation.type==='packaging';
+ const imported=importTypes.includes(operation.type);
+ const reference=domestic?input.materialReference:operation.packagingMark;
+ if(group!=null||actual||domestic&&reference){
+  if(!(imported||domestic)||!Number.isInteger(group)||typeof reference!=='string')return false;
+  const classify=mark=>workingRopClassification({
+   type:'eaeu',code:'',name:operation.name,packagingGroup:group,packagingMark:mark
+  },operation.reportYear);
+  const assessment=classify(reference);
+  const material=assessment.positions[0];
+  if(assessment.status!=='listed'||material.section!==3)return false;
+  if(imported)operation.packagingGroup=group;
+  operation.packagingMaterial={group,name:material.name,reference:material.code};
   if(actual){
    if(typeof actual!=='string'||actual.length>40)return false;
    const cleaned=actual.normalize('NFKC').trim().toUpperCase().replace(/\s*[/ ]\s*(?=\d+$)/,'/');
-   const matched=classifyWorkingOperation({...operation,packagingGroup:group,packagingMark:cleaned,code:''});
-   if(matched?.table!==2||matched.name!==material.name)return false;
+   const candidate=classify(/^\d{1,2}$/.test(cleaned)?'-/'+cleaned:cleaned);
+   if(candidate.status!=='listed'||candidate.positions[0].name!==material.name)return false;
    operation.actualMarking=cleaned;
   }
  }
+
  if(status){
   if(!['none','unknown'].includes(status)||operation.packagingGroup||!['production','eaeu','nonEaeu'].includes(operation.type))return false;
   operation.packagingStatus=status;

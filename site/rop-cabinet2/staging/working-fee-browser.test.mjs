@@ -32,7 +32,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
    await workspace.getByRole('button',{name:'＋ Добавить'}).click();
    const form=workspace.locator('form');
    await form.locator('[name="type"]').selectOption(type);
-   for(const [key,value] of Object.entries({code,name,date,reference,quantity}))
+   const identifier=['eaeu','nonEaeu'].includes(type)&&code.includes('/')?{packagingMark:code}:{code};
+   for(const [key,value] of Object.entries({...identifier,name,date,reference,quantity}))
     await form.locator('[name="'+key+'"]').fill(value);
    const response=page.waitForResponse(r=>r.url().includes('/api/operation')&&r.request().method()==='PUT');
    await form.getByRole('button',{name:'Сохранить операцию'}).click();
@@ -103,16 +104,20 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
    const details=workspace.locator('details').filter({has:page.locator('summary').getByText(card,{exact:true})});
    if(!await details.getAttribute('open').then(value=>value!==null))await details.locator('summary').click();
    const row=details.locator('.mx-row').filter({has:page.getByText(name,{exact:true})});
+   let releaseId;
    if(releaseReference){
     const select=row.getByRole('combobox',{name:'Поставка для довыпускного расчёта'});
-    await select.selectOption({label:releaseReference});
+    [releaseId]=await select.selectOption({label:releaseReference});
+    assert.equal(releaseId,secondRelease.releaseChoices.find(choice=>choice.date==='2026-12-21').id);
    }
    const pending=page.waitForResponse(r=>r.url().includes('form='+formId)&&r.request().method()==='POST');
    await row.getByRole('button',{name:'Подготовить черновик'}).click();
    const result=await pending;
+   if(releaseId)assert.equal(new URL(result.url()).searchParams.get('release'),releaseId);
    assert.equal(result.status(),201,(await result.text()).slice(0,800));
-   await workspace.getByRole('heading',{name:'История черновиков'}).waitFor();
-   return result.json();
+   const saved=await result.json();
+   await workspace.locator('[data-saved-report="'+saved.revision.reportId+'"][data-version="'+saved.revision.version+'"]').waitFor();
+   return saved;
   };
   const annual=await prepare('Расчёт экологического сбора','Расчёт экологического сбора','PP1990_APP1');
   const experiment=await prepare('Годовой расчёт экосбора по эксперименту','Документы эксперимента','PP1990_APP3');

@@ -45,7 +45,15 @@ test('PostgreSQL: all 120 organization profiles reconcile journal, calculation a
  for(const roles of subsets(activities).slice(1))for(const selected of subsets(flags)){
   await t.test(roles.join('+')+' / '+(selected.join('+')||'none'),async()=>{
    const client=await session();
-   let data=await setup(client,await current(client),roles,selected);
+   const initial=await current(client);
+   if(selected.includes('secondary')&&!roles.some(role=>role==='production'||role==='packaging')){
+    const denied=await json(await client('state','PUT',{name:'ООО Синтетическая матрица',
+     grossKg:'0',version:initial.state.version,profileDetails:{...profile,activities:roles,flags:selected}}),422);
+    assert.ok(denied.fields.flags);
+    checked++;
+    return;
+   }
+   let data=await setup(client,initial,roles,selected);
    assert.equal(data.calculation.feeKopecks,null);
    assert.deepEqual(data.forms,[]);
    for(const role of activities){
@@ -195,4 +203,77 @@ test('PostgreSQL: Excel keeps distinct numbered source lines and rejects replay 
  const ambiguous=[...first.slice(0,-1),''];
  assert.equal((await request(file([ambiguous]))).proof,null);
  assert.equal((await current(client)).state.version,state.state.version);
+});
+
+test('PostgreSQL: packaging markings and journal restore preserve classification and year scope',async()=>{
+ const client=await session(),other=await session();
+ let data=await setup(client,await current(client),['packaging','nonEaeu'],[]);
+ const otherProfile=await setup(other,await current(other),['production'],[]);
+ const otherSaved=await json(await record(other,'production',otherProfile,{reference:'Другая организация'}),200);
+ const materials=(await json(await client('packaging-materials'),200)).materials;
+ assert.equal(materials.length,41);
+ const domestic={packagingGroup:materials.find(item=>item.codes.includes('50')).group,materialReference:'FOR/50',actualMarking:'FOR 50'};
+ const invalid=await json(await record(client,'packaging',data,{...domestic,actualMarking:'PP/5'}),422);
+ assert.equal(invalid.reason,'PACKAGING_MARKING_CONFLICT');
+ data=await json(await record(client,'packaging',data,domestic),200);
+ const domesticId=data.state.operations[0].id;
+ assert.equal(data.state.operations[0].code,'16.24.11.110');
+ const nextYear=await json(await client('operation?year=2027','PUT',
+  operation('packaging',data.state.version,{date:'2027-03-04'})),200);
+ assert.equal(nextYear.totals.packaging,'1000');
+ const assessment=await json(await client('rop-classification?year=2027','POST',{type:'packaging',name:fixtures.packaging[1],code:fixtures.packaging[0]}),200);
+ assert.equal(assessment.classification.positions[0].norm,100);
+ data=await current(client);
+ assert.equal(data.state.operations[0].actualMarking,'FOR/50');
+ assert.equal(data.records[0].group,17);
+ data=await json(await record(client,'nonEaeu',data,{code:'0101210000',name:'Товар вне перечня',reference:'ДТ 2026'}),200);
+ const parent=data.state.operations.find(row=>row.code==='0101210000');
+ const {group}=materials.find(item=>item.markings.includes('PP')&&item.codes.includes('5'));
+ const imported={code:'',packagingMark:'PP/5',packagingGroup:group,actualMarking:'PP 5',
+  name:'Полипропилен',reference:parent.reference,packagingParentId:parent.id,quantity:'100'};
+ data=await json(await record(client,'nonEaeu',data,imported),200);
+ const pe={...imported,packagingGroup:materials.find(item=>item.markings.includes('HDPE')).group,
+  packagingMark:'HDPE/2',actualMarking:'PE-HD/2',name:'Полиэтилен высокой плотности',quantity:'20'};
+ data=await json(await record(client,'nonEaeu',data,pe),200);
+ data=await current(client);
+ assert.equal(data.massByKind.packagingKg,'1120');
+ assert.equal(data.calculation.requiredKg,840);
+ data=await setup(client,data,['nonEaeu'],[]);
+ assert.equal(data.calculation.requiredKg,840);
+ assert.equal((await json(await record(client,'packaging',data,{reference:'Новая операция без роли'}),422)).reason,'INVALID_OPERATION');
+ const importedId=data.state.operations.find(row=>row.packagingMark==='PP/5').id;
+ const peId=data.state.operations.find(row=>row.packagingMark==='HDPE/2').id;
+ assert.equal(data.state.operations.filter(row=>row.packagingParentId===parent.id).length,2);
+ data=await json(await record(client,'nonEaeu',data,{...pe,id:peId,quantity:'24'}),200);
+ assert.equal(data.massByKind.packagingKg,'1124');
+ assert.equal(data.state.operations.find(row=>row.id===parent.id).quantity,parent.quantity);
+ data=await json(await record(client,'nonEaeu',data,{...pe,id:peId}),200);
+ const none=await json(await record(client,'nonEaeu',data,{code:'0101210000',name:'Товар без упаковки',
+  reference:'ДТ без упаковки',packagingStatus:'none'}),200);
+ assert.equal(none.state.operations.find(row=>row.id===parent.id).packagingStatus,undefined);
+ const unpacked=none.state.operations.find(row=>row.reference==='ДТ без упаковки');
+ assert.equal(unpacked.packagingStatus,'none');
+ assert.equal(none.massByKind.packagingKg,'1120');
+ data=none;
+ const action=(command,ids,year=2026)=>client('journal-status?year='+year,'PUT',
+  {version:data.state.version,action:command,...(ids?{ids}:{})});
+ assert.equal((await action('archive',[importedId],2027)).status,409);
+ assert.equal((await json(await action('archive',[parent.id]),422)).reason,'PACKAGING_HAS_LINKED_ROWS');
+ assert.equal((await json(await client('operation','PUT',{id:parent.id,archive:true,version:data.state.version}),422)).reason,
+  'PACKAGING_HAS_LINKED_ROWS');
+ assert.equal((await json(await record(client,'nonEaeu',data,{...parent,packagingStatus:'none'}),422)).reason,'PACKAGING_HAS_LINKED_ROWS');
+ data=await json(await action('archive',[domesticId,importedId,peId,parent.id]),200);
+ assert.equal((await json(await action('restore',[importedId]),422)).reason,'INVALID_PACKAGING_PARENT');
+ assert.equal(data.massByKind.packagingKg,'0');
+ data=await json(await action('restore',[importedId,domesticId,peId,parent.id]),200);
+ assert.equal(data.massByKind.packagingKg,'1120');
+ assert.equal((await action('restore',[importedId])).status,409);
+ data=await json(await action('archive',[importedId]),200);
+ data=await json(await record(client,'nonEaeu',data,imported),200);
+ assert.equal((await json(await action('restore',[importedId]),422)).reason,'DUPLICATE_OPERATION_LINE');
+ data=await json(await action('clear'),200);
+ assert.ok(data.state.operations.every(row=>row.archived));
+ assert.equal((await json(await client('state?year=2027'),200)).totals.packaging,'1000');
+ assert.deepEqual((await current(other)).state.operations,otherSaved.state.operations);
+ assert.equal((await json(await client('operation-history?id='+domesticId),200)).history.length,4);
 });
