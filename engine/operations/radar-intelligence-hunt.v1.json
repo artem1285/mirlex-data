@@ -1094,5 +1094,52 @@
     "engine_status": "NOT_TESTED",
     "hypothesis": "HYPOTHESIS_UNVERIFIED: frequent personal-use waste handovers lack documentary trail",
     "related_id": "IND-WASTEOPS-001"
+  },
+  "license_equipment_deadline_2027_01_01": {
+    "status": "RESEARCH_ONLY_NOT_LIVE_VERIFIED",
+    "related_id": "IND-WASTEOPS-001",
+    "date": "2026-12-10",
+    "sector": "Waste treatment/recycling/neutralization I-IV",
+    "official_sources": [
+      "https://rpn.gov.ru/press/news/rosprirodnadzor_napominaet_litsenziatam_svedeniya_ob_oborudovanii_i_ustanovkakh_kotorye_ispolzuyutsya/",
+      "https://rpn.gov.ru/press/news/izmenenie_litsenzionnykh_trebovaniy_v_oblasti_obrashcheniya_s_otkhodami_s_1_sentyabrya_2026_g/",
+      "https://rpn.gov.ru/upload/iblock/147/wpnxnrgucrsplqz8z6lyvwkh5s4unmv8/Postanovlenie_Pravitelstva_RF_ot_02.06.2026_N_675.pdf"
+    ],
+    "law": "451-ФЗ ч.12 ст.7; ПП 675 от 02.06.2026 действует с 01.09.2026",
+    "deadline": "2027-01-01",
+    "physical_chain": "реально используемое оборудование → правоустанавливающие документы и мощность → заявление Госуслуги → реестр лицензий → сопоставление с фактической площадкой",
+    "evidence": "Официальное разъяснение РПН и текст ПП 675; факт исполнения конкретным лицензиатом неизвестен",
+    "risk": "Отсутствие сведений в реестре и нарушение лицензионных требований",
+    "red_flag": "Оборудование на площадке есть, но в выписке лицензии не отражены наименование, количество, мощность",
+    "diagnostic_questions": [
+      "Отражены ли в реестре лицензий все используемые при обработке, утилизации и обезвреживании отходов I–IV классов установки и их мощности?",
+      "Совпадают ли адреса, количество, наименования и мощность с фактическим оборудованием и подтверждающими документами?",
+      "Подано ли заявление через Госуслуги и получено ли подтверждение внесения сведений до 01.01.2027?"
+    ],
+    "mirlex_checks": [
+      "Проверить выписку из реестра лицензий и фактическую площадку",
+      "Подготовить перечень оборудования и подтверждения владения/пользования",
+      "Подать заявление через ЕПГУ, проверить результат"
+    ],
+    "related_ids": [
+      "IND-WASTEOPS-001"
+    ],
+    "services": [
+      "Лицензионный аудит",
+      "Сопровождение внесения изменений в реестр лицензий"
+    ],
+    "expert": "ECO_EXPERT; ROP_EXPERT only referral when utilizer ROP also licensed",
+    "score": {
+      "rarity": 13,
+      "risk": 25,
+      "repeatability": 20,
+      "commercial": 20,
+      "novelty": 6,
+      "total": 84
+    },
+    "hypotheses": [
+      "HYPOTHESIS_UNVERIFIED: у действующих утилизаторов отсутствуют сведения о мощности в реестре"
+    ],
+    "delivery": "ENGINE_LIVE_PENDING; no autonomous application test"
   }
 }
