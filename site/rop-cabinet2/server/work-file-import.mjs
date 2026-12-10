@@ -58,12 +58,12 @@ function checkWorkbookPart(xml,part){
  parser.write(xml).close();
 }
 
-function checkZip(buffer,required,{spreadsheet=false}={}){
+function checkZip(buffer,required,{spreadsheet=false,readRequired=false}={}){
  return new Promise((resolve,reject)=>{
   zip.fromBuffer(buffer,{lazyEntries:true},(error,archive)=>{
    if(error){reject(error);return;}
    let expanded=0;
-   let found=false;
+   let found=false,content;
    const names=new Set();
    archive.on('error',reject);
    archive.on('entry',entry=>{
@@ -80,19 +80,22 @@ function checkZip(buffer,required,{spreadsheet=false}={}){
      reject(new WorkbookImportError('WORKBOOK_ACTIVE_CONTENT',{part:entry.fileName}));
      return;
     }
-    if(!spreadsheet||!/[.](?:xml|rels)$/i.test(entry.fileName)){archive.readEntry();return;}
+    const capture=readRequired&&entry.fileName===required;
+    if(!capture&&(!spreadsheet||!/[.](?:xml|rels)$/i.test(entry.fileName))){archive.readEntry();return;}
     archive.openReadStream(entry,async (error,stream)=>{
      try{
       if(error)throw error;
       const chunks=[];
       for await(const part of stream)chunks.push(part);
-      const xml=Buffer.concat(chunks).toString('utf8');
-      checkWorkbookPart(xml,entry.fileName);
+      const bytes=Buffer.concat(chunks);
+      if(capture)content=bytes;
+      else checkWorkbookPart(bytes.toString('utf8'),entry.fileName);
       archive.readEntry();
      }catch(failure){archive.close();reject(failure);}
     });
    });
-   archive.on('end',()=>found?resolve():reject(Error('Missing document')));
+   archive.on('end',()=>found&&(!readRequired||names.has('[Content_Types].xml'))?
+    resolve(content):reject(Error('Missing document')));
    if(archive.entryCount>256){archive.close();reject(new WorkbookImportError('WORKBOOK_ARCHIVE_LIMIT'));return;}
    archive.readEntry();
   });
@@ -100,48 +103,59 @@ function checkZip(buffer,required,{spreadsheet=false}={}){
 }
 
 const labels={
- name:'полное наименование организации|полное наименование|наименование организации или ип|наименование организации|наименование юридического лица|наим\\.? организации|наим\\.?|наименование',
- inn:'инн',kpp:'кпп',ogrn:'огрн\\s*/\\s*огрнип|огрнип|огрн',address:'юридический адрес|адрес места нахождения|юр\\.?\\s*адрес',
+ name:'полное и сокращ[её]нное наименование(?: организации| юридического лица)?|полное фирменное наименование(?: организации)?|полное наименование организации|полное наименование|наименование организации или ип|наименование организации|наименование юридического лица|наим\\.? организации|наим\\.?|наименование',
+ inn:'инн налогоплательщика|идентификационный номер налогоплательщика(?: \\(инн\\))?|инн',kpp:'код причины постановки на уч[её]т(?: \\(кпп\\))?|кпп',ogrn:'огрн\\s*/\\s*огрнип|основной государственный регистрационный номер(?: \\(огрн\\))?|огрнип|огрн',address:'адрес \\(место нахождения\\)|адрес места жительства|юридический адрес(?: организации)?|адрес места нахождения|юр\\.?\\s*адрес',
  preparerName:'ответственный за отч[её]тность',legalForm:'организационно-правовая форма',
  registrationDocument:'регистрационный документ',okved:'основной оквэд|код оквэд|оквэд',okpo:'окпо',okato:'окато',oktmo:'октмо',
- phone:'контактный телефон|телефон|тел\\.?',preparerPosition:'должность составителя'
+ phone:'номер контактного телефона|номер телефона|контактный телефон|телефон(?: / факс)?|тел\\.?',email:'адрес электронной почты|электронная почта|e-mail|email|эл\\. почта',preparerPosition:'должность составителя'
 };
 const labelPattern=new RegExp('^('+Object.values(labels).join('|')+')(?:\\s*[:=–—]\\s*|\\s+|$)(.*)$','iu');
 const fieldsByLabel=Object.entries(labels).map(([key,pattern])=>[key,new RegExp('^(?:'+pattern+')$','iu')]);
 
+const bankHeading=/^(?:банковские реквизиты|реквизиты банка|обслуживающий банк|банк получателя|наименование банка|(?:инн|кпп|огрн) банка|банк|бик)(?:$|\s|[:=–—])/iu;
+const partyHeading=/^(?:реквизиты (?:организации|предприятия|ип)|сведения об организации|карточка (?:организации|предприятия))\s*[:=–—]?$/iu;
+const shortName=/(?:\s|^)(?:сокращ[её]нное (?:фирменное )?наименование|сокр\. наим\.)\s*[:=–—]?\s*/iu;
+
 export function recognizeOrganizationText(text){
- const normalized=text.replace(/^\s*ИНН\s*\/\s*КПП\s*[:=]?\s*(\d{10})\s*[/,;\t ]+\s*(\d{4}[0-9A-Z]{2}\d{3})\s*$/gimu,
-  'ИНН: $1\nКПП: $2');
- const lines=normalized.split(/\r\n|[\r\n\u000b]/u);
- const cells=[];
- for(const raw of lines){
-  const line=raw.replace(/\u00a0/g,' ');
-  if(!/[\t\u0007]/u.test(line)){cells.push({text:line.trim(),table:false});continue;}
-  const parts=line.split(/[\t\u0007]/u);
-  for(const [index,part] of parts.entries())cells.push({text:part.trim(),table:true,nextInRow:index+1<parts.length});
- }
  const fields={},warnings={},conflicts=new Set();
- for(let index=0;index<cells.length;index++){
-  const cell=cells[index];
-  const match=labelPattern.exec(cell.text);
-  if(!match)continue;
-  const [key]=fieldsByLabel.find(([,pattern])=>pattern.test(match[1]));
-  let value=match[2].trim();
-  const next=cells[index+1];
-  if(!value&&next&&(cell.table?cell.nextInRow:!next.table)&&!labelPattern.test(next.text))value=next.text;
-  const rule=organizationFields[key];
-  if(rule.uppercase)value=value.toUpperCase();
-  if(!value||conflicts.has(key))continue;
+ const rows=text.replace(/[\p{Zs}]/gu,' ').split(/\r\n|[\r\n\u000b]/u)
+  .map(line=>line.split(/[\t\u0007]/u).map(cell=>cell.trim().replace(/ +/g,' ')));
+ function add(key,value){
+  if(organizationFields[key].uppercase)value=value.toUpperCase();
+  if(!value||conflicts.has(key))return;
   if(fields[key]&&fields[key]!==value){
    conflicts.add(key);
    delete fields[key];
    warnings[key]='В документе указаны разные значения.';
   }else fields[key]=value;
  }
+ let inBank=false;
+ for(const [rowIndex,row] of rows.entries()){
+  for(const [index,cell] of row.entries()){
+   if(partyHeading.test(cell)){inBank=false;continue;}
+   if(bankHeading.test(cell)){inBank=true;break;}
+   if(inBank)continue;
+   const pair=/^ИНН\s*[/\\]\s*КПП(?:\s*[:=–—]\s*|\s+|$)/iu.exec(cell);
+   if(pair){
+    const value=[cell.slice(pair[0].length),...row.slice(index+1)].join(' ').trim();
+    const match=/^(\d{10})[ /,;]+(\d{4}[0-9A-Z]{2}\d{3})$/iu.exec(value);
+    if(match){add('inn',match[1]);add('kpp',match[2]);}
+    break;
+   }
+   const match=labelPattern.exec(cell);
+   if(!match)continue;
+   const [key]=fieldsByLabel.find(([,pattern])=>pattern.test(match[1]));
+   const next=row.length>1?row[index+1]:rows[rowIndex+1]?.length===1?rows[rowIndex+1][0]:undefined;
+   let value=match[2].trim();
+   if(!value&&next&&!labelPattern.test(next)&&!bankHeading.test(next)&&!partyHeading.test(next)&&!shortName.test(next))value=next;
+   if(key==='name')value=value.split(shortName,1)[0].replace(/[;,]\s*$/u,'').trim();
+   add(key,value);
+  }
+ }
  const validation={...fields};
  // Validate an isolated ОГРНИП even when the document omits ИНН.
  if(!validation.inn&&validation.ogrn?.length===15)validation.inn='000000000000';
- for(const [key,error] of Object.entries(organizationErrors(validation))){
+ for(const [key,error] of Object.entries(organizationErrors(validation,{draft:true}))){
   if(Object.hasOwn(fields,key)){
    delete fields[key];
    warnings[key]=error;
@@ -150,9 +164,50 @@ export function recognizeOrganizationText(text){
  return {fields,warnings};
 }
 
+function docxText(bytes){
+ const encoding=bytes[0]===0xff&&bytes[1]===0xfe||bytes[0]===0x3c&&bytes[1]===0?'utf-16le':
+  bytes[0]===0xfe&&bytes[1]===0xff||bytes[0]===0&&bytes[1]===0x3c?'utf-16be':'utf-8';
+ const xml=new TextDecoder(encoding,{fatal:true}).decode(bytes);
+ const parser=new SaxesParser({xmlns:true});
+ const word=new Set(['http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+  'http://purl.oclc.org/ooxml/wordprocessingml/main']);
+ const lines=[];
+ let body=false,foundBody=false,run=false,row,paragraph='',cell,previousParagraph=false;
+ parser.on('doctype',()=>{throw Error('Unsupported Word XML');});
+ parser.on('opentag',({local,uri})=>{
+  if(!word.has(uri))return;
+  if(local==='body'){body=true;foundBody=true;}
+  if(!body)return;
+  if(local==='tr')row=[];
+  if(local==='tc'){cell='';previousParagraph=false;}
+  if(local==='p')paragraph='';
+  if(local==='t')run=true;
+  if(local==='tab')paragraph+='\t';
+  if(local==='br'||local==='cr')paragraph+=cell===undefined?'\n':' ';
+ });
+ parser.on('text',text=>{if(body&&run)paragraph+=text;});
+ parser.on('closetag',({local,uri})=>{
+  if(!body||!word.has(uri))return;
+  if(local==='t')run=false;
+  if(local==='p'){
+   if(cell===undefined)lines.push(paragraph);
+   else{cell+=(previousParagraph?' ': '')+paragraph;previousParagraph=true;}
+  }
+  if(local==='tc'){row?.push(cell??'');cell=undefined;}
+  if(local==='tr'){if(row)lines.push(row.join('\u0007'));row=undefined;}
+  if(local==='body')body=false;
+ });
+ parser.write(xml).close();
+ if(!foundBody)throw Error('Missing Word body');
+ return lines.join('\n');
+}
+
 export async function readOrganizationCard({extension,buffer}){
- if(extension==='docx')await checkZip(buffer,'word/document.xml');
- else if(!buffer.subarray(0,8).equals(Buffer.from('d0cf11e0a1b11ae1','hex')))throw Error('Invalid DOC');
+ if(extension==='docx'){
+  const xml=await checkZip(buffer,'word/document.xml',{readRequired:true});
+  return recognizeOrganizationText(docxText(xml));
+ }
+ if(!buffer.subarray(0,8).equals(Buffer.from('d0cf11e0a1b11ae1','hex')))throw Error('Invalid DOC');
  return recognizeOrganizationText((await new WordExtractor().extract(buffer)).getBody());
 }
 

@@ -144,10 +144,43 @@ test('Word DOC and DOCX text, separated tables, aliases and missing or contradic
 });
 
 
+test('Organization DOCX preserves Cyrillic runs, separates the bank and accepts varied labels',async()=>{
+ const p=text=>'<w:p><w:r><w:t>'+text+'</w:t></w:r></w:p>';
+ const row=(...values)=>'<w:tr>'+values.map(value=>'<w:tc>'+p(value)+'</w:tc>').join('')+'</w:tr>';
+ const content=p('Полное и сокращённое наименование организации ООО «Тестовая ёлка»; сокращённое наименование: ООО «ТЁ»')+
+  '<w:tbl>'+row('Идентификационный номер налогоплательщика (ИНН)','0199999992')+
+  row('ИНН / КПП','0199999992','0199ab001')+row('Основной государственный регистрационный номер (ОГРН)','1260199999993')+
+  row('ОКВЭД','13.92')+row('ОКПО','01234567')+row('ОКАТО','12345678')+row('ОКТМО','12345678')+'</w:tbl>'+
+  '<w:p><w:r><w:t>Юридический адрес:</w:t><w:tab/><w:t>г. Ор</w:t></w:r><w:r><w:t>ёл, ул. Тестовая &amp; дом 1</w:t></w:r></w:p>'+
+  p('Номер контактного телефона   +7 (900) 000-00-00')+p('Адрес электронной почты: office@example.invalid')+
+  p('Генеральный директор: Тестовый Директор')+p('Банковские реквизиты')+
+  '<w:tbl>'+row('Наименование','АО Учебный банк')+row('ИНН','7707083893')+row('КПП','770701001')+
+  row('ОГРН','1027700132195')+'</w:tbl>';
+ const xml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+content+'</w:body></w:document>';
+ const types='<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+ for(const bytes of [Buffer.from(xml),Buffer.concat([Buffer.from([255,254]),Buffer.from(xml,'utf16le')])]){
+  const result=await readOrganizationCard({extension:'docx',buffer:storedZip([['[Content_Types].xml',types],['word/document.xml',bytes]])});
+  assert.deepEqual(result,{fields:{name:'ООО «Тестовая ёлка»',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',
+   okved:'13.92',okpo:'01234567',okato:'12345678',oktmo:'12345678',address:'г. Орёл, ул. Тестовая & дом 1',
+   phone:'+7 (900) 000-00-00',email:'office@example.invalid'},warnings:{}});
+ }
+ const bank=recognizeOrganizationText('Банк: Учебный\nИНН 7707083893\nКПП 770701001\nРеквизиты организации\nОКВЭД 13.92');
+ assert.deepEqual(bank.fields,{okved:'13.92'});
+});
+
+test('Required organization fields distinguish legal entities from individual entrepreneurs',()=>{
+ const ip={name:'Иван Иванов',inn:'500100732259',ogrn:'304500116000157',address:'Тестовый адрес',preparerName:'Иван Иванов'};
+ assert.deepEqual(organizationErrors(ip),{});
+ assert.ok(organizationErrors({...ip,kpp:'0199AB001'}).kpp);
+ assert.ok(organizationErrors({...ip,inn:'0199999992',ogrn:'1260199999993'}).kpp);
+ assert.deepEqual(Object.keys(organizationErrors({})).sort(),['address','inn','kpp','name','ogrn','preparerName']);
+});
+
 test('All organization fields and all journal operation types exercise boundary validation',()=>{
  const requisites={name:'ООО «Модуль»',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'ул. Тестовая, д. 1',
   preparerName:'Анна О’Коннор',legalForm:'ООО',registrationDocument:'Лист записи № 1',okved:'13.92',
-  okpo:'01234567',okato:'12345678',oktmo:'12345678',phone:'+7 (999) 000-00-00',preparerPosition:'Эколог'};
+  okpo:'01234567',okato:'12345678',oktmo:'12345678',phone:'+7 (999) 000-00-00',email:'office@example.invalid',preparerPosition:'Эколог'};
  assert.deepEqual(Object.keys(requisites).sort(),Object.keys(organizationFields).sort());
  assert.deepEqual(organizationErrors(requisites),{});
  for(const [name,rule] of Object.entries(organizationFields)){

@@ -103,6 +103,7 @@ async function load(reset=false){
  catch(error){
   if(error.reason!=='MIRLEX_LOGIN_REQUIRED'||id!==loading)throw error;
   current=null;
+  updateOrganizationLabel();
   status.textContent='';
   workspace.replaceChildren(loginForm());
   logout.hidden=true;
@@ -211,8 +212,8 @@ function organizationFormValidation(form){
     input.value=cleaned;
     if(position!=null)input.setSelectionRange(cursor,cursor);
    }
-   setField(key,cleaned!==normalized?
-    'Недопустимые символы удалены. Проверьте значение.':'');
+   setField(key,cleaned!==normalized?'Недопустимые символы удалены. Проверьте значение.':
+    attempted?organizationErrors(Object.fromEntries(new FormData(form)))[key]??'':'');
    if(key==='inn'){
     const kpp=targets.get('kpp')?.input;
     if(kpp)kpp.required=input.value.length===10;
@@ -282,7 +283,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
  const clear=button('Очистить поля',()=>{
   restore(blank());drafts[mode]=snapshot();
   if(mode==='search'){++serial;clearTimeout(timer);search.value='';results.replaceChildren();confirmation.replaceChildren();message.textContent='Введите ИНН или наименование.';visible.search=false;fields.hidden=true;}
-  if(mode==='word'){const file=card.querySelector('input[type=file]');file.value='';file.dispatchEvent(new Event('change'));visible.word=false;fields.hidden=true;}
+  if(mode==='word'){const file=card.querySelector('input[type=file]');file.value='';file.dispatchEvent(new Event('change'));}
  });
  const heading=styled('div','mx-line mx-requisites-heading',null,node('strong','Реквизиты организации'),clear);
  fields.querySelector('.mx-party-type').after(heading);
@@ -295,6 +296,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
   output.append(rows.length?table(['Реквизит','Значение из файла'],rows):node('p','Реквизиты с известными подписями не найдены.'));
   for(const [key,warning] of Object.entries(warnings))output.append(node('p',organizationFields[key].label+' · '+warning));
   if(rows.length)output.append(button('Подставить распознанные реквизиты',()=>{if(mode==='word')apply(values,output);}));
+  else output.append(button('Заполнить реквизиты вручную',()=>setMode('manual')));
  });
  const modes=styled('div','mx-pills mx-entry-modes',null,searchMode,manualMode,cardMode);
  modes.setAttribute('role','group');
@@ -465,7 +467,7 @@ function edit(label,name,value,next,type,extra=[]){
    if(showFields){
     if(form.querySelector('.mx-organization-fields').hidden){status.textContent='Сначала заполните реквизиты.';return;}
     if(String(profileDetails.inn??'').length===12){profileDetails.kpp='';profileDetails.legalForm='';}
-    const errors=organizationErrors({...profileDetails,name:values.get(name)},{draft:true});
+    const errors=organizationErrors({...profileDetails,name:values.get(name)});
     if(!profileDetails.activities.length)errors.activities='Выберите хотя бы один вид деятельности.';
     showFields(errors);
     if(Object.keys(errors).length){status.textContent='Исправьте отмеченные поля.';return;}
@@ -605,7 +607,7 @@ function syncSecondaryFlag(scope){
 function organization({profile,state}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
  const extra=isWorking()?[['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
-  ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['preparerPosition','Должность составителя']]
+  ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['email','Электронная почта'],['preparerPosition','Должность составителя']]
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
  return [
@@ -1071,7 +1073,7 @@ function filePreview(label,accept,route,onPreview){
  const clear=button('Удалить файл',()=>{input.value='';input.dispatchEvent(new Event('change'));});
  clear.hidden=true;
  input.addEventListener('change',()=>{clear.hidden=!input.files.length;});
- return styled('div','mx-card',null,node('label',label,input),preview,...(route==='journal-import'?[clear]:[]),message,output);
+ return styled('div','mx-card',null,node('label',label,input),preview,...(['journal-import','organization-card'].includes(route)?[clear]:[]),message,output);
 }
 const ropStatusLabels={listed:'Подпадает под РОП',not_listed:'Не подпадает под РОП',needs_review:'Требуется уточнение'};
 const ropReasons={IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
@@ -2677,7 +2679,12 @@ function reporting({forms,history,year}){
  }
  return children;
 }
+function updateOrganizationLabel(){
+ const option=selector.querySelector('option[value=work]');
+ option.textContent=kind==='work'&&current?.state.visited&&current.profile.name?current.profile.name:'Моя организация';
+}
 function render(){
+ updateOrganizationLabel();
  for(const control of sections){
   if(control.dataset.section===section)control.setAttribute('aria-current','page');
   else control.removeAttribute('aria-current');

@@ -506,6 +506,9 @@ if(selected.includes('chromium')){
    await input('address').fill('Адрес уточнён вручную');
    await area.locator('input[value=nonEaeu]').check();
    await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+   await area.locator('#organization-error-preparerName').getByText(/Заполните поле/).waitFor();
+   await input('preparerName').fill('Испытатель');
+   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
    await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
    const saved=await page.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
    assert.equal(saved.profile.address,'Адрес уточнён вручную');

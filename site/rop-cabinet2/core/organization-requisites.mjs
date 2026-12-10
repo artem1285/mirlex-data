@@ -27,10 +27,12 @@ export const organizationFields={
  okpo:{label:'ОКПО',max:10,chars:/[^0-9]/g},
  okato:{label:'ОКАТО',max:11,chars:/[^0-9]/g},
  oktmo:{label:'ОКТМО',max:11,chars:/[^0-9]/g},
+ email:{label:'Электронная почта',max:150},
  phone:{label:'Телефон',max:30,chars:/[^+0-9 ()-]/g},
  preparerPosition:{label:'Должность составителя',max:150}
 };
 const patterns={
+ email:[/^[^\s@,;]+@[^\s@,;.]+(?:\.[^\s@,;.]+)+$/u,'Введите адрес электронной почты, например office@example.org.'],
  okved:[/^\d{2}\.\d{2}(?:\.\d{1,2})?$/,'Введите код ОКВЭД из 4–6 цифр, например 46.90.'],
  okato:[/^(?:\d{8}|\d{11})$/,'Введите 8 или 11 цифр ОКАТО.'],
  oktmo:[/^(?:\d{8}|\d{11})$/,'Введите 8 или 11 цифр ОКТМО.'],

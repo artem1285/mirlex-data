@@ -556,12 +556,61 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
    await page.getByRole('button',{name:'Выйти',exact:true}).waitFor();
   }
   await login();
+  const field=name=>area.locator('input[name="'+name+'"]');
+  const button=name=>area.getByRole('button',{name,exact:true});
+  const readState=()=>page.evaluate(async()=>await (await fetch('/api/state?scenario=work')).json());
+  const assertIncomplete=async details=>{
+   const initial=await readState();
+   const response=await page.request.put(address+'/api/state?scenario=work',{
+    headers:{'X-Mirlex-Organization':initial.profile.id},
+    data:{name:'ООО Не сохранять',grossKg:'0',version:initial.state.version,profileDetails:details}
+   });
+   assert.equal(response.status(),422);
+   assert.deepEqual(Object.keys((await response.json()).fields).sort(),['address','kpp','preparerName']);
+   assert.deepEqual((await readState()).state,initial.state);
+  };
+  await assertIncomplete({inn:'0199999992',ogrn:'1260199999993',activities:['production']});
+  await button('Карточка Word').click();
+  const file=area.getByLabel('Карточка предприятия Word');
+  const importCard=async document=>{
+   await file.setInputFiles(document);
+   await button('Предпросмотр').click();
+   await button('Подставить распознанные реквизиты').click();
+  };
+  await importCard(docx);
+  assert.equal(await field('name').inputValue(),'ООО Карточка Word');
+  await area.locator('[value=production]').check();
+  await button('Сохранить и перейти к учёту').click();
+  assert.equal(await field('preparerName').getAttribute('aria-invalid'),'true');
+  await area.locator('#organization-error-preparerName').getByText(/Заполните поле/).waitFor();
+  assert.equal((await readState()).state.visited,false);
+  await button('Удалить файл').click();
+  assert.equal(await file.inputValue(),'');
+  assert.equal(await field('name').inputValue(),'ООО Карточка Word');
+  const replaced={name:'Другая.doc',mimeType:'application/msword',
+   buffer:await readFile(new URL('./acceptance/fixtures/organization-card.doc',import.meta.url))};
+  await importCard(replaced);
+  await button('Заменить реквизиты').click();
+  assert.equal(await field('name').inputValue(),'ООО Двоичный Word');
+  await button('Очистить поля').click();
+  assert.equal(await field('name').inputValue(),'');
+  assert.equal(await field('inn').inputValue(),'');
+  assert.equal(await file.inputValue(),'');
+  await importCard(docx);
+  assert.equal(await field('name').inputValue(),'ООО Карточка Word');
   for(const [name,value] of Object.entries({name:'ООО Повторный вход',inn:'0199999992',kpp:'987654321',
    ogrn:'1260199999993',address:'Испытательный адрес',preparerName:'Эколог'}))await area.locator('[name="'+name+'"]').fill(value);
   await area.locator('[value=production]').check();
   await area.locator('[value=packaging]').check();
   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  assert.equal(await page.locator('#scenario option:checked').textContent(),'ООО Повторный вход');
+  await page.locator('[data-section=organization]').click();
+  const persisted=await readState();
+  await button('Очистить поля').click();
+  assert.equal(await field('name').inputValue(),'');
+  assert.equal(await field('inn').inputValue(),'');
+  assert.deepEqual((await readState()).state,persisted.state);
   const linked=await page.evaluate(async()=>{
    const state=await (await fetch('/api/state?scenario=work')).json();
    const send=async(data,version)=>{
@@ -584,6 +633,7 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   assert.equal(issued.size,0);
   await login();
   assert.equal(issued.size,1);
+  assert.equal(await page.locator('#scenario option:checked').textContent(),'ООО Повторный вход');
   await page.locator('[data-section=organization]').click();
   assert.equal(await area.locator('[name=name]').inputValue(),'ООО Повторный вход');
   const after=await page.evaluate(async()=>await (await fetch('/api/state?scenario=work')).json());
