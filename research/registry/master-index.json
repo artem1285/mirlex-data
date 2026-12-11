@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-09",
+  "updated_on": "2026-12-11",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1379,6 +1379,17 @@
       ],
       "existing_id": "IND-NVOSPAY-001",
       "status": "RESEARCH_ONLY_ENGINE_PENDING",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-11-wasteops001-scrap-metals-koap-368fz.json",
+      "cards": 1,
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "existing_id": "IND-WASTEOPS-001",
+      "status": "RESEARCH_ONLY_NPA_TEXT_VERIFIED_ENGINE_LIVE_PENDING",
       "source_radar": "Жёсткий радар MIRLEX",
       "expert_target": "ECO_EXPERT"
     }
