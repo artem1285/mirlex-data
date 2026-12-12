@@ -1414,6 +1414,17 @@
       "status": "RESEARCH_ONLY_ENGINE_LIVE_PENDING",
       "source_radar": "Жёсткий радар MIRLEX",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-12-wasteops001-class-v-transfer-to-individuals-letter.json",
+      "cards": 1,
+      "ids": [
+        "IND-WASTEOPS-001"
+      ],
+      "existing_id": "IND-WASTEOPS-001",
+      "status": "RESEARCH_ONLY_ENGINE_LIVE_PENDING",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
