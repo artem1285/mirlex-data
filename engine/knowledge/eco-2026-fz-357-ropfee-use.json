@@ -1,0 +1,30 @@
+{
+  "id": "ECO-2026-FZ-357-ROPFEE-USE",
+  "source_id": "ECO-2026-FZ-357-ROPFEE-USE",
+  "source_card": "eco-changes/registry/ECO-2026-FZ-357-ROPFEE-USE.json",
+  "source_index": "eco-changes/index.json",
+  "mode": "RESEARCH_ONLY",
+  "status": "VERIFIED_RESEARCH_ONLY",
+  "priority": "YELLOW",
+  "legal_status": "IN_FORCE_2026_11_30",
+  "recorded_at": "2026-12-14",
+  "topic": [
+    "ROP",
+    "ECO_FEE",
+    "BUDGET_ALLOCATION"
+  ],
+  "summary": "Расширены направления расходования средств федерального бюджета, поступивших от экологического сбора: кроме прежних направлений возможны иные природоохранные мероприятия по решениям Правительства, а также иные цели по указаниям Президента и/или решениям Председателя Правительства.",
+  "client_wording": "С 30 ноября 2026 года расширены предусмотренные законом направления использования поступлений от экологического сбора. Правила расчета и уплаты экосбора этой поправкой не изменены.",
+  "sources": [
+    "https://www.consultant.ru/document/cons_doc_LAW_79439/83287d1d7b8d55bf9c51c322a39ad56777d9bc5d/",
+    "https://www.consultant.ru/document/cons_doc_LAW_19109/47bea3f9e0b504c61ce08632aaf66759fc4b61b4/",
+    "https://base.garant.ru/415371039/"
+  ],
+  "official_publication_url": "https://publication.pravo.gov.ru/document/0001202611300036",
+  "official_publication_number": "0001202611300036",
+  "primary_pdf_direct_access": false,
+  "expert_rules_deployed": false,
+  "hard_radar_modified": false,
+  "activation_guard": "RESEARCH_ONLY; expert activation requires tests and compatibility check",
+  "dedup_key": "fz-357-20261130-89fz-24.5-p15"
+}
