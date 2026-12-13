@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-08",
+  "updated": "2026-12-14",
   "purpose": "Eco-radar of legislative and regulatory changes, separate from hard radar research registry.",
   "rules": {
     "classification": "RED urgent critical; YELLOW upcoming or review; GREEN confirmed planning",
@@ -780,6 +780,11 @@
       "path": "eco-changes/registry/ECO-2026-PP-1621-NVOS-EXTERNAL-DAMAGE.json",
       "status": "RESEARCH_ONLY_OFFICIAL_PORTAL_DIRECT_READ_PENDING",
       "engine_knowledge": "engine/knowledge/eco-2026-pp-1621-nvos-external-damage.json"
+    },
+    {
+      "id": "ECO-2026-FZ-357-ROPFEE-USE",
+      "path": "eco-changes/registry/ECO-2026-FZ-357-ROPFEE-USE.json",
+      "status": "VERIFIED_RESEARCH_ONLY"
     }
   ],
   "index_repair_note": "Index synchronized with existing eco-changes registry and signals; status does not imply legal verification or expert activation."
