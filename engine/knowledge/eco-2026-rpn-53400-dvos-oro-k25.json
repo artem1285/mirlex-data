@@ -1,0 +1,17 @@
+{
+  "id": "ECO-2026-RPN-53400-DVOS-ORO-K25",
+  "kind": "legal_research",
+  "status": "RESEARCH_ONLY",
+  "legal_status": "OFFICIAL_AGENCY_EXPLANATION_NON_NORMATIVE",
+  "source": "https://www.consultant.ru/document/cons_doc_LAW_551496/",
+  "publication_date": "2026-12-14",
+  "summary": "РПН прямо разъясняет, что масса отходов, переданная на ОРО, не указанный в ДВОС, считается сверхлимитной и к плате применяется коэффициент 25; повторная подача ДВОС по инициативе природопользователя не запрещена. Письмо не НПА.",
+  "existing_case": "ДВОС №10445142 / смена ОРО / Ксл=25",
+  "open_checks": [
+    "original signed letter",
+    "historical applicable legal editions",
+    "full calculation and evidence",
+    "regression tests before expert activation"
+  ],
+  "expert_activation": false
+}
