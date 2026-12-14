@@ -1436,6 +1436,17 @@
       "status": "RESEARCH_ONLY_LETTER_VERIFIED_ENGINE_LIVE_PENDING",
       "source_radar": "Жёсткий радар MIRLEX",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-14-nvospay001-stk-achinsk-payment-reallocation-appeal.json",
+      "cards": 1,
+      "ids": [
+        "IND-NVOSPAY-001"
+      ],
+      "existing_id": "IND-NVOSPAY-001",
+      "status": "RESEARCH_ONLY_PRIMARY_APPELLATE_TEXT_VERIFIED_ENGINE_LIVE_PENDING",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
