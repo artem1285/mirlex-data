@@ -104,6 +104,7 @@ function checkZip(buffer,required,{spreadsheet=false,readRequired=false}={}){
 
 const labels={
  name:'полное и сокращ[её]нное наименование(?: организации| юридического лица)?|полное фирменное наименование(?: организации)?|полное наименование организации|полное наименование|наименование организации или ип|наименование организации|наименование юридического лица|наим\\.? организации|наим\\.?|наименование',
+ shortName:'сокращ[её]нное (?:фирменное )?наименование(?: организации)?|сокр\\. наим\\.',
  inn:'инн налогоплательщика|идентификационный номер налогоплательщика(?: \\(инн\\))?|инн',kpp:'код причины постановки на уч[её]т(?: \\(кпп\\))?|кпп',ogrn:'огрн\\s*/\\s*огрнип|основной государственный регистрационный номер(?: \\(огрн\\))?|огрнип|огрн',address:'адрес \\(место нахождения\\)|адрес места жительства|юридический адрес(?: организации)?|адрес места нахождения|юр\\.?\\s*адрес',
  preparerName:'ответственный за отч[её]тность',legalForm:'организационно-правовая форма',
  registrationDocument:'регистрационный документ',okved:'основной оквэд|код оквэд|оквэд',okpo:'окпо',okato:'окато',oktmo:'октмо',
@@ -134,7 +135,9 @@ export function recognizeOrganizationText(text){
   for(const [index,cell] of row.entries()){
    if(partyHeading.test(cell)){inBank=false;continue;}
    if(bankHeading.test(cell)){inBank=true;break;}
-   if(inBank)continue;
+   // Unlabelled identities in a bank block remain bank data. An explicit
+   // organization-only label can still be recovered without opening the block.
+   if(inBank&&!/^(?:основной оквэд|код оквэд|оквэд|ответственный за отч[её]тность|должность составителя)(?:\s|[:=–—]|$)/iu.test(cell))continue;
    const pair=/^ИНН\s*[/\\]\s*КПП(?:\s*[:=–—]\s*|\s+|$)/iu.exec(cell);
    if(pair){
     const value=[cell.slice(pair[0].length),...row.slice(index+1)].join(' ').trim();
@@ -148,7 +151,11 @@ export function recognizeOrganizationText(text){
    const next=row.length>1?row[index+1]:rows[rowIndex+1]?.length===1?rows[rowIndex+1][0]:undefined;
    let value=match[2].trim();
    if(!value&&next&&!labelPattern.test(next)&&!bankHeading.test(next)&&!partyHeading.test(next)&&!shortName.test(next))value=next;
-   if(key==='name')value=value.split(shortName,1)[0].replace(/[;,]\s*$/u,'').trim();
+   if(key==='name'){
+    const [full,short]=value.split(shortName,2);
+    value=full.replace(/[;,]\s*$/u,'').trim();
+    if(short)add('shortName',short.trim());
+   }
    add(key,value);
   }
  }
@@ -165,8 +172,13 @@ export function recognizeOrganizationText(text){
 }
 
 function docxText(bytes){
+ // An ASCII-compatible XML declaration can name the code page explicitly.
+ // The BOM and the UTF-16 signature take priority over that declaration.
+ const declaration=/^<\?xml\s+[^?]*\bencoding\s*=\s*(['"])([\w-]+)\1/i.exec(bytes.subarray(0,512).toString('latin1'));
+ const codePage=declaration?.[2].toLowerCase();
  const encoding=bytes[0]===0xff&&bytes[1]===0xfe||bytes[0]===0x3c&&bytes[1]===0?'utf-16le':
-  bytes[0]===0xfe&&bytes[1]===0xff||bytes[0]===0&&bytes[1]===0x3c?'utf-16be':'utf-8';
+  bytes[0]===0xfe&&bytes[1]===0xff||bytes[0]===0&&bytes[1]===0x3c?'utf-16be':
+  ['windows-1251','cp1251'].includes(codePage)?'windows-1251':'utf-8';
  const xml=new TextDecoder(encoding,{fatal:true}).decode(bytes);
  const parser=new SaxesParser({xmlns:true});
  const word=new Set(['http://schemas.openxmlformats.org/wordprocessingml/2006/main',

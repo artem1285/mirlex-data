@@ -207,6 +207,10 @@
 #mirlex-cabinet2 .mx-overview-detail > summary::after {content:'⌄';position:absolute;right:0;bottom:0}
 #mirlex-cabinet2 .mx-overview-detail[open] > summary::after {content:'⌃'}
 #mirlex-cabinet2 .mx-overview-detail > summary {min-block-size:3.75rem}
+#mirlex-cabinet2 .mx-overview-detail > summary:focus-visible {
+ border-radius:.375rem;
+ outline-color:color-mix(in srgb,var(--mx-accent) 65%,var(--mx-ink));
+}
 
 
 #mirlex-cabinet2 .mx-journal-import fieldset{min-width:0;margin-inline:0}
@@ -218,3 +222,6 @@
 #mirlex-cabinet2 .mx-intake-stats .mx-rop-summary-needs_review {border-inline-start:4px solid #a56308}
 #mirlex-cabinet2 .mx-document-drop {border:1px dashed currentColor;text-align:center;padding:1rem;margin-block:.75rem}
 #mirlex-cabinet2 .mx-upload-icon {font-size:1.75rem;color:var(--mx-accent)}
+
+#mirlex-cabinet2 .mx-scenario select option {background:var(--mx-ink);color:#fff}
+#mirlex-cabinet2 .mx-scenario select option:checked {background:var(--mx-accent);color:var(--mx-ink)}

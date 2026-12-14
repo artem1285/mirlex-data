@@ -26,16 +26,17 @@ const workbook=(...tables)=>({
 });
 const contentType='application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 const xmlParagraph=text=>'<w:p><w:r><w:t>'+text+'</w:t></w:r></w:p>';
-const docx={
+const organizationDocx=(kpp='0199AB001')=>({
  name:'Карточка.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
  buffer:storedZip([
   ['[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="'+contentType+'"/></Types>'],
   ['word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+
    '<w:tbl><w:tr><w:tc>'+xmlParagraph('Полное наименование')+'</w:tc><w:tc>'+xmlParagraph('ООО Карточка Word')+'</w:tc></w:tr></w:tbl>'+
-   ['ИНН: 0199999992','КПП: 0199AB001','ОГРН: 1260199999993','Юридический адрес: Испытательный адрес'].map(xmlParagraph).join('')+
+   ['ИНН: 0199999992','КПП: '+kpp,'ОГРН: 1260199999993','Юридический адрес: Испытательный адрес'].map(xmlParagraph).join('')+
    '</w:body></w:document>']
  ])
-};
+});
+const docx=organizationDocx();
 
 test('Word labels preserve missing and conflicting requisites',()=>{
  const result=recognizeOrganizationText('ИНН: 0199999992\nКПП\t0199ab001\nИНН: 7707083893\nОКПО: 01234567');
@@ -66,23 +67,24 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await button('Карточка Word').click();
   await word.setInputFiles({name:'Карточка.doc',mimeType:'application/msword',
    buffer:await readFile(new URL('./acceptance/fixtures/organization-card.doc',import.meta.url))});
-  await button('Предпросмотр').click();
-  await area.getByRole('cell',{name:'ООО Двоичный Word'}).waitFor();
-  await button('Подставить распознанные реквизиты').click();
-  await field('name').waitFor({state:'visible'});
+  const uploadWord=async()=>{
+   await button('Загрузить карточку').click();
+   await area.getByText('Реквизиты подставлены.',{exact:false}).waitFor();
+  };
+  await uploadWord();
+  assert.equal(await field('name').inputValue(),'ООО Двоичный Word');
   await field('name').fill('ООО Введённое вручную');
-  await word.setInputFiles(docx);
-  await button('Предпросмотр').click();
-  await area.getByRole('cell',{name:'ООО Карточка Word'}).waitFor();
+  await word.setInputFiles(organizationDocx('0199AB002'));
   await checkIntakeWidths(page,word);
+  const conflict=page.waitForEvent('dialog');
+  const attempt=button('Загрузить карточку').click();
+  await (await conflict).dismiss();
+  await attempt;
   assert.equal(await field('name').inputValue(),'ООО Введённое вручную');
-  await button('Подставить распознанные реквизиты').click();
-  await button('Оставить введённые данные').click();
-  assert.equal(await field('name').inputValue(),'ООО Введённое вручную');
-  await button('Предпросмотр').click();
-  await button('Подставить распознанные реквизиты').click();
-  await button('Заменить реквизиты').click();
+  await word.setInputFiles(docx);
+  await uploadWord();
   assert.equal(await field('name').inputValue(),'ООО Карточка Word');
+  assert.equal(await area.getByRole('table').count(),0);
   assert.equal(await field('preparerName').inputValue(),'');
   assert.equal((await readState()).state.visited,false);
   for(const [name,value] of Object.entries({preparerName:'Испытатель',legalForm:'ООО',registrationDocument:'Лист записи',
@@ -100,7 +102,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   assert.equal(await button('Экспорт').count(),0);
   await button('Поставки').waitFor();
   const importBox=area.locator('.mx-journal-import');
-  const choose=async file=>{if(!await importBox.count())await button('Импорт Excel').click();await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);await button('Предпросмотр',importBox).click();};
+  const choose=async file=>{if(!await importBox.count())await button('Импорт Excel').click();await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);};
 
   await context.setOffline(true);
   await choose(workbook([production]));
@@ -212,8 +214,17 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   const pending=page.waitForResponse(response=>response.url().includes('/api/journal-import?'));
   await button('Предпросмотр',importBox).click();
   const proof=(await (await pending).json()).proof;
-  await importBox.getByRole('button',{name:'Внести в журнал (3)',exact:true}).click();
-  await page.getByText('Импортировано операций: 3.').waitFor();
+  await importBox.getByRole('checkbox',{name:/Выбрать строку/}).last().uncheck();
+  await importBox.getByRole('button',{name:'Внести в журнал (2)',exact:true}).click();
+  await page.getByText('Импортировано операций: 2.').waitFor();
+  const remaining=importBox.getByRole('checkbox',{name:/Выбрать строку/});
+  await remaining.first().waitFor();
+  await page.waitForFunction(()=>document.querySelectorAll('.mx-journal-import input[aria-label^="Выбрать строку"]').length===1);
+  assert.equal((await readState()).state.operations.length,2);
+  assert.equal(await remaining.isChecked(),false);
+  await remaining.check();
+  await importBox.getByRole('button',{name:'Внести в журнал (1)',exact:true}).click();
+  await page.getByText('Импортировано операций: 1.').waitFor();
   assert.equal(await importBox.getByRole('button',{name:/^Внести в журнал/}).count(),0,'Confirmed preview must not remain actionable');
   const headers=await sessionHeaders(page);
   const replay=await page.request.post(new URL('./api/journal-import?scenario=training&year=2026',base).href,
@@ -350,7 +361,6 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
    const box=importBox(page);
    if(!await box.count())await page.getByRole('button',{name:'Импорт Excel',exact:true}).click();
    await box.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);
-   await box.getByRole('button',{name:'Предпросмотр',exact:true}).click();
   }
   const confirmed=page=>importBox(page).getByRole('button',{name:/^Внести в журнал/});
   await preview(first,batch(0,501));
@@ -581,8 +591,8 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   const file=area.getByLabel('Карточка предприятия Word');
   const importCard=async document=>{
    await file.setInputFiles(document);
-   await button('Предпросмотр').click();
-   await button('Подставить распознанные реквизиты').click();
+   await button('Загрузить карточку').click();
+   await area.getByText('Реквизиты подставлены.',{exact:false}).waitFor();
   };
   await importCard(docx);
   assert.equal(await field('name').inputValue(),'ООО Карточка Word');
@@ -597,16 +607,17 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   const replaced={name:'Другая.doc',mimeType:'application/msword',
    buffer:await readFile(new URL('./acceptance/fixtures/organization-card.doc',import.meta.url))};
   await importCard(replaced);
-  await button('Заменить реквизиты').click();
   assert.equal(await field('name').inputValue(),'ООО Двоичный Word');
+  page.once('dialog',dialog=>dialog.accept());
   await button('Очистить поля').click();
   assert.equal(await field('name').inputValue(),'');
   assert.equal(await field('inn').inputValue(),'');
   assert.equal(await file.inputValue(),'');
   await importCard(docx);
   assert.equal(await field('name').inputValue(),'ООО Карточка Word');
-  for(const [name,value] of Object.entries({name:'ООО Повторный вход',inn:'0199999992',kpp:'987654321',
-   ogrn:'1260199999993',address:'Испытательный адрес',preparerName:'Эколог'}))await area.locator('[name="'+name+'"]').fill(value);
+  assert.equal(await field('address').inputValue(),'Испытательный адрес');
+  await field('name').fill('ООО Повторный вход');
+  await field('preparerName').fill('Эколог');
   await area.locator('[value=production]').check();
   await area.locator('[value=packaging]').check();
   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
@@ -614,9 +625,31 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   assert.equal(await page.locator('#scenario option:checked').textContent(),'ООО Повторный вход');
   await page.locator('[data-section=organization]').click();
   const persisted=await readState();
+  assert.equal(persisted.profile.address,'Испытательный адрес');
+  assert.equal(await page.locator('footer').getByText(/официальная подача закрыта/).count(),0);
+  assert.equal(await area.getByRole('heading',{name:'Расчёт обязательств РОП',exact:true}).count(),0);
+  await field('address').fill('г. Ор\uFFFDл');
+  await button('Сохранить и перейти к учёту').click();
+  await area.locator('#organization-error-address').getByText(/повреждённый символ/).waitFor();
+  const invalid=await page.request.put(address+'/api/state?scenario=work',{
+   headers:{'X-Mirlex-Organization':persisted.profile.id},
+   data:{name:persisted.state.name,grossKg:'0',version:persisted.state.version,profileDetails:{address:'г. Ор\uFFFDл'}}
+  });
+  assert.equal(invalid.status(),422);
+  assert.match((await invalid.json()).fields.address,/повреждённый символ/);
+  page.once('dialog',dialog=>dialog.accept());
   await button('Очистить поля').click();
   assert.equal(await field('name').inputValue(),'');
   assert.equal(await field('inn').inputValue(),'');
+  assert.deepEqual((await readState()).state,persisted.state);
+  await button('Карточка Word').click();
+  await importCard(docx);
+  assert.equal(await field('preparerName').inputValue(),'Эколог');
+  await area.locator('#organization-error-name').getByText(/отличается/).waitFor();
+  await file.setInputFiles(organizationDocx('0199AB002'));
+  await button('Загрузить карточку').click();
+  await area.getByText('Карточка не подставлена.',{exact:false}).waitFor();
+  assert.equal(await field('name').inputValue(),'ООО Карточка Word');
   assert.deepEqual((await readState()).state,persisted.state);
   const linked=await page.evaluate(async()=>{
    const state=await (await fetch('/api/state?scenario=work')).json();
@@ -643,6 +676,9 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   assert.equal(await page.locator('#scenario option:checked').textContent(),'ООО Повторный вход');
   await page.locator('[data-section=organization]').click();
   assert.equal(await area.locator('[name=name]').inputValue(),'ООО Повторный вход');
+  assert.equal(await field('address').inputValue(),'Испытательный адрес');
+  await page.locator('[data-section=calculation]').click();
+  await area.getByRole('heading',{name:'РОП-Расчёт',exact:true}).waitFor();
   const after=await page.evaluate(async()=>await (await fetch('/api/state?scenario=work')).json());
   const packaging=after.state.operations.find(item=>item.id===linked.packId);
   assert.equal(packaging.packagingParentId,linked.id);

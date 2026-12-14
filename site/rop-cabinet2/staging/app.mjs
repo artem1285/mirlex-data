@@ -190,7 +190,8 @@ function organizationFormValidation(form){
   if(key==='kpp'){input.inputMode='text';input.autocapitalize='characters';}
   input.after(message);
   targets.set(key,{input,message});
-  const clean=value=>(rule.uppercase?value.toUpperCase():value).replace(rule.chars??/[\p{C}]/gu,'');
+  const clean=value=>value.includes('\uFFFD')?value:
+   (rule.uppercase?value.toUpperCase():value).replace(rule.chars??/[\p{C}]/gu,'');
   input.addEventListener('paste',event=>{
    if(!event.clipboardData)return;
    event.preventDefault();
@@ -203,7 +204,7 @@ function organizationFormValidation(form){
    }
    input.setRangeText(cleaned,start,end,'end');
    input.dispatchEvent(new Event('input',{bubbles:true}));
-   if(cleaned!==(rule.uppercase?pasted.toUpperCase():pasted))setField(key,'Недопустимые символы удалены. Проверьте значение.');
+   if(!cleaned.includes('\uFFFD')&&cleaned!==(rule.uppercase?pasted.toUpperCase():pasted))setField(key,'Недопустимые символы удалены. Проверьте значение.');
   });
   input.addEventListener('input',()=>{
    const before=input.value;
@@ -216,7 +217,7 @@ function organizationFormValidation(form){
     input.value=cleaned;
     if(position!=null)input.setSelectionRange(cursor,cursor);
    }
-   setField(key,cleaned!==normalized?'Недопустимые символы удалены. Проверьте значение.':
+   setField(key,cleaned.includes('\uFFFD')?organizationErrors({[key]:cleaned},{draft:true})[key]:cleaned!==normalized?'Недопустимые символы удалены. Проверьте значение.':
     attempted?organizationErrors(Object.fromEntries(new FormData(form)))[key]??'':'');
    if(key==='inn'){
     const kpp=targets.get('kpp')?.input;
@@ -250,6 +251,8 @@ function organizationFormValidation(form){
   target.input.setAttribute('aria-invalid',String(Boolean(value)));
   if(key==='activities'){group.classList.toggle('mx-activities-invalid',Boolean(value));for(const choice of group.querySelectorAll('input'))choice.setAttribute('aria-invalid',String(Boolean(value)));}
  }
+ for(const [key,{input}] of targets)if(input.value.includes('\uFFFD'))
+  setField(key,organizationErrors({[key]:input.value},{draft:true})[key]);
  return errors=>{
   attempted=true;
   for(const key of targets.keys())setField(key,errors[key]??'');
@@ -272,7 +275,8 @@ function organizationSearch(form,fields,partyType,syncPartyType){
  const controls=[...fields.querySelectorAll('input[name],select[name]')].filter(input=>input.name!=='mx-party-choice');
  const snapshot=()=>({type:partyType.value,values:controls.map(input=>input.type==='checkbox'?input.checked:input.value)});
  const blank=()=>({type:'',values:controls.map(input=>input.type==='checkbox'?false:'')});
- const drafts={manual:snapshot(),search:blank(),word:blank()};
+ const drafts={manual:snapshot(),search:blank(),word:snapshot()};
+ const savedIdentity=Object.fromEntries(['inn','kpp','ogrn'].map(key=>[key,form.elements.namedItem(key).value.trim()]));
  const visible={manual:true,search:false,word:false};
  let showRequisites=false;
  function restore(draft){
@@ -282,9 +286,11 @@ function organizationSearch(form,fields,partyType,syncPartyType){
   for(const input of controls){input.removeAttribute('aria-invalid');}
   syncSecondaryFlag(fields);
   for(const error of fields.querySelectorAll('small[id^="organization-error-"]')){error.hidden=true;error.textContent='';}
+  for(const input of controls)if(input.value.includes('\uFFFD'))input.dispatchEvent(new Event('input',{bubbles:true}));
   fields.querySelector('.mx-required-activities')?.classList.remove('mx-activities-invalid');
  }
  const clear=button('Очистить поля',()=>{
+  if(!window.confirm('Очистить поля текущей формы? Сохранённые реквизиты останутся без изменений.'))return;
   restore(blank());drafts[mode]=snapshot();
   if(mode==='search'){++serial;clearTimeout(timer);search.value='';results.replaceChildren();confirmation.replaceChildren();message.textContent='Введите ИНН или наименование.';visible.search=false;fields.hidden=true;}
   if(mode==='word'){const file=card.querySelector('input[type=file]');file.value='';file.dispatchEvent(new Event('change'));}
@@ -295,13 +301,40 @@ function organizationSearch(form,fields,partyType,syncPartyType){
  const searchMode=button('Поиск организации',()=>setMode('search'));
  const manualMode=button('Ручной ввод',()=>setMode('manual'));
  const cardMode=button('Карточка Word',()=>setMode('word'));
- const card=filePreview('Карточка предприятия Word','.doc,.docx','organization-card',async ({fields:values,warnings},output)=>{
-  const rows=Object.entries(values).map(([key,value])=>[organizationFields[key].label,value]);
-  output.append(rows.length?table(['Реквизит','Значение из файла'],rows):node('p','Реквизиты с известными подписями не найдены.'));
-  for(const [key,warning] of Object.entries(warnings))output.append(node('p',organizationFields[key].label+' · '+warning));
-  if(rows.length)output.append(button('Подставить распознанные реквизиты',()=>{if(mode==='word')apply(values,output);}));
-  else output.append(button('Заполнить реквизиты вручную',()=>setMode('manual')));
- });
+ const card=filePreview('Карточка предприятия Word','.doc,.docx','organization-card',({fields:values,warnings},output)=>{
+  if(mode!=='word')return;
+  const identity=Object.keys(savedIdentity);
+  const mismatch=identity.filter(key=>savedIdentity[key]&&(warnings[key]||values[key]&&values[key]!==savedIdentity[key]));
+  if(mismatch.length){
+   output.append(node('p','Карточка не подставлена. Проверьте реквизиты: '+mismatch.map(key=>organizationFields[key].label).join(', ')+'.'));
+   return;
+  }
+  const draftMismatch=identity.some(key=>values[key]&&form.elements.namedItem(key).value.trim()&&
+   values[key]!==form.elements.namedItem(key).value.trim());
+  if(draftMismatch){
+   if(!window.confirm('Идентификаторы в документе отличаются от введённых. Заменить реквизиты в форме?'))return;
+   restore({...blank(),type:partyType.value,values:controls.map(input=>input.type==='checkbox'?input.checked:'')});
+  }
+  for(const [key,value] of Object.entries(values)){
+   const input=form.elements.namedItem(key);
+   if(!input||!value)continue;
+   const previous=input.value.trim();
+   input.value=value;
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+   if(previous&&previous!==value)warnings[key]='Значение отличается от ранее заполненного. Проверьте его перед сохранением.';
+  }
+  visible.word=true;
+  fields.hidden=false;
+  syncPartyType();
+  for(const [key,warning] of Object.entries(warnings)){
+   const field=form.elements.namedItem(key);
+   const target=fields.querySelector('#organization-error-'+key);
+   if(field&&target){target.textContent=warning;target.hidden=false;}
+  }
+  output.append(node('p',Object.keys(values).length?
+   'Реквизиты подставлены. Проверьте поля и сохраните карточку.':
+   'Реквизиты не найдены. Заполните поля вручную.'));
+ },{},'Загрузить карточку');
  const modes=styled('div','mx-pills mx-entry-modes',null,searchMode,manualMode,cardMode);
  modes.setAttribute('role','group');
  modes.setAttribute('aria-label','Способ заполнения реквизитов');
@@ -434,6 +467,7 @@ function edit(label,name,value,next,type,extra=[]){
    fields.classList.toggle('mx-ip-fields',ip);
    const title=fields.querySelector('.mx-requisites-heading strong');if(title)title.textContent=ip?'Реквизиты ИП':'Реквизиты организации';
    kpp.closest('label').hidden=ip;
+   fields.querySelector('input[name=shortName]').closest('label').hidden=ip;
    const legalForm=fields.querySelector('input[name=legalForm]');
    if(legalForm)legalForm.closest('label').hidden=ip;
    kpp.required=partyType.value==='LEGAL';
@@ -470,7 +504,7 @@ function edit(label,name,value,next,type,extra=[]){
    if(isWorking()&&name==='name'){profileDetails.activities=values.getAll('activities');profileDetails.flags=values.getAll('flags');}
    if(showFields){
     if(form.querySelector('.mx-organization-fields').hidden){status.textContent='Сначала заполните реквизиты.';return;}
-    if(String(profileDetails.inn??'').length===12){profileDetails.kpp='';profileDetails.legalForm='';}
+    if(String(profileDetails.inn??'').length===12){profileDetails.kpp='';profileDetails.legalForm='';profileDetails.shortName='';}
     const errors=organizationErrors({...profileDetails,name:values.get(name)});
     if(!profileDetails.activities.length)errors.activities='Выберите хотя бы один вид деятельности.';
     showFields(errors);
@@ -609,9 +643,9 @@ function syncSecondaryFlag(scope){
  if(!production)secondary.checked=false;
  secondary.closest('label').title=production?'':'Доступно при производстве товаров или упаковки';
 }
-function organization({profile,state}){
+function organization({profile}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
- const extra=isWorking()?[['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
+ const extra=isWorking()?[['shortName','Сокращённое наименование'],['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
   ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['email','Электронная почта'],['preparerPosition','Должность составителя']]
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
@@ -630,11 +664,7 @@ function organization({profile,state}){
     ['export','Вывозите товары или упаковку из России'],['secondary','Используете вторичное сырьё в производстве'],
     ['recycling','Утилизируете отходы самостоятельно или через утилизатора']
    ],profile.flags??[],'flags')
-  ]),
-  ...(isWorking()&&state.visited?[styled('article','mx-card',null,node('h3','Расчёт обязательств РОП'),
-   node('p','Виды деятельности из сохранённой карточки: '+roles.filter(([key])=>profile.activities.includes(key)).map(([,label])=>label).join(', ')+'.'),
-   node('p','Группы товаров, нормативы и применимость эксперимента определяются по операциям выбранного года.'),
-   button('Открыть расчёт обязательств',()=>{calcSection='Утилизация';navigate('calculation');}))]:[])
+  ])
  ];
 }
 function progress(currentKg,required){
@@ -1045,13 +1075,13 @@ function workingAct(intake){
  }
  return [link('Скачать шаблон строк TSV',templateUrl),form,show,drafts];
 }
-function filePreview(label,accept,route,onPreview,params={}){
+function filePreview(label,accept,route,onPreview,params={},actionLabel='Предпросмотр'){
  const input=node('input');
  Object.assign(input,{type:'file',accept});
  const output=node('div'),message=node('p');
  message.setAttribute('role','status');
  let sequence=0;
- const preview=button('Предпросмотр',async()=>{
+ const preview=button(actionLabel,async()=>{
   const selected=input.files[0];
   if(!selected)return;
   if(selected.size>2*1024*1024){message.textContent=stateErrors.INPUT_TOO_LARGE;return;}
@@ -1080,13 +1110,12 @@ function filePreview(label,accept,route,onPreview,params={}){
   preview.disabled=!input.files.length;
   output.replaceChildren();
   message.textContent='';
+  if(route==='journal-import'&&!params.scope&&input.files.length)preview.click();
  });
  const clear=button('Удалить файл',()=>{input.value='';input.dispatchEvent(new Event('change'));});
  clear.hidden=true;
  input.addEventListener('change',()=>{clear.hidden=!input.files.length;});
- const filename=node('small');
- if(route==='journal-import')input.addEventListener('change',()=>{filename.textContent=input.files[0]?.name??'';});
- return styled('div','mx-card',null,node('label',label,input),...(route==='journal-import'?[filename]:[]),
+ return styled('div','mx-card',null,node('label',label,input),
   preview,...(['journal-import','organization-card'].includes(route)?[clear]:[]),message,output);
 }
 const ropStatusLabels={listed:'Подпадает под РОП',not_listed:'Не подпадает под РОП',needs_review:'Требуется уточнение'};
@@ -1285,6 +1314,16 @@ function journalImport(scope){
    cancel.disabled=true;
    try{
     const {count}=await request(url,'POST',{...payload,mapping,edits,proof:selectionProof??proof,selectedRows:[...selected].sort((a,b)=>a-b)},organizationId);
+    if(valid()&&selected.size<rows.length){
+     const keptEdits={...edits};
+     for(const index of selected)keptEdits[rowKey(rows[index])]=null;
+     status.textContent='Импортировано операций: '+count+'.';
+     edits=keptEdits;
+     selected.clear();
+     const refresh=request(endpoint('state')).then(result=>{if(valid())current=result;}).catch(showError);
+     await Promise.all([refresh,recheck(mapping,keptEdits,new Set())]);
+     return;
+    }
     if(valid()){
      // load() replaces the journal DOM, invalidating the old preview token.
      // Preserve the successful commit notice after rendering the refreshed state.
@@ -2249,7 +2288,7 @@ function workingAccounting({profile,state},children){
  if(accountSection!=='Журнал')children.push(node('p','Записи сохраняются в журнале. Вычеты и зачёт требуют подтверждённых документов.'));
  if(accountSection==='Утилизация'&&profile.flags.includes('recycling')){
   const transfer=reviewedActTransfer?.organizationId===profile.id&&reviewedActTransfer.year===current.year?reviewedActTransfer:null;
-  const review=node('details',null,node('summary','Проверка акта № 762'),...workingAct(mode==='Ручной ввод'?(transfer??{}):undefined));
+  const review=node('details',null,node('summary','Проверка актов утилизации'),...workingAct(mode==='Ручной ввод'?(transfer??{}):undefined));
   if(transfer&&mode==='Ручной ввод'){
    const source=node('textarea');source.rows=6;source.value=transfer.reviewText;
    review.append(node('label','Распознанные строки для сверки с оригиналом',source));
@@ -2928,7 +2967,7 @@ function reporting({forms,history,year}){
   return children;
  }
  if(reportSection==='Документы'){
-  children.push(isWorking()?node('details',null,node('summary','Проверка акта № 762'),...workingAct()):styled('article','mx-card',null,actDocuments()));
+  children.push(isWorking()?node('details',null,node('summary','Проверка актов утилизации'),...workingAct()):styled('article','mx-card',null,actDocuments()));
  }else{
   const agencies=pills('Ведомства',['Все','Росприроднадзор','Минпромторг'],agency,value=>{agency=value;});
   agencies.classList.add('mx-agencies');

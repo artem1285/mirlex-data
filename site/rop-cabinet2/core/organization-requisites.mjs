@@ -16,6 +16,7 @@ export function isOrganizationOgrn(value,ip){
 
 export const organizationFields={
  name:{label:'Наименование организации или ИП',max:150,required:true},
+ shortName:{label:'Сокращённое наименование',max:150},
  inn:{label:'ИНН',max:12,required:true,chars:/[^0-9]/g},
  kpp:{label:'КПП',max:9,chars:/[^0-9A-Z]/g,uppercase:true},
  ogrn:{label:'ОГРН / ОГРНИП',max:15,required:true,chars:/[^0-9]/g},
@@ -44,6 +45,10 @@ export function organizationErrors(profile,{draft=false}={}){
  for(const [key,field] of Object.entries(organizationFields)){
   const raw=profile[key]??'';
   if(typeof raw!=='string'){errors[key]='Введите значение текстом.';continue;}
+  if(raw.includes('\uFFFD')){
+   errors[key]='В поле есть повреждённый символ (�). Сверьте значение с оригиналом и исправьте его.';
+   continue;
+  }
   const value=raw.trim();
   if(!value){
    if(!draft&&(field.required||key==='kpp'&&!ip))errors[key]='Заполните поле «'+field.label+'».';

@@ -251,7 +251,7 @@ if(selected.includes('chromium')){
    await area.getByText('450 кг',{exact:true}).first().waitFor();
    await visit(page,'reports','РОП-Отчётность');
    await area.getByRole('button',{name:'Документы',exact:true}).click();
-   await area.locator('summary').getByText('Проверка акта № 762',{exact:true}).click();
+   await area.locator('summary').getByText('Проверка актов утилизации',{exact:true}).click();
    await area.getByRole('checkbox',{name:'Утилизация на собственной инфраструктуре'}).check();
    const actTemplate='./api/training-file?scenario=training&file=act.tsv';
    const actBytes=await page.evaluate(async url=>Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer())),actTemplate);

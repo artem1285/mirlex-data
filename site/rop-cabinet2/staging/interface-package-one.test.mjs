@@ -55,7 +55,6 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
    ['production','2026-03-06','Вторая позиция',production.code,'200','Запись 3']]}]);
   await area.getByLabel('Книга Excel (.xlsx)').setInputFiles({name:'Учёт.xlsx',
    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:original});
-  await button('Предпросмотр').click();
   await button('Внести в журнал (2)').waitFor();
   const summaries=area.locator('.mx-intake-stats article');
   assert.equal(await summaries.count(),4);

@@ -159,14 +159,24 @@ test('Organization DOCX preserves Cyrillic runs, separates the bank and accepts 
  const xml='<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+content+'</w:body></w:document>';
  const types='<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
   '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
- for(const bytes of [Buffer.from(xml),Buffer.concat([Buffer.from([255,254]),Buffer.from(xml,'utf16le')])]){
+ const cp1251=new Map(Array.from({length:256},(_,byte)=>[new TextDecoder('windows-1251').decode(Uint8Array.of(byte)),byte]));
+ const encoded=Buffer.from(Array.from('<?xml version="1.0" encoding="windows-1251"?>'+xml,char=>{
+  assert.ok(cp1251.has(char));
+  return cp1251.get(char);
+ }));
+ for(const bytes of [Buffer.from(xml),Buffer.concat([Buffer.from([255,254]),Buffer.from(xml,'utf16le')]),encoded]){
   const result=await readOrganizationCard({extension:'docx',buffer:storedZip([['[Content_Types].xml',types],['word/document.xml',bytes]])});
-  assert.deepEqual(result,{fields:{name:'ООО «Тестовая ёлка»',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',
+  assert.deepEqual(result,{fields:{name:'ООО «Тестовая ёлка»',shortName:'ООО «ТЁ»',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',
    okved:'13.92',okpo:'01234567',okato:'12345678',oktmo:'12345678',address:'г. Орёл, ул. Тестовая & дом 1',
    phone:'+7 (900) 000-00-00',email:'office@example.invalid'},warnings:{}});
  }
  const bank=recognizeOrganizationText('Банк: Учебный\nИНН 7707083893\nКПП 770701001\nРеквизиты организации\nОКВЭД 13.92');
  assert.deepEqual(bank.fields,{okved:'13.92'});
+ const combined=recognizeOrganizationText('Полное наименование: Общество «Ёлка» Сокращённое наименование: ООО «Ёлка»\nБанк: Учебный\nИНН 7707083893\nОКВЭД: 13.92');
+ assert.deepEqual(combined.fields,{name:'Общество «Ёлка»',shortName:'ООО «Ёлка»',okved:'13.92'});
+ const damaged=recognizeOrganizationText('Полное наименование: ООО Ёлка\nЮридический адрес: г. Ор\uFFFDл');
+ assert.deepEqual(damaged.fields,{name:'ООО Ёлка'});
+ assert.match(damaged.warnings.address,/повреждённый символ/);
 });
 
 test('Required organization fields distinguish legal entities from individual entrepreneurs',()=>{
@@ -178,7 +188,7 @@ test('Required organization fields distinguish legal entities from individual en
 });
 
 test('All organization fields and all journal operation types exercise boundary validation',()=>{
- const requisites={name:'ООО «Модуль»',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'ул. Тестовая, д. 1',
+ const requisites={name:'Общество с ограниченной ответственностью «Модуль»',shortName:'ООО «Модуль»',inn:'0199999992',kpp:'0199AB001',ogrn:'1260199999993',address:'ул. Тестовая, д. 1',
   preparerName:'Анна О’Коннор',legalForm:'ООО',registrationDocument:'Лист записи № 1',okved:'13.92',
   okpo:'01234567',okato:'12345678',oktmo:'12345678',phone:'+7 (999) 000-00-00',email:'office@example.invalid',preparerPosition:'Эколог'};
  assert.deepEqual(Object.keys(requisites).sort(),Object.keys(organizationFields).sort());
