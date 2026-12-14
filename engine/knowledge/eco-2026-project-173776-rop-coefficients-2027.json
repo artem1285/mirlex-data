@@ -1,0 +1,17 @@
+{
+  "id": "ECO-2026-PROJECT-173776-ROP-COEFFICIENTS-2027",
+  "source_registry": "eco-changes/registry/ECO-2026-PROJECT-173776-ROP-COEFFICIENTS-2027.json",
+  "status": "RESEARCH_ONLY",
+  "legal_status": "PROJECT_NOT_IN_FORCE",
+  "primary_source_unread": true,
+  "topic": "РОП — проект переноса повышения коэффициентов экологического сбора с 2027 на 2028 год",
+  "summary": "Предлагается сохранить коэффициенты экологического сбора 2025–2026 годов на 2027 год и перенести предусмотренные с 2027 года значения на 2028 год. Изменения к ПП РФ №2392 и №1041; базовые ставки 2027 года проект не меняет.",
+  "proposed_effective_date": "2027-01-01",
+  "application": "Не использовать в экспертных расчетах, формах и правилах до первоисточника, принятия и тестов",
+  "sources": [
+    "https://regulation.gov.ru/projects/173776/",
+    "https://www.tks.ru/news/law/2026/12/14/0001/o-vnesenii-izmenenij-v-nekotoryie-aktyi-pravitelstva-rossijskoj-federatsii/",
+    "https://centr-kodeks.ru/news/read/povysenie-koefficientov-ekologiceskogo-sbora-predlagaiut-perenesti-na-2028-god/novosti-ekologii"
+  ],
+  "verification_gap": "Официальная карточка проекта и вложения не прочитаны напрямую; стадия обсуждения и окончательная редакция не подтверждены. сигнал есть, подтверждение не найдено — не публиковать как факт"
+}
