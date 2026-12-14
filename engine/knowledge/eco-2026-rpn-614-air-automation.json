@@ -1,0 +1,11 @@
+{
+  "id": "ECO-2026-RPN-614-AIR-AUTOMATION",
+  "knowledge_type": "RESEARCH_ONLY",
+  "source_card": "eco-changes/registry/ECO-2026-RPN-614-AIR-AUTOMATION.json",
+  "source_url": "https://www.consultant.ru/document/cons_doc_LAW_551492/",
+  "legal_status": "AGENCY_METHODICAL_ORDER_RECOMMENDATIONS",
+  "expert_activation": false,
+  "findings": "Приказом №614 утверждены методические рекомендации по приемке систем автоматического контроля выбросов; приказ №427 от 22.08.2024 признан утратившим силу. Полное приложение доступно по PDF-ссылке в КонсультантПлюс, но не изучено в данном цикле.",
+  "scope": "Операторы систем автоматического контроля выбросов и квотируемые объекты",
+  "verification_gap": "Оригинал на официальном сайте ведомства непосредственно не получен"
+}
