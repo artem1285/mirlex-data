@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "purpose": "Eco-radar of legislative and regulatory changes, separate from hard radar research registry.",
   "rules": {
     "classification": "RED urgent critical; YELLOW upcoming or review; GREEN confirmed planning",
@@ -827,6 +827,24 @@
       "path": "eco-changes/registry/ECO-2026-RPN-614-AIR-AUTOMATION.json",
       "status": "RESEARCH_ONLY_ANNEX_UNREAD_ORIGINAL_PENDING",
       "engine_knowledge": "engine/knowledge/eco-2026-rpn-614-air-automation.json"
+    },
+    {
+      "id": "ECO-2026-MPR-52971-ROP-OKPD2-222319",
+      "path": "eco-changes/registry/ECO-2026-MPR-52971-ROP-OKPD2-222319.json",
+      "status": "PUBLISHED_FULL_TEXT_READ_SECONDARY_HOST_PRIMARY_ORIGINAL_PENDING",
+      "engine_knowledge": "engine/knowledge/eco-2026-mpr-52971-rop-okpd2-222319.json"
+    },
+    {
+      "id": "ECO-2026-RPN-56410-2TP-AIR-2026",
+      "path": "eco-changes/registry/ECO-2026-RPN-56410-2TP-AIR-2026.json",
+      "status": "PUBLISHED_FULL_TEXT_READ_SECONDARY_HOST_PRIMARY_ORIGINAL_PENDING",
+      "engine_knowledge": "engine/knowledge/eco-2026-rpn-56410-2tp-air-2026.json"
+    },
+    {
+      "id": "ECO-2026-MPR-52341-NOOLR-WASTE-COMPOSITION",
+      "path": "eco-changes/registry/ECO-2026-MPR-52341-NOOLR-WASTE-COMPOSITION.json",
+      "status": "PUBLISHED_FULL_TEXT_READ_SECONDARY_HOST_PRIMARY_ORIGINAL_PENDING",
+      "engine_knowledge": "engine/knowledge/eco-2026-mpr-52341-noolr-waste-composition.json"
     }
   ],
   "index_repair_note": "Index synchronized with existing eco-changes registry and signals; status does not imply legal verification or expert activation."
