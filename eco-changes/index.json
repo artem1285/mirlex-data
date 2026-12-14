@@ -803,6 +803,30 @@
       "path": "eco-changes/registry/ECO-2026-RPN-53400-DVOS-ORO-K25.json",
       "status": "PUBLISHED_FULL_TEXT_READ_SECONDARY_HOST_PRIMARY_ORIGINAL_PENDING",
       "engine_knowledge": "engine/knowledge/eco-2026-rpn-53400-dvos-oro-k25.json"
+    },
+    {
+      "id": "ECO-2026-MPR-52970-PEK-01PDK",
+      "path": "eco-changes/registry/ECO-2026-MPR-52970-PEK-01PDK.json",
+      "status": "PUBLISHED_FULL_TEXT_READ_SECONDARY_HOST_PRIMARY_ORIGINAL_PENDING",
+      "engine_knowledge": "engine/knowledge/eco-2026-mpr-52970-pek-01pdk.json"
+    },
+    {
+      "id": "ECO-2026-RPN-55911-NVOS-WATER",
+      "path": "eco-changes/registry/ECO-2026-RPN-55911-NVOS-WATER.json",
+      "status": "PUBLISHED_FULL_TEXT_READ_SECONDARY_HOST_PRIMARY_ORIGINAL_PENDING",
+      "engine_knowledge": "engine/knowledge/eco-2026-rpn-55911-nvos-water.json"
+    },
+    {
+      "id": "ECO-2026-MPR-16912-GROUNDWATER-ACCOUNT",
+      "path": "eco-changes/registry/ECO-2026-MPR-16912-GROUNDWATER-ACCOUNT.json",
+      "status": "PUBLISHED_FULL_TEXT_READ_SECONDARY_HOST_PRIMARY_ORIGINAL_PENDING",
+      "engine_knowledge": "engine/knowledge/eco-2026-mpr-16912-groundwater-account.json"
+    },
+    {
+      "id": "ECO-2026-RPN-614-AIR-AUTOMATION",
+      "path": "eco-changes/registry/ECO-2026-RPN-614-AIR-AUTOMATION.json",
+      "status": "RESEARCH_ONLY_ANNEX_UNREAD_ORIGINAL_PENDING",
+      "engine_knowledge": "engine/knowledge/eco-2026-rpn-614-air-automation.json"
     }
   ],
   "index_repair_note": "Index synchronized with existing eco-changes registry and signals; status does not imply legal verification or expert activation."
