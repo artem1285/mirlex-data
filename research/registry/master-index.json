@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-14",
+  "updated_on": "2026-12-15",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1512,6 +1512,17 @@
         "IND-WATER-001"
       ],
       "status": "RESEARCH_ONLY",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-15-air001-2tp-air-rpn-56410.json",
+      "cards": 1,
+      "existing_id": "IND-AIR-001",
+      "ids": [
+        "IND-AIR-001"
+      ],
+      "status": "PRIMARY_AGENCY_LETTER_READBACK_VERIFIED_RESEARCH_ONLY",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT"
     }
