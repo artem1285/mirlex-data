@@ -1,0 +1,16 @@
+{
+  "id": "ECO-2026-MPR-528-NDV-2027",
+  "source_card": "eco-changes/registry/ECO-2026-MPR-528-NDV-2027.json",
+  "topic": "НДВ, выбросы в атмосферу",
+  "legal_status": "ADOPTED_NOT_IN_FORCE",
+  "effective_from": "2027-03-01",
+  "status": "VERIFIED_RESEARCH_ONLY",
+  "key_rule": "Приказ Минприроды №528 от 15.10.2026 вводит методику разработки НДВ с 01.03.2027, заменяя приказ №581. До указанной даты новая методика не действует.",
+  "source": "https://minjust.consultant.ru/special/documents/document/63038?items=1&page=4",
+  "full_text": "https://www.garant.ru/products/ipo/prime/doc/415274329/",
+  "deployment": "BLOCKED_UNTIL_REGRESSION_TESTS",
+  "limitations": [
+    "Нужна детальная сверка методик",
+    "Не менять ROP_EXPERT и иные диагностические правила без тестирования"
+  ]
+}
