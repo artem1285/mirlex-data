@@ -1,9 +1,10 @@
+import {draftXlsx} from '../core/draft-xlsx.mjs';
 import {specializedTypes,exportSpecializedLedger} from '../server/specialized-accounting.mjs';
 import {workingRopClassification} from '../core/working-rop-classification.mjs';
 import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
-import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
+import {duplicatesJournalPayment,insertJournalNomenclature,journalNomenclature,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
 import {parseActWord,parseOrganizationCard} from '../server/word-import-worker.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
@@ -263,6 +264,19 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   const documentAuth=(_client,scope)=>authorize(scope);
   if(working&&url.pathname==='/api/packaging-materials'&&req.method==='GET'){
    return reply(res,200,{materials:packagingMaterials()});
+  }
+  if(working&&url.pathname==='/api/accounting-export'&&req.method==='GET'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   const register=url.searchParams.get('register');
+   if(!['journal','nomenclature'].includes(register))throw blocked('INVALID_INPUT',422);
+   const rows=register==='journal'?
+    [['Дата','Тип','Наименование','Код','Маркировка упаковки','Количество','Реквизиты документа','Состояние'],
+     ...workingPeriod(state,year).map(op=>[op.date,op.type,op.name,op.code,op.packagingMark??'',op.quantity,op.reference,op.archived?'Архив':'Действует'])]:
+    [['Наименование','Код','Тип'],...(await listNomenclature(pool,organizationId)).map(item=>[item.name,item.code,item.type])];
+   const content=draftXlsx([{name:register==='journal'?'Журнал':'Номенклатура',rows}]);
+   res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition':'attachment; filename="'+register+'-'+year+'.xlsx"','Cache-Control':'no-store'});
+   return res.end(content);
   }
   if(working&&url.pathname==='/api/nomenclature'&&req.method==='PUT'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
@@ -594,9 +608,12 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(operations.length>journalOperationLimit)throw blocked('OPERATIONS_LIMIT',422);
    const result=await pool.query(`with updated as (
     update mirlex2_demo_scenario set operations=$2::jsonb,version=version+1 where organization_id=$1 and version=$3 returning version
+   ), positions as (
+    ${insertJournalNomenclature('$6')}
    ) insert into mirlex2_operation_history(organization_id,operation_id,version,snapshot)
      select $1,$4,version,$5::jsonb from updated`,
-    [organizationId,JSON.stringify(operations),edit.version,id,JSON.stringify(snapshot)]);
+    [organizationId,JSON.stringify(operations),edit.version,id,JSON.stringify(snapshot),
+     JSON.stringify(journalNomenclature(existing?[]:[snapshot]))]);
    if(result.rowCount!==1)throw blocked('STATE_CONFLICT',409);
    state=await loadState();
   }

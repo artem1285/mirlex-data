@@ -51,7 +51,8 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
  const cookie=(await page.context().cookies()).find(item=>item.name==='mirlex_demo');
  assert.ok(cookie?.value);
  async function entry(type,{date='2026-03-04',quantity='1200',reference='Источник '+type,original}={}){
-  await button('＋ Добавить').click();
+  const manual=button('Ручной ввод');
+  await (await manual.count()?manual:button('＋ Добавить')).click();
   await area.locator('select[name=type]').selectOption(type);
   const [code,name]=entries[type]??['',type];
   await fill({date,quantity,reference,code,name});
@@ -187,11 +188,11 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   await app.fill({registrationDocument:requisites.registrationDocument,preparerPosition:requisites.preparerPosition});
   await app.button('Сохранить и перейти к учёту').click();
   await app.area.getByRole('heading',{name:'Журнал операций'}).waitFor();
-  await app.button('Загрузка документов').click();
+  await app.button('Документы').click();
   const pdf=Buffer.from('%PDF-1.4\n% synthetic reporting document\n%%EOF');
   await app.area.getByLabel('Первичный документ').setInputFiles({name:'Источник отчёта.pdf',mimeType:'application/pdf',buffer:pdf});
-  await app.button('Сохранить документ').click();
-  await app.area.getByText('Источник отчёта.pdf',{exact:true}).waitFor();
+  await app.button('Сохранить документы').click();
+  await app.page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
   const original=(await app.state()).documents[0];
   await app.button('Журнал').click();
   const op=await app.entry('production',{original:original.id});
@@ -224,11 +225,11 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   assert.equal(third.revision.version,3);
   assert.deepEqual(draftCell(third.prepared,'grossKg').sort(),['1800','700'].sort());
   await checkDeliverables(app,third,{name,quantity:'700'});
-  await app.area.getByLabel('Отчётный год').selectOption('2027');
+  await app.page.locator('#period').selectOption('2027');
   await app.area.locator('.mx-report').first().getByText(/В журнале за 2027 год/).waitFor({state:'attached'});
   assert.deepEqual(await app.draftActions(),[]);
   assert.equal(await app.area.getByRole('heading',{name:'История черновиков'}).count(),0);
-  await app.area.getByLabel('Отчётный год').selectOption('2026');
+  await app.page.locator('#period').selectOption('2026');
   await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
   assert.equal(await app.area.getByRole('row').filter({hasText:descriptions.PP741_APP1}).count(),3);
  }finally{await browser.close();}
@@ -247,11 +248,11 @@ test('Mixed browser organization exports reviewed applications, release security
   await app.fill({code:entries.production[0],name:goods});
   await app.button('Сохранить позицию').click();
   await app.page.getByText('Позиция сохранена.').waitFor();
-  await tab('Загрузка документов');
+  await tab('Документы');
   await app.area.getByLabel('Первичный документ').setInputFiles({name:'Источники подтверждений.pdf',mimeType:'application/pdf',
    buffer:Buffer.from('%PDF-1.4\n% synthetic evidence file\n%%EOF')});
-  await app.button('Сохранить документ').click();
-  await app.area.getByText('Источники подтверждений.pdf',{exact:true}).waitFor();
+  await app.button('Сохранить документы').click();
+  await app.page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
   const doc=(await app.state()).documents[0];
   await tab('Поставки');
   const production=await app.entry('production',{original:doc.id});
@@ -268,6 +269,7 @@ test('Mixed browser organization exports reviewed applications, release security
   await tab('Платежи');
   const payment=await app.entry('payment',{quantity:'101.05',reference:'Поручение № 87',original:doc.id});
   await tab('Журнал');
+  await app.button('Импорт Excel').click();
   const importBox=app.area.locator('.mx-journal-import');
   const headings=['Вид операции','Дата','Наименование','Код','Количество','Документ','Строка первичного документа'];
   await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles({name:'Вторая накладная.xlsx',
@@ -389,13 +391,13 @@ test('Mixed browser organization exports reviewed applications, release security
   await app.button('Изменить позицию').click();
   await app.fill({code:'13.92.11.120'});
   await app.button('Сохранить позицию').click();
-  await app.area.getByRole('cell',{name:'13.92.11.120',exact:true}).waitFor();
+  await app.area.getByText(/Код: 13\.92\.11\.120/).waitFor();
   assert.equal((await app.state()).state.operations.find(op=>op.id===production.id).code,production.code);
-  await tab('Загрузка документов');
+  await tab('Документы');
   await app.area.getByLabel('Первичный документ').setInputFiles({name:'Уточнённая накладная.pdf',mimeType:'application/pdf',
    buffer:Buffer.from('%PDF-1.4\n% synthetic correction\n%%EOF')});
-  await app.button('Сохранить документ').click();
-  await app.area.getByText('Уточнённая накладная.pdf',{exact:true}).waitFor();
+  await app.button('Сохранить документы').click();
+  await app.page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
   const replacement=(await app.state()).documents.find(file=>file.name==='Уточнённая накладная.pdf');
   await tab('Поставки');
   await app.area.locator('article').filter({hasText:production.reference}).getByRole('button',{name:'Изменить',exact:true}).click();
@@ -460,7 +462,7 @@ test('Reporting transition model preserves scoped form availability and history 
     if(action==='year'){
      if(section!=='reports'){await app.go('reports');section='reports';}
      year=year===2026?2027:2026;
-     await app.area.getByLabel('Отчётный год').selectOption(String(year));
+     await app.page.locator('#period').selectOption(String(year));
      if(year===2026)await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
      else await app.area.getByText(/В журнале за 2027 год/).first().waitFor({state:'attached'});
     }else if(action==='reload'){
@@ -474,7 +476,7 @@ test('Reporting transition model preserves scoped form availability and history 
     assert.equal(current.history.length,year===2026?1:0);
     if(year===2026)assert.equal(current.history[0].version,original.revision.version);
     if(section==='reports'){
-     assert.equal(await app.area.getByLabel('Отчётный год').inputValue(),String(year));
+     assert.equal(await app.page.locator('#period').inputValue(),String(year));
      assert.equal((await app.draftActions()).length,year===2026?2:0);
     }
    }
@@ -531,7 +533,7 @@ test('PP1486 three customs routes persist and export from the real journal',{tim
   for(const [type,form] of [['DT','PP1486_APP1'],['CN23','PP1486_APP2'],['STAT','PP1486_APP3']]){
    await app.go('accounting');
    await app.button('Журнал').click();
-   await app.button('＋ Добавить').click();
+   await app.button('Ручной ввод').click();
    await app.area.locator('select[name=type]').selectOption('export');
    await app.fill({date:'2026-03-04',quantity:'40',reference:'Вывоз '+type,code:'',name:'Упаковка'});
    await app.area.locator('select[name=customsType]').selectOption(type);
@@ -575,7 +577,7 @@ test('PP1991 both declared material routes preserve production linkage and draft
   for(const procedure of ['ROP','SHARE']){
    await app.go('accounting');
    await app.button('Журнал').click();
-   await app.button('＋ Добавить').click();
+   await app.button('Ручной ввод').click();
    await app.area.locator('select[name=type]').selectOption('secondary');
    await app.fill({date:'2026-03-04',quantity:'30',reference:'Материалы '+procedure,code:'',name:'Вторичное сырьё'});
    await app.area.locator('select[name=sourceOperationId]').selectOption(production.id);
@@ -610,10 +612,10 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
  const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
  try{
   const app=await open(browser,'ООО Техническая оценка',['production'],{selected:['secondary']});
-  await app.button('Загрузка документов').click();
+  await app.button('Документы').click();
   await app.area.getByLabel('Первичный документ').setInputFiles({name:'Паспорт линии.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% synthetic technical passport\n%%EOF')});
-  await app.button('Сохранить документ').click();
-  await app.area.getByText('Паспорт линии.pdf',{exact:true}).waitFor();
+  await app.button('Сохранить документы').click();
+  await app.page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
   const original=(await app.state()).documents.find(d=>d.name==='Паспорт линии.pdf');
   await app.go('reports');
   for(const procedure of ['ROP','SHARE']){

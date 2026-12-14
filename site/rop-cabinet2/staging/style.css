@@ -211,3 +211,10 @@
 
 #mirlex-cabinet2 .mx-journal-import fieldset{min-width:0;margin-inline:0}
 #mirlex-cabinet2 .mx-journal-import fieldset select{max-width:100%}
+
+#mirlex-cabinet2 .mx-intake-stats {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-block:.75rem}
+#mirlex-cabinet2 .mx-intake-stats .mx-card {margin:0;padding:.625rem;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-intake-stats .mx-rop-summary-listed {border-inline-start:4px solid var(--mx-accent)}
+#mirlex-cabinet2 .mx-intake-stats .mx-rop-summary-needs_review {border-inline-start:4px solid #a56308}
+#mirlex-cabinet2 .mx-document-drop {border:1px dashed currentColor;text-align:center;padding:1rem;margin-block:.75rem}
+#mirlex-cabinet2 .mx-upload-icon {font-size:1.75rem;color:var(--mx-accent)}

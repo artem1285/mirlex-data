@@ -29,7 +29,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await workspace.getByRole('heading',{name:'РОП-Учёт'}).waitFor();
   const goods='Одеяла (кроме электрических одеял)';
   async function entry(type,code,name,date,reference,quantity='1000'){
-   await workspace.getByRole('button',{name:'＋ Добавить'}).click();
+   await workspace.getByRole('button',{name:'Ручной ввод',exact:true}).click();
    const form=workspace.locator('form');
    await form.locator('[name="type"]').selectOption(type);
    const identifier=['eaeu','nonEaeu'].includes(type)&&code.includes('/')?{packagingMark:code}:{code};
@@ -208,15 +208,15 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await navigation.locator('[data-section="overview"]').click();
   for(const label of ['Произведено товаров','Импортировано товаров','Масса упаковки','Подтверждённая оплата экосбора','Остаток к уплате'])
    await workspace.getByText(label,{exact:true}).waitFor();
-  await workspace.getByRole('combobox',{name:'Отчётный год'}).selectOption('2027');
-  assert.equal(await workspace.getByRole('combobox',{name:'Отчётный год'}).inputValue(),'2027');
+  await page.locator('#period').selectOption('2027');
+  assert.equal(await page.locator('#period').inputValue(),'2027');
   const next=await (await authenticatedGet(base+'/api/state?scenario=work&year=2027')).json();
   assert.equal(next.profile.name,requisites.name);
   assert.deepEqual(next.state.operations,[]);
   assert.deepEqual(next.history,[]);
   await page.reload();
-  await workspace.getByRole('combobox',{name:'Отчётный год'}).waitFor();
-  assert.equal(await workspace.getByRole('combobox',{name:'Отчётный год'}).inputValue(),'2027');
+  await page.locator('#period').waitFor();
+  assert.equal(await page.locator('#period').inputValue(),'2027');
   const other=await browser.newPage();
   const anonymous=await other.request.get(base+oldRoute);
   assert.equal(anonymous.status(),401);
@@ -254,15 +254,16 @@ test('Non-EAEU importer uploads an Excel original, calculates the fee and downlo
   await area.locator('[name=activities][value=nonEaeu]').check();
   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
-  await area.getByRole('button',{name:'Загрузка документов'}).click();
+  await area.getByRole('button',{name:'Документы'}).click();
   const original='declaration-42.xlsx';
   const workbook=draftXlsx([{name:'Декларация',rows:[Object.values(operation)]}]);
   await area.getByLabel('Первичный документ').setInputFiles({name:original,
    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook});
-  await area.getByRole('button',{name:'Сохранить документ'}).click();
-  await area.getByText(original,{exact:true}).waitFor();
+  await area.getByRole('button',{name:'Сохранить документы'}).click();
+  await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
+  await area.locator('summary').getByText(original,{exact:true}).waitFor();
   await area.getByRole('button',{name:'Журнал',exact:true}).click();
-  await area.getByRole('button',{name:'＋ Добавить'}).click();
+  await area.getByRole('button',{name:'Ручной ввод',exact:true}).click();
   const editor=area.locator('form');
   assert.equal(await editor.locator('[name=type]').inputValue(),'nonEaeu');
   for(const [key,value] of Object.entries(operation))await editor.locator('[name="'+key+'"]').fill(value);

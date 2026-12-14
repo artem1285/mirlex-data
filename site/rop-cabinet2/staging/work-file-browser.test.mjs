@@ -100,7 +100,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   assert.equal(await button('Экспорт').count(),0);
   await button('Поставки').waitFor();
   const importBox=area.locator('.mx-journal-import');
-  const choose=async file=>{await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);await button('Предпросмотр',importBox).click();};
+  const choose=async file=>{if(!await importBox.count())await button('Импорт Excel').click();await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);await button('Предпросмотр',importBox).click();};
 
   await context.setOffline(true);
   await choose(workbook([production]));
@@ -181,7 +181,9 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   for(const [index,label] of header.entries())
    await importBox.getByLabel(label,{exact:true}).selectOption(String(index));
   await importBox.getByRole('button',{name:'Проверить сопоставление'}).click();
+  await importBox.getByRole('button',{name:'Внести в журнал (3)',exact:true}).waitFor();
   await importBox.getByRole('checkbox',{name:/Выбрать строку/}).first().uncheck();
+  await importBox.getByRole('button',{name:'Внести в журнал (2)',exact:true}).waitFor();
   await importBox.getByRole('button',{name:'Изменить строку',exact:true}).first().click();
   const edit=importBox.locator('form');
   await edit.getByLabel('Наименование',{exact:true}).fill('Уточнённая строка');
@@ -250,19 +252,23 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   assert.deepEqual(await area.locator('select[name=type] option').evaluateAll(options=>options.map(option=>option.value)),['production']);
   await button('Отмена').click();
   await go('overview');
-  const period=area.getByLabel('Отчётный год');
+  const period=page.locator('#period');
   await context.setOffline(true);
   await period.selectOption('2027');
   await page.locator('#status').getByText('Нет связи с сервером. Отчётный год не изменён.').waitFor();
   assert.equal(await period.inputValue(),'2026');
   await context.setOffline(false);
+  const resumed=page.waitForResponse(response=>response.url().includes('/api/state?scenario=training&year=2027'));
   await period.selectOption('2027');
+  const response=await resumed;
+  assert.equal(response.status(),200);
+  assert.equal((await response.json()).year,2027);
   await area.getByText(/2028 г\./).first().waitFor();
   await go('accounting');
   await button('Поставки').click();
   await area.getByText('Операций по выбранным условиям нет.').waitFor();
   await go('overview');
-  await area.getByLabel('Отчётный год').selectOption('2026');
+  await page.locator('#period').selectOption('2026');
   await area.getByText(/2027 г\./).first().waitFor();
   await go('accounting');
   await button('Поставки').click();
@@ -342,6 +348,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   }));
   async function preview(page,file){
    const box=importBox(page);
+   if(!await box.count())await page.getByRole('button',{name:'Импорт Excel',exact:true}).click();
    await box.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);
    await box.getByRole('button',{name:'Предпросмотр',exact:true}).click();
   }

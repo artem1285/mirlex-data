@@ -10,7 +10,7 @@ const require=createRequire(import.meta.url);
 const {Pool}=require(process.env.MIRLEX_PG_PACKAGE||'pg');
 const {chromium}=await import(process.env.MIRLEX_PLAYWRIGHT_PACKAGE||'playwright');
 const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3075';
-const all=['Журнал','Номенклатура','Загрузка документов','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи'];
+const all=['Журнал','Номенклатура','Документы','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи'];
 const profiles={mixed:[['production','packaging','eaeu','nonEaeu'],['export','secondary','recycling'],all],
  importer:[['nonEaeu'],[],[...all.slice(0,4),'Платежи']],
  packaging:[['packaging'],['recycling'],[...all.slice(0,4),'Утилизация','Платежи']]};
@@ -108,12 +108,12 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await button('Изменить позицию').click();
   await area.locator('input[name=code]').fill('13.92.11.120');
   await button('Сохранить позицию').click();
-  await area.getByRole('cell',{name:'13.92.11.120',exact:true}).waitFor();
+  await area.getByText(/Код: 13\.92\.11\.120/).waitFor();
   assert.equal((await state()).nomenclature[0].version,2);
   await button('Изменить позицию').click();
   await area.locator('input[name=code]').fill('13.92.11.110');
   await button('Сохранить позицию').click();
-  await area.getByRole('cell',{name:'13.92.11.110',exact:true}).waitFor();
+  await area.getByText(/Код: 13\.92\.11\.110/).waitFor();
   await button('Добавить позицию').click();
   await area.locator('input[name=name]').fill(blanket);
   await area.locator('input[name=code]').fill('13.92.11.110');
@@ -127,7 +127,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   }
   await button('Отмена').click();
 
-  await tab('Загрузка документов');
+  await tab('Документы');
   const bytes=Buffer.from(await page.evaluate(async()=>Array.from(new Uint8Array(await (await fetch('/api/training-file?scenario=training&file=production.pdf')).arrayBuffer()))));
   const file=(name,mimeType,buffer)=>({name,mimeType,buffer});
   const originals=[
@@ -141,8 +141,9 @@ test('Organization through all eight accounting tabs, persisted operations and r
    file('Скан.jpg','image/jpeg',await readFile(new URL('./acceptance/fixtures/accounting-pixel.jpg',import.meta.url)))
   ];
   await area.getByLabel('Первичный документ').setInputFiles([...originals,file('Ошибка.pdf','application/pdf',Buffer.from('bad'))]);
-  await button('Сохранить документ').click();
-  await page.getByText(/Сохранено: 6 из 7.*Ошибка.pdf/).waitFor();
+  await button('Сохранить документы').click();
+  await page.getByText(/Сохранено документов: 6.*Ошибка.pdf/).waitFor();
+  await button('Удалить Ошибка.pdf').click();
   const docs=(await state()).documents;
   assert.equal(docs.length,6);
   for(const original of originals){
@@ -152,11 +153,11 @@ test('Organization through all eight accounting tabs, persisted operations and r
    assert.deepEqual(Buffer.from(payload),original.buffer);
   }
   await area.getByLabel('Первичный документ').setInputFiles(originals[0]);
-  await button('Сохранить документ').click();
+  await button('Сохранить документы').click();
   await page.getByText(/Уже были загружены: 1/).waitFor();
   assert.equal((await state()).documents.length,6);
   const doc=docs.find(item=>item.name==='Накладная.pdf');
-  await area.locator('summary').getByText('Договоры',{exact:true}).click();
+  await area.getByRole('button',{name:'Договоры',exact:true}).click();
   await button('Добавить договор').click();
   for(const [key,value] of Object.entries({number:'Д-1',date:'2026-01-01',start:'2026-01-01',end:'2026-12-31',partyName:'Утилизатор',partyInn:'1234567890'}))
    await area.locator('input[name="'+key+'"]').fill(value);
@@ -204,11 +205,13 @@ test('Organization through all eight accounting tabs, persisted operations and r
   assert.equal(before.record.exportKg,'0');
   assert.equal(before.calculation.recycledKg,'0');
   assert.equal(before.calculation.paymentBalance.remainingKopecks,before.calculation.feeKopecks);
-  await tab('Загрузка документов');
+  await tab('Документы');
+  await button('Загрузка').click();
   const replacement=file('Накладная уточнённая.pdf','application/pdf',Buffer.concat([bytes,Buffer.from('\n% уточнение')]));
   await area.getByLabel('Первичный документ').setInputFiles(replacement);
-  await button('Сохранить документ').click();
-  await area.getByText(replacement.name,{exact:true}).waitFor();
+  await button('Сохранить документы').click();
+  await button('Реестр документов').click();
+  await area.locator('summary').getByText(replacement.name,{exact:true}).waitFor();
   const replacementId=(await state()).documents.find(item=>item.name===replacement.name).id;
   await tab('Журнал');
   const searchJournal=area.getByRole('searchbox');
@@ -239,7 +242,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   assert.notEqual((await state()).calculation.feeKopecks,editedFee);
   await area.getByLabel('Дата с').fill('');
   await searchJournal.fill('');
-  await area.getByText('Импорт Excel в журнал',{exact:true}).click();
+  await button('Импорт Excel').click();
   const imported=draftXlsx([{name:'Журнал',rows:[
    ['Вид операции','Дата','Наименование','Код','Количество','Документ'],
    ['Платёж','2026-04-04','Дубль с изменённой суммой','','55','Поручение 1']
@@ -248,7 +251,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',imported));
   await button('Предпросмотр').click();
   await area.getByText('Платёжный документ уже внесён.',{exact:true}).waitFor();
-  assert.equal(await button('Подтвердить импорт').count(),0);
+  assert.equal(await area.getByRole('button',{name:/^Внести в журнал/}).count(),0);
   await go('calculation');
   await area.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();
   await go('reports');

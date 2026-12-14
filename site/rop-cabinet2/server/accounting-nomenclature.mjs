@@ -7,6 +7,19 @@ export function duplicatesJournalPayment(entry,operations){
   (key(other.reference)===key(entry.reference)&&other.date===entry.date||
    Boolean(entry.documentId&&!entry.importedFromWorkbook&&!other.importedFromWorkbook&&other.documentId===entry.documentId)));
 }
+export function journalNomenclature(operations){
+ return operations.flatMap(op=>{
+  if(op.archived||!['production','packaging','eaeu','nonEaeu'].includes(op.type))return [];
+  const code=op.packagingMark||op.code;
+  return code?[{id:randomUUID(),type:op.type,code,name:op.name,name_key:key(op.name)}]:[];
+ });
+}
+export function insertJournalNomenclature(parameter){
+ return `insert into mirlex2_nomenclature(organization_id,id,type,code,name,name_key)
+  select $1,position.id,position.type,position.code,position.name,position.name_key
+  from updated cross join jsonb_to_recordset(${parameter}::jsonb) as position(id uuid,type text,code text,name text,name_key text)
+  on conflict (organization_id,type,code,name_key) do nothing`;
+}
 export async function listNomenclature(pool,organizationId){
  const {rows}=await pool.query('select id,version,type,code,name from mirlex2_nomenclature where organization_id=$1 order by name,id',[organizationId]);
  return rows;
@@ -23,7 +36,7 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
   findProductionGoods(code,type,year).find(item=>item.code===code):null;
  if(['production','packaging'].includes(type)?!classified:!/^\d{10}$|^[A-Z-]{1,10}\/\d{1,2}$/.test(code))
   return {status:422,reason:'INVALID_NOMENCLATURE'};
- const name=classified?.name??edit.name.trim();
+ const name=edit.name.trim();
  const existing=edit.id!=null;
  if(existing?(!uuid.test(edit.id)||edit.version<1):edit.version!==0)return {status:422,reason:'INVALID_NOMENCLATURE'};
  const id=existing?edit.id:randomUUID();

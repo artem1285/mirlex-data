@@ -209,13 +209,15 @@ if(selected.includes('chromium')){
    for(const flag of ['export','secondary','recycling'])await area.locator('input[value="'+flag+'"]').check();
    await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
    await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
-   await area.getByRole('button',{name:'Загрузка документов'}).click();
+   await area.getByRole('button',{name:'Документы'}).click();
+   await area.getByRole('button',{name:'Загрузка',exact:true}).click();
    const fixture=await area.getByRole('link',{name:'Накладная PDF'}).getAttribute('href');
    const bytes=await page.evaluate(async href=>Array.from(new Uint8Array(await (await fetch(href)).arrayBuffer())),fixture);
    await area.locator('input[type=file]').setInputFiles({name:'Накладная.pdf',mimeType:'application/pdf',buffer:Buffer.from(bytes)});
-   await area.getByRole('button',{name:'Сохранить документ'}).click();
+   await area.getByRole('button',{name:'Сохранить документы'}).click();
+   await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
    await area.locator('summary').getByText('Накладная.pdf',{exact:true}).waitFor();
-   await area.locator('summary').getByText('Договоры',{exact:true}).click();
+   await area.getByRole('button',{name:'Договоры',exact:true}).click();
    await area.getByRole('button',{name:'Добавить договор'}).click();
    for(const [name,value] of Object.entries({number:'Д-26-01',date:'2026-01-10',start:'2026-01-10',end:'2026-12-29',
     partyName:'ООО Переработка',partyInn:'1234567890'}))
@@ -226,7 +228,7 @@ if(selected.includes('chromium')){
 
    await area.getByRole('button',{name:'Журнал',exact:true}).click();
 
-   await area.getByRole('button',{name:'Добавить',exact:false}).click();
+   await area.getByRole('button',{name:'Ручной ввод',exact:true}).click();
    for(const [name,value] of Object.entries({
     date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',quantity:'1000',reference:'Накладная № 42'
    }))await area.locator('input[name="'+name+'"]').fill(value);
@@ -234,7 +236,8 @@ if(selected.includes('chromium')){
    await area.locator('select[name=contract]').selectOption({label:'Д-26-01 · ООО Переработка · версия 1'});
    await area.getByRole('button',{name:'Сохранить операцию'}).click();
    await area.getByText('2026-03-01 · Накладная № 42').waitFor();
-   await area.getByRole('button',{name:'Загрузка документов'}).click();
+   await area.getByRole('button',{name:'Документы'}).click();
+   await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
    await area.locator('summary').getByText('Накладная.pdf',{exact:true}).click();
    await area.getByRole('button',{name:'Открыть связанные операции (1)'}).click();
    await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
@@ -321,7 +324,7 @@ if(selected.includes('chromium')){
    }
    await page.setViewportSize({width:1366,height:850});
    await area.getByRole('button',{name:'Номенклатура',exact:true}).click();
-   await area.getByRole('searchbox').fill('13.92.11.110');
+   await area.getByLabel('ОКПД 2, ТН ВЭД, маркировка или название по ПП № 2414',{exact:true}).fill('13.92.11.110');
    await area.getByRole('button',{name:'Найти в справочнике'}).click();
    await area.getByRole('cell',{name:'13.92.11.110',exact:true}).waitFor();
    for(const [section,type] of [['Поставки','eaeu'],['Экспорт','export'],['Вторсырьё','secondary'],['Утилизация','recycling'],['Платежи','payment']]){
@@ -343,11 +346,11 @@ if(selected.includes('chromium')){
     assert.equal(await card.locator('strong').textContent(),'20 кг');
    }
    assert.equal(await area.getByText('Вывоз по журналу',{exact:true}).count(),0);
-   await area.getByRole('combobox',{name:'Отчётный год'}).selectOption('2027');
-   await area.getByRole('combobox',{name:'Отчётный год'}).locator('xpath=self::*[not(@disabled)]').waitFor();
+   await page.locator('#period').selectOption('2027');
+   await page.locator('#period').locator('xpath=self::*[not(@disabled)]').waitFor();
    await visit(page,'accounting','РОП-Учёт');
-   await area.getByRole('button',{name:'Загрузка документов'}).click();
-   await area.locator('summary').getByText('Договоры',{exact:true}).click();
+   await area.getByRole('button',{name:'Документы'}).click();
+   await area.getByRole('button',{name:'Договоры',exact:true}).click();
    await area.getByRole('button',{name:'Изменить договор'}).click();
    await area.locator('input[name=partyName]').fill('ООО Уточнённая переработка');
    const contractSave=page.waitForResponse(response=>response.url().includes('/api/contract?')&&response.request().method()==='PUT');
@@ -430,7 +433,7 @@ if(selected.includes('chromium')){
    await ogrn.fill('1260199999993');
    await submit.click();
    await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
-   await area.getByRole('button',{name:'Добавить',exact:false}).first().click();
+   await area.getByRole('button',{name:'Ручной ввод',exact:true}).click();
    const form=area.locator('form').first();
    await form.locator('select[name=type]').selectOption('nonEaeu');
    for(const [name,value] of Object.entries({date:'2026-03-04',name:'Одеяла (кроме электрических одеял)',

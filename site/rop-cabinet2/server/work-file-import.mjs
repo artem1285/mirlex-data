@@ -1,6 +1,6 @@
 import {workingRopClassification} from '../core/working-rop-classification.mjs';
 import {validJournalSourceLine} from '../staging/work-account.mjs';
-import {duplicatesJournalPayment} from './accounting-nomenclature.mjs';
+import {duplicatesJournalPayment,insertJournalNomenclature,journalNomenclature} from './accounting-nomenclature.mjs';
 import {workingSourceGuard} from '../core/pp1990-working-journal.mjs';
 import {draftXlsx} from '../core/draft-xlsx.mjs';
 import {createHash,createHmac,randomBytes,randomUUID} from 'node:crypto';
@@ -330,6 +330,8 @@ export async function saveJournalImport(pool,{organizationId,year,version,subjec
  const result=await pool.query(`with updated as (
   update mirlex2_demo_scenario set operations=operations || $2::jsonb,version=version+1
    where organization_id=$1 and version=$3 returning version
+ ), positions as (
+  ${insertJournalNomenclature('$10')}
  ), original as (
   insert into mirlex2_act_original(organization_id,report_year,document_id,version,file_name,mime_type,sha256,content,created_by)
    select $1,$4,$5,1,$6,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',$7,$8,$9
@@ -337,6 +339,6 @@ export async function saveJournalImport(pool,{organizationId,year,version,subjec
  ) insert into mirlex2_operation_history(organization_id,operation_id,version,snapshot)
    select $1,(snapshot->>'id')::uuid,updated.version,snapshot
    from updated cross join original cross join jsonb_array_elements($2::jsonb) as entries(snapshot)`,
-  [organizationId,JSON.stringify(snapshots),version,year,documentId,file.name,sha256,file.buffer,subjectId]);
+  [organizationId,JSON.stringify(snapshots),version,year,documentId,file.name,sha256,file.buffer,subjectId,JSON.stringify(journalNomenclature(snapshots))]);
  return result.rowCount;
 }
