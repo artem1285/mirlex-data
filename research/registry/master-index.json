@@ -1479,6 +1479,17 @@
       "source_radar": "Жёсткий радар",
       "case_id": "А60-19410/2025",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-14-dvos-rpn-oro-change-25x-letter.json",
+      "cards": 1,
+      "existing_id": "IND-NVOSPAY-001",
+      "ids": [
+        "IND-NVOSPAY-001"
+      ],
+      "status": "RESEARCH_ONLY_PRIMARY_LETTER_TEXT_VERIFIED_ENGINE_LIVE_PENDING",
+      "source_radar": "Жёсткий радар",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
