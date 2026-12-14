@@ -785,6 +785,12 @@
       "id": "ECO-2026-FZ-357-ROPFEE-USE",
       "path": "eco-changes/registry/ECO-2026-FZ-357-ROPFEE-USE.json",
       "status": "VERIFIED_RESEARCH_ONLY"
+    },
+    {
+      "id": "ECO-2026-MPR-528-NDV-2027",
+      "path": "eco-changes/registry/ECO-2026-MPR-528-NDV-2027.json",
+      "status": "VERIFIED_RESEARCH_ONLY",
+      "engine_knowledge": "engine/knowledge/eco-2026-mpr-528-ndv-2027.json"
     }
   ],
   "index_repair_note": "Index synchronized with existing eco-changes registry and signals; status does not imply legal verification or expert activation."
