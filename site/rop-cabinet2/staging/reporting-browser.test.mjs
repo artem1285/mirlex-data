@@ -51,8 +51,8 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
  const cookie=(await page.context().cookies()).find(item=>item.name==='mirlex_demo');
  assert.ok(cookie?.value);
  async function entry(type,{date='2026-03-04',quantity='1200',reference='Источник '+type,original}={}){
-  const manual=button('Ручной ввод');
-  await (await manual.count()?manual:button('＋ Добавить')).click();
+  const add=button('＋ Добавить');
+  await (await add.count()?add:button('Ручной ввод')).click();
   await area.locator('select[name=type]').selectOption(type);
   const [code,name]=entries[type]??['',type];
   await fill({date,quantity,reference,code,name});
@@ -267,7 +267,7 @@ test('Mixed browser organization exports reviewed applications, release security
   await tab('Утилизация');
   const recycled=await app.entry('recycling',{quantity:'100',original:doc.id});
   await tab('Платежи');
-  const payment=await app.entry('payment',{quantity:'101.05',reference:'Поручение № 87',original:doc.id});
+  const payment=await app.entry('payment',{quantity:'101,05',reference:'Поручение № 87',original:doc.id});
   await tab('Журнал');
   await app.button('Импорт Excel').click();
   const importBox=app.area.locator('.mx-journal-import');
@@ -277,13 +277,12 @@ test('Mixed browser organization exports reviewed applications, release security
     headings,['production','2026-03-05',goods,entries.production[0],'150','Накладная из XLSX','1'],
     ['production','2026-03-05',goods,entries.production[0],'150','Накладная из XLSX','2']
    ]}])});
-  await app.button('Предпросмотр',importBox).click();
   await app.button('Внести в журнал (2)',importBox).click();
   await app.page.getByText('Импортировано операций: 2.',{exact:true}).waitFor();
   const data=await app.state();
   const imports=data.state.operations.filter(op=>op.importedFromWorkbook);
   assert.equal(imports.length,2);
-  assert.equal(data.nomenclature[0].code,production.code);
+  assert.ok(data.nomenclature.some(position=>position.code===production.code&&position.type==='production'&&position.name===production.name));
   assert.equal(data.record.exportKg,'0');
   assert.equal(data.calculation.recycledKg,'0');
   const organizationId=app.owner,organization=data.profile;
@@ -388,7 +387,8 @@ test('Mixed browser organization exports reviewed applications, release security
   // Editing a catalogue card does not retroactively alter the journal line.
   await app.go('accounting');
   await tab('Номенклатура');
-  await app.button('Изменить позицию').click();
+  const productionCard=app.area.locator('article').filter({hasText:production.name}).filter({hasText:'Код: '+production.code});
+  await app.button('Изменить позицию',productionCard).click();
   await app.fill({code:'13.92.11.120'});
   await app.button('Сохранить позицию').click();
   await app.area.getByText(/Код: 13\.92\.11\.120/).waitFor();

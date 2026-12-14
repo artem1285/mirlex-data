@@ -152,7 +152,9 @@ export function validJournalSourceLine(line){
 
 const importTypes=['eaeu','nonEaeu'];
 function journalCodes(input){
- const code=input.code.trim();
+ let code=input.code.trim();
+ if((input.type==='production'||input.type==='packaging')&&/^\d{6,9}$/.test(code))
+  code=[code.slice(0,2),code.slice(2,4),code.slice(4,6),code.slice(6)].filter(Boolean).join('.');
  const declared=(input.packagingMark??'').trim().toUpperCase();
  // Older clients used CODE/NUMBER in the code column. Store it separately.
  if(importTypes.includes(input.type)&&!declared&&materialMark.test(code.toUpperCase()))

@@ -42,7 +42,13 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await area.locator('input[name=quantity]').waitFor();
   assert.equal(await area.getByLabel('Показать архивные операции').count(),0);
   const production={name:'Контрольный товар',code:'13.92.11.110',date:'2026-03-04',quantity:'120',reference:'Запись 1'};
-  await fill(production);
+  await fill({...production,code:'139211110'});
+  assert.equal(await area.getByLabel('Код ОКПД 2',{exact:true}).inputValue(),production.code);
+  const mass=area.getByLabel('Фактическая масса, кг',{exact:true});
+  assert.equal(await mass.getAttribute('type'),'text');
+  await mass.fill('120,5');
+  assert.equal(await mass.evaluate(input=>input.checkValidity()),false);
+  await mass.fill(production.quantity);
   await snapshot('manual');
   await button('Сохранить операцию').click();
   await button('Журнал (1)').waitFor();
@@ -51,7 +57,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Импорт Excel').click();
   const header=['Вид операции','Дата','Наименование','Код','Количество','Документ'];
   const original=draftXlsx([{name:'Журнал',rows:[header,
-   ['production','2026-03-05',production.name,production.code,'120','Запись 2'],
+   ['production','2026-03-05',production.name,'139211110','120','Запись 2'],
    ['production','2026-03-06','Вторая позиция',production.code,'200','Запись 3']]}]);
   await area.getByLabel('Книга Excel (.xlsx)').setInputFiles({name:'Учёт.xlsx',
    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:original});
@@ -67,6 +73,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Внести в журнал (2)').click();
   await button('Журнал (3)').waitFor();
   assert.equal((await state()).nomenclature.length,2);
+  assert.equal((await state()).state.operations.find(op=>op.reference==='Запись 2').code,production.code);
   await snapshot('journal');
   const journal=await area.getByRole('link',{name:'Экспорт Excel'}).getAttribute('href');
   const exported=await page.request.get(new URL(journal,base).href);

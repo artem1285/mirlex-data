@@ -249,7 +249,6 @@ test('Organization through all eight accounting tabs, persisted operations and r
   ]}]);
   await area.getByLabel('Книга Excel (.xlsx)').setInputFiles(file('Дубль.xlsx',
    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',imported));
-  await button('Предпросмотр').click();
   await area.getByText('Платёжный документ уже внесён.',{exact:true}).waitFor();
   assert.equal(await area.getByRole('button',{name:/^Внести в журнал/}).count(),0);
   await go('calculation');

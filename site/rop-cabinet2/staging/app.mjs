@@ -1656,18 +1656,43 @@ function operationEditor(entry,allowed,cancel){
  void syncActs();
  const sourceLine=requisite('Номер строки первичного документа','sourceLine',entry?.sourceLine??'',{maxLength:40,required:false});
  sourceLine.querySelector('input').readOnly=entry?.importedFromWorkbook===true;
- const quantity=field('Количество, кг или руб. для платежа','quantity',entry?.quantity??'','number');
+ const quantity=field('Фактическая масса, кг','quantity',entry?.quantity??'');
  const quantityInput=quantity.querySelector('input');
  const updateQuantityUnit=()=>{
   const payment=select.value==='payment';
-  quantityInput.step=payment?0.01:1;
-  quantityInput.min=payment?0.01:1;
-  quantityInput.max=payment?99999999.99:99999999;
+  quantity.firstChild.textContent=payment?'Сумма платежа, руб.':'Фактическая масса, кг';
+  quantityInput.inputMode=payment?'decimal':'numeric';
+  quantityInput.maxLength=payment?11:8;
+  quantityInput.pattern=payment?'[0-9]{1,8}(?:[.,][0-9]{1,2})?':'[1-9][0-9]{0,7}';
+  quantityInput.title=payment?'Введите сумму в рублях с точностью до копеек.':'Введите от 1 до 99 999 999 целых килограммов.';
  };
  select.addEventListener('change',updateQuantityUnit);
  updateQuantityUnit();
  const legacyMark=/^[A-Z-]{1,10}\/[0-9]{1,2}$/i.test(entry?.code??'');
  const code=field('Код ОКПД 2 / ТН ВЭД','code',legacyMark?'':entry?.code??'');
+ const codeInput=code.querySelector('input');
+ const syncCodeFormat=()=>{
+  const imported=['eaeu','nonEaeu'].includes(select.value);
+  const domestic=['production','packaging'].includes(select.value);
+  code.firstChild.textContent=imported?'Код ТН ВЭД ЕАЭС':domestic?'Код ОКПД 2':'Код ОКПД 2 / ТН ВЭД';
+  codeInput.inputMode=imported||domestic?'numeric':'text';
+ };
+ codeInput.addEventListener('input',()=>{
+  const imported=['eaeu','nonEaeu'].includes(select.value);
+  if(!imported&&!['production','packaging'].includes(select.value))return;
+  const before=codeInput.value.slice(0,codeInput.selectionStart).replace(/\D/g,'').length;
+  const digits=codeInput.value.replace(/\D/g,'').slice(0,imported?10:9);
+  const formatted=imported?digits:[digits.slice(0,2),digits.slice(2,4),digits.slice(4,6),digits.slice(6)].filter(Boolean).join('.');
+  if(formatted===codeInput.value)return;
+  codeInput.value=formatted;
+  let caret=0,passed=0;
+  while(caret<formatted.length&&passed<before){
+   if(formatted[caret]!=='.')passed++;
+   caret++;
+  }
+  codeInput.setSelectionRange(caret,caret);
+ });
+ syncCodeFormat();
  const packaging=field('Маркировка импортной упаковки','packagingMark',entry?.packagingMark??(legacyMark?entry.code:''));
  packaging.querySelector('input').required=false;
  const ropResult=node('div');ropResult.setAttribute('aria-live','polite');
@@ -1856,6 +1881,7 @@ function operationEditor(entry,allowed,cancel){
   submit.disabled=true;
   try{
    const values=Object.fromEntries(new FormData(form));
+   if(values.type==='payment')values.quantity=values.quantity.replace(',','.');
    const link=parseContract(values.contract);
    const securityOriginal=security.disabled?undefined:parseContract(values.securityOriginal);
    const linkedAct=recyclingAct.disabled?undefined:parseContract(values.recyclingAct);
@@ -1896,11 +1922,12 @@ function operationEditor(entry,allowed,cancel){
   const material=imported?materials?.[Number(packageGroup.value)-1]:null;
   packaging.hidden=!imported||Boolean(material);
   form.elements.packagingMark.disabled=packaging.hidden;
-  form.elements.code.inputMode=imported?'numeric':'text';
+  syncCodeFormat();
   if(imported&&!form.elements.packagingMark.value)form.elements.code.pattern='[0-9]{10}';
   else form.elements.code.removeAttribute('pattern');
   ropResult.replaceChildren();
   if(!accountingTypes['Поставки'].includes(type))return;
+  if(!form.elements.name.value.trim()&&!codeInput.value&&!form.elements.packagingMark.value&&!material)return;
   timer=setTimeout(async()=>{
    try{
     const {classification}=await request(endpoint('rop-classification'),'POST',{type,name:form.elements.name.value,
@@ -2131,7 +2158,7 @@ function workingAccounting({profile,state},children){
  if(accountSection==='Журнал'){
   const savedLabel='Журнал ('+state.operations.filter(op=>!op.archived).length+')';
   const panes={'Ручной ввод':'manual','Импорт Excel':'import',[savedLabel]:'saved'};
-  children.push(node('h3','Журнал операций'),node('p','Вводите операции вручную, импортируйте Excel и проверяйте сохранённые записи за выбранный год.'),
+  children.push(node('h3','Журнал операций'),node('p','Вносите операции вручную или загружайте Excel. MIRLEX автоматически проверяет принадлежность товаров и упаковки к РОП и использует сохранённые сведения для расчёта обязательств.'),
    pills('Подразделы журнала',Object.keys(panes),Object.keys(panes).find(label=>panes[label]===journalTab),
     label=>{journalTab=panes[label];journalSourceSelection=null;}));
   if(journalTab==='import')return [...children,journalImport()];
