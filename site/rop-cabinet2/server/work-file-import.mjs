@@ -202,13 +202,13 @@ function docxText(bytes){
  return lines.join('\n');
 }
 
-export async function readOrganizationCard({extension,buffer}){
- if(extension==='docx'){
-  const xml=await checkZip(buffer,'word/document.xml',{readRequired:true});
-  return recognizeOrganizationText(docxText(xml));
- }
+export async function readWordText({extension,buffer}){
+ if(extension==='docx')return docxText(await checkZip(buffer,'word/document.xml',{readRequired:true}));
  if(!buffer.subarray(0,8).equals(Buffer.from('d0cf11e0a1b11ae1','hex')))throw Error('Invalid DOC');
- return recognizeOrganizationText((await new WordExtractor().extract(buffer)).getBody());
+ return (await new WordExtractor().extract(buffer)).getBody();
+}
+export async function readOrganizationCard(file){
+ return recognizeOrganizationText(await readWordText(file));
 }
 
 export const operationLabels={production:'Производство товаров',packaging:'Производство упаковки',eaeu:'Поставка из ЕАЭС',
@@ -319,8 +319,8 @@ export async function prepareJournalImport(buffer,{profile,operations,year,opera
 
 const digest=buffer=>createHash('sha256').update(buffer).digest('hex');
 
-export function journalProof(file,organizationId,year,version,mapping={},edits={}){
- return createHmac('sha256',secret).update(JSON.stringify([organizationId,year,version,file.name,digest(file.buffer),mapping,edits])).digest('hex');
+export function journalProof(file,organizationId,year,version,mapping={},edits={},scope=null){
+ return createHmac('sha256',secret).update(JSON.stringify([organizationId,year,version,file.name,digest(file.buffer),mapping,edits,scope])).digest('hex');
 }
 
 export async function saveJournalImport(pool,{organizationId,year,version,subjectId,file,rows}){

@@ -1,9 +1,10 @@
+import {specializedTypes,exportSpecializedLedger} from '../server/specialized-accounting.mjs';
 import {workingRopClassification} from '../core/working-rop-classification.mjs';
 import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
 import {duplicatesJournalPayment,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
-import {parseOrganizationCard} from '../server/word-import-worker.mjs';
+import {parseActWord,parseOrganizationCard} from '../server/word-import-worker.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {duplicatesWorkingSource,workingSourceGuard} from '../core/pp1990-working-journal.mjs';
@@ -289,6 +290,16 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     'Content-Disposition':'attachment; filename="mirlex-journal.xlsx"','Cache-Control':'no-store'});
    return res.end(journalTemplate());
   }
+  if(working&&url.pathname==='/api/specialized-ledger'&&req.method==='GET'){
+   const scope=url.searchParams.get('scope'),types=Object.hasOwn(specializedTypes,scope)?specializedTypes[scope]:null;
+   if(!types)throw blocked('INVALID_INPUT',422);
+   const ids=url.searchParams.get('ids')?.split(',');
+   const operations=workingPeriod(state,year).filter(op=>types.includes(op.type)&&(!ids||ids.includes(op.id)));
+   if(ids&&operations.length!==new Set(ids).size)throw blocked('INVALID_INPUT',422);
+   res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'Content-Disposition':'attachment; filename="mirlex-'+scope+'-'+year+'.xlsx"','Cache-Control':'no-store'});
+   return res.end(exportSpecializedLedger(operations));
+  }
   if(working&&url.pathname==='/api/journal-import'&&req.method==='POST'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    const data=await body(req,importBodyLimit);
@@ -299,8 +310,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      Object.keys(mapping).length>12||Object.keys(edits).length>500||
      Object.values(mapping).some(value=>!value||typeof value!=='object'||!value.columns||Array.isArray(value.columns)||typeof value.columns!=='object'))
     throw blocked('INVALID_JOURNAL_MAPPING',422);
+   const scope=url.searchParams.get('scope');
+   if(scope!==null&&!Object.hasOwn(specializedTypes,scope))throw blocked('INVALID_INPUT',422);
+   const types=scope?specializedTypes[scope]:null;
    const layouts=[];
-   const proof=journalProof(file,organizationId,year,state.version,mapping,edits);
+   const proof=journalProof(file,organizationId,year,state.version,mapping,edits,scope);
    if(data.proof!==undefined&&data.proof!==proof)throw blocked('STATE_CONFLICT',409);
    const profile=workingProfile(organizationId,state);
    let rows;
@@ -308,6 +322,12 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    catch(error){
     if(error instanceof WorkbookImportError)return reply(res,422,{reason:error.reason,...error.context});
     throw blocked('INVALID_JOURNAL_FILE',422);
+   }
+   if(types)for(const row of rows){
+    if(row.operation&&!types.includes(row.operation.type)){
+     delete row.operation;
+     row.error='Вид операции не относится к этой вкладке.';
+    }
    }
    const valid=rows.filter(row=>row.operation).length;
    const invalid=rows.filter(row=>row.input&&!row.operation).length;
@@ -424,6 +444,13 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      throw blocked(restoring?'INVALID_PACKAGING_PARENT':'PACKAGING_HAS_LINKED_ROWS',422);
    }
    if(restoring){
+    for(const entry of changes.values()){
+     if(entry.type!=='export'||!entry.sourceOperationId)continue;
+     const source=nextPeriod.get(entry.sourceOperationId);
+     const used=[...nextPeriod.values()].filter(op=>!op.archived&&op.type==='export'&&op.sourceOperationId===entry.sourceOperationId)
+      .reduce((sum,op)=>sum+BigInt(op.quantity),0n);
+     if(!source||source.archived||used>BigInt(source.quantity))throw blocked('EXPORT_SOURCE_MASS_EXCEEDED',422);
+    }
     const guard=workingSourceGuard(period);
     const payments=state.operations.filter(op=>op.type==='payment'&&!op.archived);
     for(const entry of changes.values()){
@@ -540,6 +567,25 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(existing.sourceLine)op.sourceLine=existing.sourceLine;
     else delete op.sourceLine;
    }
+   if(edit.archive!==true&&op.type==='export'){
+    for(const [key,max] of [['destinationCountry',80],['exportThirdParty',150]]){
+     const value=edit[key]??existing?.[key];
+     if(value!=null&&(typeof value!=='string'||value.trim().length>max||/[\p{Cc}]/u.test(value)))
+      throw blocked('INVALID_EXPORT_DETAILS',422);
+     if(value?.trim())op[key]=value.trim();
+    }
+    const kind=edit.exportKind??existing?.exportKind;
+    if(kind&&!['goods','packaging'].includes(kind))throw blocked('INVALID_EXPORT_DETAILS',422);
+    const source=period.find(item=>item.id===op.sourceOperationId);
+    if(source){
+     const expected=source.type==='packaging'||source.packagingMark||source.code.includes('/')?'packaging':'goods';
+     if(kind&&kind!==expected)throw blocked('INVALID_EXPORT_DETAILS',422);
+     const used=period.filter(item=>item.id!==id&&!item.archived&&item.type==='export'&&item.sourceOperationId===source.id)
+      .reduce((sum,item)=>sum+BigInt(item.quantity),0n);
+     if(used+BigInt(op.quantity)>BigInt(source.quantity))throw blocked('EXPORT_SOURCE_MASS_EXCEEDED',422);
+     op.exportKind=expected;
+    }else if(kind)op.exportKind=kind;
+   }
    const snapshot={...op,id};
    if(duplicatesJournalPayment(snapshot,state.operations))throw blocked('DUPLICATE_PAYMENT',422);
    if(!snapshot.archived&&duplicatesWorkingSource(snapshot,workingPeriod(state,year)))
@@ -625,10 +671,12 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(!working)return scenarioContext(organizationId,kind,state);
    const scope={pool,organizationId,year,operations:workingPeriod(state,year)};
    const [payments,evidence]=await Promise.all([loadWorkingPayments(scope),loadWorkingEvidence(scope)]);
-   return workContext(organizationId,state,payments,evidence,year);
+   const context=workContext(organizationId,state,payments,evidence,year);
+   return {...context,confirmedPaymentIds:context.calculation.paymentBalance?.status==='RECONCILED'?
+    [...new Set(payments.filter(item=>item.verified===true&&item.accountingReconciled===true).map(item=>item.operationId))]:[]};
   };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&['/api/operation','/api/journal-status'].includes(url.pathname)&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind}=await context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind,confirmedPaymentIds}=await context();
    const {rows:history}=await pool.query(`select report_id,version,created_at,
     case when split_part(report_id,':',1) in ('PP741_APP2','PP1990_APP2') then body#>>'{journalSources,0,reference}' end as shipment_reference
     from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc`,[organizationId,year]);
@@ -637,11 +685,18 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
    const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,confirmedPaymentIds,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
+  }
+  if(working&&url.pathname==='/api/act-word-preview'&&req.method==='POST'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   const file=importFile(await body(req,importBodyLimit),['doc','docx']);
+   if(!file)throw blocked('INVALID_WORD_CARD',422);
+   try{return reply(res,200,await parseActWord(file));}
+   catch(error){throw blocked(error.message==='WORD_IMPORT_BUSY'?'WORD_IMPORT_BUSY':'INVALID_WORD_CARD',error.message==='WORD_IMPORT_BUSY'?503:422);}
   }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
    const actId=url.searchParams.get('id');
@@ -655,6 +710,17 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     [organizationId,String(year),actId,version]);
     if(!saved)throw blocked('DOCUMENT_NOT_FOUND',404);
     return sendReport(res,exportAct762Intake(saved,format),{preview:url.searchParams.get('preview')==='1'});
+   }
+   if(url.searchParams.get('rollup')==='1'){
+    const {rows:[totals]}=await pool.query(`with latest as (
+     select distinct on (act_id) act_id,snapshot from mirlex2_act_intake
+      where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 order by act_id,version desc
+     )
+     select (select count(*)::int from latest) as count,
+      coalesce(sum((item->>'acceptedKg')::numeric),0)::text as "technicalKg"
+      from latest cross join jsonb_array_elements(snapshot#>'{act,sites}') site
+       cross join jsonb_array_elements(site->'rows') item`,[organizationId,String(year)]);
+    return reply(res,200,totals);
    }
    if(url.searchParams.get('summary')==='1'){
     const {rows}=await pool.query(`select distinct on (act_id) act_id as id,version,
