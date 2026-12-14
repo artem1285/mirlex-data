@@ -1,0 +1,11 @@
+{
+  "id": "ECO-2026-MPR-16912-GROUNDWATER-ACCOUNT",
+  "knowledge_type": "RESEARCH_ONLY",
+  "source_card": "eco-changes/registry/ECO-2026-MPR-16912-GROUNDWATER-ACCOUNT.json",
+  "source_url": "https://www.garant.ru/products/ipo/prime/doc/415319085/",
+  "legal_status": "OFFICIAL_AGENCY_EXPLANATION_NON_NORMATIVE",
+  "expert_activation": false,
+  "findings": "Порядок №311 с 01.09.2026 прямо регулирует учет забора из поверхностных, не подземных вод. Однако п.1.8 указаний Росстата к 2-ТП (водхоз) отсылает для первичного учета к формам №311; приложение №1 содержит рекомендуемый журнал при учете средствами измерений.",
+  "scope": "Водопользователи, добывающие подземную воду, респонденты 2-ТП (водхоз)",
+  "verification_gap": "Оригинал на официальном сайте ведомства непосредственно не получен"
+}
