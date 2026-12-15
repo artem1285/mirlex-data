@@ -162,7 +162,7 @@ test('Authenticated HTTP scopes records, originals, drafts and expired sessions'
   version:(await state(a)).state.version}),200)).state.operations[0];
  const contract=await json(await send('contract',a,'PUT',{number:'Т-1',date:'2026-01-01',start:'2026-01-01',end:'2026-12-31',
   partyName:'Испытатель',partyInn:'1234567890',version:0}),201);
- const card=await json(await send('nomenclature',a,'PUT',{type:'production',code:'13.92.11.110',name:'Одеяла',version:0}),201);
+ const card=await json(await send('nomenclature',a,'PUT',{type:'production',code:'13.92.11.120',name:'Отдельная позиция номенклатуры',version:0}),201);
  const saved=await json(await send('report?form=PP741_APP1',a,'POST'),201);
  for(const route of ['document?id='+original.documentId+'&version=1','operation-history?id='+op.id,'contract?id='+contract.id])
   assert.equal((await send(route,b)).status,404,route);
