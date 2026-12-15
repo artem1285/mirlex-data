@@ -31,7 +31,14 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
    }
    await page.setViewportSize({width:1366,height:900});
   }
-  const state=(year=2026)=>page.request.get(base+'/api/state?scenario=training&year='+year).then(res=>res.json());
+  const state=async(year=2026)=>{
+   const {status,value}=await page.evaluate(async year=>{
+    const response=await fetch('/api/state?scenario=training&year='+year);
+    return {status:response.status,value:await response.json()};
+   },year);
+   assert.equal(status,200,'Не удалось прочитать состояние той же браузерной сессии: '+(value.reason??''));
+   return value;
+  };
   await fill({name:'ООО Учебный журнал',inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',address:'Тестовый офис',preparerName:'Эколог'});
   await area.locator('input[value=production]').check();
   await button('Сохранить и перейти к учёту').click();
@@ -50,9 +57,15 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal(await mass.evaluate(input=>input.checkValidity()),false);
   await mass.fill(production.quantity);
   await snapshot('manual');
+  const firstOperation=page.waitForResponse(response=>response.request().method()==='PUT'&&
+   new URL(response.url()).pathname==='/api/operation');
   await button('Сохранить операцию').click();
+  const saved=await firstOperation;
+  assert.equal(saved.status(),200,await saved.text());
   await button('Журнал (1)').waitFor();
-  assert.equal((await state()).nomenclature[0].name,production.name);
+  const firstState=await state();
+  assert.ok(firstState.nomenclature.some(item=>item.type==='production'&&item.code===production.code&&item.name===production.name),
+   'Журнал должен пополнить номенклатуру исходным наименованием и кодом товара');
 
   await button('Ручной ввод').click();
   await fill(production);
@@ -139,6 +152,16 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await area.locator('summary').getByText('Оригинал.pdf',{exact:true}).click();
   await button('Открыть связанные операции (1)').waitFor();
   await snapshot('documents-register');
+  await button('Журнал').click();
+  await button('Ручной ввод').click();
+  await area.locator('select[name=documentId]').selectOption(document.id);
+  assert.equal(await area.locator('input[name=reference]').inputValue(),production.reference);
+  await fill({reference:'Реквизиты уточнены вручную'});
+  await area.locator('select[name=documentId]').selectOption('');
+  assert.equal(await area.locator('input[name=reference]').inputValue(),'Реквизиты уточнены вручную');
+  await button('Отмена').click();
+  await button('Документы').click();
+
   await button('Договоры').click();
   await button('Добавить договор').waitFor();
   await snapshot('contracts');
@@ -218,5 +241,68 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal((await distinctHistory.json()).history[0].snapshot.distinctOperationReason,reason);
 
 
+
+  await page.locator('[data-section=organization]').click();
+  await area.locator('input[value=eaeu]').check();
+  await button('Сохранить и перейти к учёту').click();
+  await button('Ручной ввод').click();
+  await area.locator('select[name=type]').selectOption('eaeu');
+  const before=await state();
+  await fill({name:'Товар с комплектом упаковки',code:'6301100000',date:'2026-03-05',quantity:'120',reference:'Комплект № 14'});
+  await area.locator('summary').getByText('Упаковка',{exact:true}).click();
+  await area.locator('select[name=packagingGroup] option').filter({hasText:'Полипропилен'}).waitFor({state:'attached'});
+  await area.getByText('Материалы упаковки до сохранения операции',{exact:true}).click();
+  const panel=area.getByText('Материалы упаковки до сохранения операции',{exact:true}).locator('..');
+  const fieldset=panel.locator('fieldset');
+  async function material(materialName,mark,kg){
+   await panel.getByRole('button',{name:'Добавить упаковку',exact:true}).click();
+   const select=fieldset.getByLabel('Материал и группа по ПП № 2414');
+   const option=await select.locator('option').filter({hasText:materialName}).first().getAttribute('value');
+   await select.selectOption(option);
+   await fieldset.getByLabel('Справочная маркировка').selectOption(mark);
+   await fieldset.getByLabel('Масса материала, кг').fill(kg);
+   await fieldset.getByLabel('Фактическая маркировка', {exact:false}).fill(mark);
+   await fieldset.getByRole('button',{name:'Сохранить упаковку',exact:true}).click();
+   assert.equal(await fieldset.isVisible(),false);
+  }
+  await material('Полипропилен','PP/5','40');
+  await material('Полиэтилен высокой плотности','HDPE/2','8');
+  await panel.getByText('Общая масса упаковки: 48 кг',{exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Редактировать',exact:true}).first().click();
+  await fieldset.getByLabel('Масса материала, кг').fill('400');
+  await fieldset.getByRole('button',{name:'Отмена',exact:true}).click();
+  await panel.getByText('Общая масса упаковки: 48 кг',{exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Удалить',exact:true}).last().click();
+  await panel.getByText('Общая масса упаковки: 40 кг',{exact:true}).waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await panel.getByRole('button',{name:'Очистить',exact:true}).click();
+  await panel.getByText('Общая масса упаковки: 0 кг',{exact:true}).waitFor();
+  await material('Полипропилен','PP/5','40');
+  await material('Полиэтилен высокой плотности','HDPE/2','8');
+  const rejected=await page.evaluate(async({version,organizationId})=>{
+   const {materials}=await (await fetch('/api/packaging-materials?scenario=training&year=2026')).json();
+   const materialIndex=materials.findIndex(row=>row.markings.includes('PP')&&row.codes.includes('5'));
+   const material=materials[materialIndex];
+   const row={materialIndex,materialName:material.name,materialGroup:material.group,
+    referenceMarking:'PP/5',actualMarking:'PP/5',quantity:'40'};
+   const response=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',
+    headers:{'Content-Type':'application/json','X-Mirlex-Organization':organizationId},
+    body:JSON.stringify({version,type:'eaeu',date:'2026-03-05',quantity:'120',code:'6301100000',
+     name:'Операция с ошибкой упаковки',reference:'Недопустимый комплект',packagingRows:[row,{...row,quantity:'0'}]})});
+   return {status:response.status,reason:(await response.json()).reason};
+  },{version:before.state.version,organizationId:before.profile.id});
+  assert.deepEqual(rejected,{status:422,reason:'PACKAGING_MARKING_CONFLICT'});
+  assert.deepEqual((await state()).state.operations,before.state.operations);
+  assert.equal((await state()).state.version,before.state.version);
+  await snapshot('journal-draft-packaging');
+  await button('Сохранить операцию').evaluate(control=>{control.click();control.click();});
+  await button('Журнал (7)').waitFor();
+  const packed=await state();
+  const parent=packed.state.operations.find(op=>op.reference==='Комплект № 14'&&!op.packagingParentId);
+  const children=packed.state.operations.filter(op=>op.packagingParentId===parent.id);
+  assert.deepEqual(children.map(child=>[child.actualMarking,child.quantity]).sort(),[['HDPE/2','8'],['PP/5','40']]);
+  assert.equal(Number(packed.massByKind.packagingKg)-Number(before.massByKind.packagingKg),48);
+  await button('Связанные строки упаковки (2)').click();
+  assert.equal(await area.locator('article').count(),2);
  }finally{await browser.close();}
 });

@@ -618,17 +618,47 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      snapshot.distinctOperationReason=reason.trim();
     }
    }
-   const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
+   const batch=[snapshot];
+   if(edit.packagingRows!==undefined){
+    const rows=edit.packagingRows;
+    if(existing||!Array.isArray(rows)||!rows.length||rows.length>41||op.packagingParentId||
+       op.packagingStatus==='none'||op.packagingGroup||op.packagingMark||
+       !['production','eaeu','nonEaeu'].includes(op.type))
+     throw blocked('INVALID_PACKAGING_PARENT',422);
+    const guard=workingSourceGuard([...period,snapshot]);
+    const type=op.type==='production'?'packaging':op.type;
+    const materials=packagingMaterials(),usedMaterials=new Set();
+    for(const row of rows){
+     if(!row||typeof row!=='object'||Array.isArray(row)||!Number.isInteger(row.materialIndex))
+      throw blocked('PACKAGING_MARKING_CONFLICT',422);
+     const material=materials[row.materialIndex];
+     if(!material||material.name!==row.materialName||material.group!==row.materialGroup||usedMaterials.has(row.materialIndex))
+      throw blocked('PACKAGING_MARKING_CONFLICT',422);
+     usedMaterials.add(row.materialIndex);
+     const child=normalizeOperation({type,name:material.name,date:op.date,reference:op.reference,
+      quantity:row.quantity,code:type==='packaging'?row.code:'',
+      ...(type==='packaging'?{}:{packagingMark:row.referenceMarking})},profile,year);
+     if(!child||!normalizePackagingDetails({packagingGroup:material.group,actualMarking:row.actualMarking,
+       materialReference:row.referenceMarking},child)||child.packagingMaterial.name!==material.name)
+      throw blocked('PACKAGING_MARKING_CONFLICT',422);
+     const linked={...child,id:randomUUID(),packagingParentId:id,
+      ...(snapshot.documentId?{documentId:snapshot.documentId}:{}),...(snapshot.contract?{contract:snapshot.contract}:{})};
+     if(!validPackagingParent(linked,snapshot))throw blocked('INVALID_PACKAGING_PARENT',422);
+     if(guard(linked))throw blocked('DUPLICATE_OPERATION_LINE',422);
+     batch.push(linked);
+    }
+   }
+   const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,...batch];
    if(operations.length>journalOperationLimit)throw blocked('OPERATIONS_LIMIT',422);
    const result=await pool.query(`with updated as (
     update mirlex2_demo_scenario set operations=$2::jsonb,version=version+1 where organization_id=$1 and version=$3 returning version
    ), positions as (
-    ${insertJournalNomenclature('$6')}
+    ${insertJournalNomenclature('$5')}
    ) insert into mirlex2_operation_history(organization_id,operation_id,version,snapshot)
-     select $1,$4,version,$5::jsonb from updated`,
-    [organizationId,JSON.stringify(operations),edit.version,id,JSON.stringify(snapshot),
-     JSON.stringify(journalNomenclature(existing?[]:[snapshot]))]);
-   if(result.rowCount!==1)throw blocked('STATE_CONFLICT',409);
+     select $1,(entry->>'id')::uuid,version,entry from updated cross join jsonb_array_elements($4::jsonb) as entry`,
+    [organizationId,JSON.stringify(operations),edit.version,JSON.stringify(batch),
+     JSON.stringify(journalNomenclature(existing?[]:batch))]);
+   if(result.rowCount!==batch.length)throw blocked('STATE_CONFLICT',409);
    state=await loadState();
   }
   if(url.pathname==='/api/state'&&req.method==='PUT'){
