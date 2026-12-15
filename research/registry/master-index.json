@@ -1525,6 +1525,17 @@
       "status": "PRIMARY_AGENCY_LETTER_READBACK_VERIFIED_RESEARCH_ONLY",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-15-air001-pek-source-threshold-letter-52970.json",
+      "cards": 1,
+      "existing_id": "IND-AIR-001",
+      "ids": [
+        "IND-AIR-001"
+      ],
+      "status": "RESEARCH_ONLY_LETTER_READBACK_VERIFIED_EXPERT_APPLICATION_UNTESTED",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
