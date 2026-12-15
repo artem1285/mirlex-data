@@ -35,8 +35,18 @@ export function actWordPreview(text){
   if(input!==null)accepted+=input;
   if(product!==null)products+=product;
  }
- const get=regexp=>paragraphs.map(line=>regexp.exec(line)?.[1]?.trim()).find(Boolean)??'';
- return {paragraphs,rows,acceptedKg:format(accepted),productKg:format(products),
-  fields:{actNumber:get(/акт[^№]{0,80}№\s*([^\s,]+)/iu),
-   actDate:get(/(?:дата акта|дата составления)\s*[:–-]?\s*(\d{4}-\d{2}-\d{2})/iu)}};
+ const candidates=regexp=>paragraphs.map(line=>regexp.exec(line)?.[1]?.trim()).filter(Boolean);
+ const numbers=[...new Set(candidates(/^акт[^№]{0,80}№\s*([^\s,]+)/iu))];
+ const dateTexts=candidates(/^(?:дата акта|дата составления)\s*[:–-]?\s*(\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}\.\d{4})(?![\d.-])/iu);
+ const dates=[...new Set(dateTexts.map(value=>{
+  const iso=value.includes('.')?value.split('.').reverse().join('-'):value;
+  const date=new Date(iso+'T00:00:00Z');
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===iso?iso:null;
+ }))];
+ const warnings=[];
+ if(numbers.length>1)warnings.push('В документе указаны разные номера акта.');
+ if(dates.length>1)warnings.push('В документе указаны разные даты акта.');
+ if(dates.includes(null))warnings.push('Проверьте календарную дату акта.');
+ return {paragraphs,rows,acceptedKg:format(accepted),productKg:format(products),warnings,
+  fields:{actNumber:numbers.length===1?numbers[0]:'',actDate:dates.length===1?dates[0]??'':''}};
 }

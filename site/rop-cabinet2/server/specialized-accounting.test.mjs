@@ -13,6 +13,14 @@ test('Word table preview keeps input and output grams separate',()=>{
  assert.deepEqual(result.fields,{actNumber:'U-10',actDate:'2026-03-01'});
  assert.equal(result.rows.length,7);
 });
+test('Word preview normalizes Russian dates and withholds conflicting act identity',()=>{
+ const draft=actWordPreview('Акт утилизации № И-45\nДата акта: 29.02.2024\nДата составления: 2024-02-29');
+ assert.deepEqual(draft.fields,{actNumber:'И-45',actDate:'2024-02-29'});
+ assert.deepEqual(draft.warnings,[]);
+ const conflicting=actWordPreview('Акт № И-45\nАкт № И-46\nДата акта: 29.02.2025\nДата составления: 2025-03-01');
+ assert.deepEqual(conflicting.fields,{actNumber:'',actDate:''});
+ assert.equal(conflicting.warnings.length,3);
+});
 test('Specialized ledger exports an XLSX archive',()=>{
  assert.equal(exportSpecializedLedger([{type:'payment',quantity:'12.34'}]).subarray(0,2).toString(),'PK');
 });

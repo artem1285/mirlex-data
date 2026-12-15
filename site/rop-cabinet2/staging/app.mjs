@@ -2213,6 +2213,7 @@ function actWordUpload(){
      editor.value=[...data.paragraphs,...data.rows.map(cells=>cells.join('\t'))].join('\n');
      row.append(link('Скачать сохранённый оригинал',fileUrl(original)),
       node('p','Распознанная масса сырья: '+data.acceptedKg+' кг. Масса продукции: '+data.productKg+' кг.'),
+      ...(data.warnings??[]).map(warning=>node('p',warning)),
       node('label','Распознанные реквизиты и строки для сверки',editor),
       node('p','Проверьте реквизиты, площадки и строки. Распознавание не подтверждает акт и не добавляет массу к зачёту.'),
       button('Открыть форму проверки акта',async()=>{
