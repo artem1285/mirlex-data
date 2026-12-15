@@ -248,3 +248,16 @@ test('seeded balances reconcile PP741, 742 and 1990 against an independent contr
   }catch(error){throw Error(JSON.stringify({seed,index,exportKg,creditedCandidate}),{cause:error});}
  }
 });
+
+test('Previously excluded group 40 rows do not enter a calculation until deliberately saved as listed',()=>{
+ const entry={...operation('p40','eaeu','','Другие виды пластмассы'),packagingMark:'OTHER/19',reportYear:2026};
+ const historic=prepare([{...entry,ropStatus:'not_listed'}]);
+ assert.equal(historic.massByKind.packagingKg,'0');
+ assert.deepEqual(historic.calculation.issues,[]);
+ const legacy=prepare([entry]);
+ assert.equal(legacy.massByKind.packagingKg,'0');
+ assert.ok(legacy.calculation.issues.some(issue=>issue.reason==='CLASSIFICATION_REQUIRED'));
+ const confirmed=prepare([{...entry,ropStatus:'listed'}]);
+ assert.equal(confirmed.massByKind.packagingKg,'1000');
+ assert.equal(confirmed.calculation.requiredKgExact,'750');
+});

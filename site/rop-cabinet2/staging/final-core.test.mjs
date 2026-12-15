@@ -278,3 +278,27 @@ test('PostgreSQL: packaging markings and journal restore preserve classification
  assert.deepEqual((await current(other)).state.operations,otherSaved.state.operations);
  assert.equal((await json(await client('operation-history?id='+domesticId),200)).history.length,4);
 });
+
+test('PostgreSQL: group 40 uses one classification across supply Excel, journal and nomenclature',async()=>{
+ const {draftXlsx}=await import('../core/draft-xlsx.mjs');
+ const client=await session();
+ const initial=await setup(client,await current(client),['eaeu'],[]);
+ const material='Другие виды пластмассы';
+ const headers=['Вид операции','Дата','Наименование','Код','Количество','Документ','Маркировка упаковки'];
+ const book={name:'Масса упаковки.xlsx',file:draftXlsx([{name:'Журнал',rows:[headers,
+  ['eaeu','2026-03-04',material,'','100','Накладная № 18','OTHER/19']]}]).toString('base64')};
+ const preview=await json(await client('journal-import?scope=supply','POST',book),200);
+ assert.equal(preview.rows[0].classification.positions[0].group,40);
+ assert.ok(preview.proof);
+ assert.equal((await json(await client('journal-import?scope=supply','POST',{...book,proof:preview.proof}),200)).count,1);
+ const result=await current(client);
+ assert.equal(result.state.version,initial.state.version+1);
+ assert.equal(result.state.operations[0].packagingMark,'OTHER/19');
+ assert.equal(result.state.operations[0].ropStatus,'listed');
+ assert.equal(result.massByKind.packagingKg,'100');
+ assert.equal(result.calculation.requiredKgExact,'75');
+ assert.ok(result.nomenclature.some(item=>item.name===material&&item.code==='OTHER/19'));
+ const ledger=await client('specialized-ledger?scope=supply');
+ assert.equal(ledger.status,200);
+ assert.equal(Buffer.from(await ledger.arrayBuffer()).subarray(0,2).toString(),'PK');
+});

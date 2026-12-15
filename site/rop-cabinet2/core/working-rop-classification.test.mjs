@@ -66,3 +66,22 @@ test('Actual packaging marking remains distinct from its normalized lookup value
  assert.equal(operation.actualMarkingRaw,'other 07');
  assert.equal(operation.packagingMaterial.reference,'O/7');
 });
+
+test('Imported packaging boundaries distinguish material groups and require evidence',()=>{
+ const input={type:'eaeu',name:'Упаковка',code:''};
+ for(const year of [2026,2027]){
+  for(const stamp of ['O/93','OTHER/94'])
+   assert.equal(classify({...input,packagingMark:stamp},year).positions[0].group,44);
+  assert.equal(classify({...input,packagingMark:'PP/8'},year).status,'not_listed');
+  assert.equal(classify({...input,packagingMark:'O/94',packagingGroup:40},year).reason,'PACKAGING_GROUP_MISMATCH');
+  assert.equal(classify(input,year).status,'needs_review');
+  for(const stamp of ['PET/01','PETE/1']){
+   const ambiguous=classify({...input,name:'Полиэтилентерефталат',packagingMark:stamp},year);
+   assert.equal(ambiguous.reason,'AMBIGUOUS_LIST_POSITION');
+   assert.deepEqual(ambiguous.positions.map(row=>row.group),[33,34]);
+   for(const packagingGroup of [33,34])
+    assert.equal(classify({...input,packagingMark:stamp,packagingGroup},year).positions[0].group,packagingGroup);
+  }
+  assert.equal(classify({...input,type:'packaging',packagingMark:'O/8'},year).reason,'IDENTIFIER_REQUIRED');
+ }
+});

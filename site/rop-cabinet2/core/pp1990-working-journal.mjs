@@ -34,7 +34,14 @@ function select(rows,name){
  return rows.length===1?rows[0]:null;
 }
 const tnCandidates=code=>catalog.data.filter(r=>r.section!==3&&r.tnRules?.some(rule=>code.startsWith(rule.codeDigits)));
+// The former catalog omitted these codes. A new classification is used
+// only after the operation is saved with a listed result.
+function needsGroup40Reclassification(entry){
+ return ['eaeu','nonEaeu'].includes(entry.type)&&entry.ropStatus!=='listed'&&
+  /^(?:O|OTHER|-)\s*\/\s*(?:0?[89]|1[0-9])$/i.test((entry.packagingMark??entry.code??'').trim());
+}
 export function classifyWorkingOperation(entry,review=entry.ropStatus?workingRopClassification(entry,entry.reportYear):null){
+ if(needsGroup40Reclassification(entry))return null;
  if(entry.ropStatus){
   if(review?.status!=='listed')return null;
   const match=review.positions[0];
@@ -140,7 +147,9 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  const goodsScope=new Map();
  for(const entry of operations){
   if(!Object.hasOwn(origin,entry.type))continue;
-  const review=entry.ropStatus?workingRopClassification(entry,year):null;
+  const review=needsGroup40Reclassification(entry)?
+   (entry.ropStatus?{status:entry.packagingGroup?'needs_review':'not_listed'}:null):
+   entry.ropStatus?workingRopClassification(entry,year):null;
   const eventOrigin=origin[entry.type];
   const legal=classifyWorkingOperation(entry,review);
   if(!legal){
