@@ -685,6 +685,16 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   assert.equal(packaging.packagingMaterial.reference,'FOR/50');
   assert.equal(packaging.actualMarking,'FOR/50');
   assert.equal(packaging.quantity,'20');
+  await page.locator('[data-section=accounting]').click();
+  await button('Связанные строки упаковки (1)').click();
+  const linkedJournal=area.getByRole('heading',{name:'Операции из выбранного источника'});
+  await linkedJournal.waitFor();
+  await button('Изменить').click();
+  await field('quantity').fill('26');
+  await button('Отмена').click();
+  assert.equal(await field('quantity').count(),0);
+  assert.deepEqual((await readState()).state.operations,after.state.operations);
+
  }finally{
   await browser?.close();
   if(backend?.exitCode===null){const exited=once(backend,'exit');backend.kill();await exited;}
