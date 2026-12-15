@@ -142,5 +142,36 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Договоры').click();
   await button('Добавить договор').waitFor();
   await snapshot('contracts');
+  await button('Журнал').click();
+  const originalOperation=area.locator('article').filter({hasText:'Производство товаров · '+production.name})
+   .filter({hasText:production.date+' · '+production.reference});
+  await originalOperation.getByRole('button',{name:'Изменить',exact:true}).click();
+  const uploadField=area.getByLabel('Новый первичный документ');
+  await uploadField.setInputFiles({name:'Из журнала.pdf',mimeType:'application/pdf',
+   buffer:Buffer.from('%PDF-1.4\n% synthetic replacement\n%%EOF')});
+  await button('Загрузить первичный документ').click();
+  await area.getByText('Оригинал сохранён в реестре и выбран для операции.').waitFor();
+  const uploaded=(await state()).documents.find(file=>file.name==='Из журнала.pdf');
+  assert.equal(await area.locator('select[name=documentId]').inputValue(),uploaded.id);
+  assert.equal(await area.locator('input[name=reference]').inputValue(),production.reference);
+  await snapshot('journal-document-upload');
+  await button('Сохранить операцию').click();
+  await page.getByText('Операция сохранена.').waitFor();
+  assert.equal((await state()).state.operations.find(op=>op.id===operation.id).documentId,uploaded.id);
+  await originalOperation.getByRole('button',{name:'Изменить',exact:true}).click();
+  await area.locator('select[name=documentId]').selectOption('');
+  await button('Сохранить операцию').click();
+  await page.getByText('Операция сохранена.').waitFor();
+  const unlinked=await state();
+  assert.equal(unlinked.state.operations.find(op=>op.id===operation.id).documentId,undefined);
+  assert.ok(unlinked.documents.some(file=>file.id===uploaded.id));
+  const history=await page.request.get(base+'/api/operation-history?scenario=training&year=2026&id='+operation.id);
+  assert.equal(history.status(),200);
+  assert.ok((await history.json()).history.some(item=>item.snapshot.documentId===uploaded.id));
+  await button('Документы').click();
+  await button('Реестр документов').click();
+  await area.getByLabel('Поиск по имени файла').fill('Из журнала');
+  await area.locator('summary').getByText('Из журнала.pdf',{exact:true}).waitFor();
+
  }finally{await browser.close();}
 });

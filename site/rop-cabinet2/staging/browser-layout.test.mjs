@@ -150,41 +150,33 @@ for(const engine of selected){
 }
 
 if(selected.includes('chromium')){
- test('Chromium — масштаб браузера 200% и 400%',{timeout:60000,skip:process.env.MIRLEX_NATIVE_ZOOM==='0'?'Браузер запрещает тестовые расширения':false},async()=>{
+ test('Chromium — масштаб браузера 200% и 400%',{timeout:60000},async()=>{
   const directory=await mkdtemp(join(tmpdir(),'mirlex-cabinet2-zoom-'));
-  let context;
   try{
-   const extension=join(directory,'extension');
-   await mkdir(extension);
-   await writeFile(join(extension,'manifest.json'),JSON.stringify({
-    manifest_version:3,name:'Cabinet layout zoom test',version:'1.0',permissions:['tabs'],
-    background:{service_worker:'zoom.js'}
-   }));
-   await writeFile(join(extension,'zoom.js'),'chrome.runtime.onInstalled.addListener(() => {});');
-   context=await chromium.launchPersistentContext(join(directory,'profile'),{
-    ...launchOptions('chromium'),channel:'chromium',ignoreDefaultArgs:['--disable-extensions'],viewport:{width:1280,height:900},
-    args:['--disable-extensions-except='+extension,'--load-extension='+extension]
-   });
-   const page=context.pages()[0];
-   await page.goto(base);
-   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker',{timeout:12000});
    for(const zoom of [2,4]){
-    await worker.evaluate(async({url,zoom})=>{
-     const [tab]=await chrome.tabs.query({url:url+'*'});
-     await chrome.tabs.setZoom(tab.id,zoom);
-    },{url:base.replace(/\/$/,'')+'/',zoom});
-    const width=1280/zoom;
-    await page.waitForFunction(width=>Math.abs(window.innerWidth-width)<=1,width);
-    for(const [key,title] of sections){
-     await visit(page,key,title);
-     await checkFit(page,width);
-    }
-    await checkHelp(page,page);
+    const profile=join(directory,String(zoom));
+    await mkdir(join(profile,'Default'),{recursive:true});
+    // Chromium stores the native scale as log base 1.2 in the default partition.
+    await writeFile(join(profile,'Default','Preferences'),JSON.stringify({
+     partition:{default_zoom_level:{x:Math.log(zoom)/Math.log(1.2)}}
+    }));
+    const context=await chromium.launchPersistentContext(profile,{
+     ...launchOptions('chromium'),channel:'chromium',viewport:{width:1280,height:900},deviceScaleFactor:1
+    });
+    try{
+     const page=context.pages()[0];
+     await page.goto(base);
+     const width=1280/zoom;
+     await page.waitForFunction(({width,zoom})=>Math.abs(window.innerWidth-width)<=1&&
+      Math.abs(window.devicePixelRatio-zoom)<0.01,{width,zoom});
+     for(const [key,title] of sections){
+      await visit(page,key,title);
+      await checkFit(page,width);
+     }
+     await checkHelp(page,page);
+    }finally{await context.close();}
    }
-  }finally{
-   await context?.close();
-   await rm(directory,{force:true,recursive:true});
-  }
+  }finally{await rm(directory,{force:true,recursive:true});}
  });
 }
 

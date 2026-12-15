@@ -1349,9 +1349,14 @@ function journalImport(scope){
  },scope?{scope}:{});
  return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template'))),panel,styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Используйте значения без формул и при необходимости сопоставьте столбцы. После предпросмотра подтвердите импорт.'));
 }
+const primaryDocumentFormats='.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg';
+async function uploadPrimaryDocument(item,url,organizationId){
+ if(item.size>2*1024*1024)throw Error(stateErrors.INPUT_TOO_LARGE);
+ return request(url,'POST',{file:await readFileAsBase64(item),fileName:item.name,mimeType:item.type},organizationId);
+}
 function primaryDocuments(){
  const file=node('input');
- Object.assign(file,{type:'file',multiple:true,accept:'.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg'});
+ Object.assign(file,{type:'file',multiple:true,accept:primaryDocumentFormats});
  const pending=[],queue=node('ul'),feedback=node('p');
  feedback.setAttribute('role','status');
  const submit=node('button','Сохранить документы');
@@ -1383,10 +1388,7 @@ function primaryDocuments(){
    for(const item of [...pending]){
     if(token!==loading||!form.isConnected)break;
     try{
-     if(item.size>2*1024*1024)throw Error(stateErrors.INPUT_TOO_LARGE);
-     const bytes=await readFileAsBase64(item);
-     if(token!==loading||!form.isConnected)break;
-     const result=await request(url,'POST',{file:bytes,fileName:item.name,mimeType:item.type},organizationId);
+     const result=await uploadPrimaryDocument(item,url,organizationId);
      if(result.reused)reused++;
      saved++;pending.splice(pending.indexOf(item),1);
     }catch(error){errors.push(item.name+' — '+error.message);}
@@ -1639,6 +1641,35 @@ function operationEditor(entry,allowed,cancel){
  select.addEventListener('change',syncActs);
  date.addEventListener('change',syncActs);
  const reference=field('Реквизиты первичного документа','reference',entry?.reference??'');
+ const journalDocumentUpload=[];
+ if(accountSection==='Журнал'){
+  const file=node('input');Object.assign(file,{type:'file',accept:primaryDocumentFormats});
+  const result=node('p');result.setAttribute('role','status');
+  const upload=button('Загрузить первичный документ',async()=>{
+   const selected=file.files[0];
+   if(!selected)return;
+   const scope=current;
+   upload.disabled=file.disabled=submit.disabled=true;
+   try{
+    const {original,reused}=await uploadPrimaryDocument(selected,endpoint('document'),scope.profile.id);
+    if(!file.isConnected||current!==scope)return;
+    const updated=await request(endpoint('state'));
+    if(!file.isConnected||current!==scope)return;
+    current={...scope,documents:updated.documents};
+    if(![...document.options].some(option=>option.value===original.documentId)){
+     const option=node('option',original.fileName);option.value=original.documentId;
+     document.append(option);
+    }
+    document.value=original.documentId;
+    file.value='';
+    result.textContent=reused?'Выбран оригинал из реестра.':'Оригинал сохранён в реестре и выбран для операции.';
+   }catch(error){if(file.isConnected)result.textContent=error.message;}
+   finally{file.disabled=submit.disabled=false;upload.disabled=!file.files.length;}
+  });
+  upload.disabled=true;
+  file.addEventListener('change',()=>{upload.disabled=!file.files.length;result.textContent='';});
+  journalDocumentUpload.push(node('label','Новый первичный документ',file),upload,result);
+ }
  let suggestedReference='',suggestedOriginal='',suggestedContract='';
  recyclingAct.addEventListener('change',()=>{
   const selected=actChoices?.find(act=>act.id+':'+act.version===recyclingAct.value);
@@ -1887,7 +1918,7 @@ function operationEditor(entry,allowed,cancel){
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),date,
   field('Наименование','name',entry?.name??''),code,packaging,ropResult,quantity,
-  reference,sourceLine,node('label','Сохранённый оригинал',document),securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice);
+  reference,sourceLine,node('label','Сохранённый оригинал',document),...journalDocumentUpload,securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
