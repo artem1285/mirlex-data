@@ -329,7 +329,12 @@ if(selected.includes('chromium')){
     await editor.locator('input[name=quantity]').fill('20');
     await editor.locator('input[name=reference]').fill('Синтетический документ');
     await editor.getByRole('button',{name:'Сохранить операцию'}).click();
-    await area.getByText('2026-03-04 · Синтетический документ',{exact:true}).waitFor();
+    if(type==='export'||type==='payment'){
+     const card=area.locator('.mx-registry-entry').filter({hasText:'Синтетический документ'});
+     await card.locator('summary').getByText('04.03.2026',{exact:true}).waitFor();
+     await card.locator('summary').click();
+     await card.getByText('2026-03-04 · Синтетический документ',{exact:true}).waitFor();
+    }else await area.getByText('2026-03-04 · Синтетический документ',{exact:true}).waitFor();
    }
    await visit(page,'overview','Обзор');
    for(const label of ['Экспорт','Утилизировано']){
