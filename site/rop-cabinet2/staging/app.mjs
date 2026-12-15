@@ -1531,6 +1531,12 @@ function catalogSearch(onChoose,readType=()=> 'production',allCodes=false){
  });
  return form;
 }
+async function classifyNomenclature(type,name,code){
+ const packaging=['eaeu','nonEaeu'].includes(type)&&code.includes('/');
+ const {classification}=await request(endpoint('rop-classification'),'POST',{type,name,
+  code:packaging?'':code,packagingMark:packaging?code:''});
+ return ropClassificationView(classification);
+}
 function nomenclature(){
  const editor=node('div');
  const typeNames=['production','packaging','eaeu','nonEaeu'].map(type=>[type,operationLabels[type]]);
@@ -1540,11 +1546,28 @@ function nomenclature(){
   const name=field('Наименование позиции','name',item?.name??'');
   const submit=node('button','Сохранить позицию');
   submit.type='submit';
-  const form=node('form',null,node('label','Тип позиции',type),name,code,submit,
+  const assessment=node('div');assessment.setAttribute('role','status');
+  const form=node('form',null,node('label','Тип позиции',type),name,code,assessment,submit,
    button('Отмена',()=>editor.replaceChildren()));
+  let timer,revision=0;
+  function refreshClassification(){
+   clearTimeout(timer);
+   const requestId=++revision;
+   const enteredName=form.elements.name.value.trim(),enteredCode=form.elements.code.value.trim();
+   assessment.replaceChildren();
+   if(!enteredName||!enteredCode)return;
+   timer=setTimeout(async()=>{
+    try{
+     const result=await classifyNomenclature(type.value,enteredName,enteredCode);
+     if(form.isConnected&&requestId===revision)assessment.replaceChildren(result);
+    }catch(error){if(form.isConnected&&requestId===revision)assessment.textContent=error.message;}
+   },180);
+  }
+  form.addEventListener('input',refreshClassification);
   const search=catalogSearch(candidate=>{
    form.elements.code.value=candidate.code;
    if(!form.elements.name.value.trim())form.elements.name.value=candidate.name;
+   refreshClassification();
   },()=>type.value,true);
   form.addEventListener('submit',async event=>{
    event.preventDefault();
@@ -1557,6 +1580,7 @@ function nomenclature(){
    finally{submit.disabled=false;}
   });
   editor.replaceChildren(form,search);
+  refreshClassification();
  };
  const saved=current.nomenclature??[];
  const query=node('input');query.type='search';
@@ -1575,10 +1599,8 @@ function nomenclature(){
     if(!details.open)return;
     data.replaceChildren(node('p','Проверяем классификацию для '+current.year+' года…'));
     try{
-     const packaging=['eaeu','nonEaeu'].includes(item.type)&&item.code.includes('/');
-     const {classification}=await request(endpoint('rop-classification'),'POST',{type:item.type,name:item.name,
-      code:packaging?'':item.code,packagingMark:packaging?item.code:''});
-     if(details.isConnected)data.replaceChildren(ropClassificationView(classification));
+     const result=await classifyNomenclature(item.type,item.name,item.code);
+     if(details.isConnected)data.replaceChildren(result);
     }catch(error){if(details.isConnected)data.textContent=error.message;}
    });
    return styled('article','mx-card',null,details,node('p','Код: '+item.code+' · '+operationLabels[item.type]),button('Изменить позицию',()=>start(item)));

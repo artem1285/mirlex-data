@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFile} from 'node:fs/promises';
+import {mkdir,readFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {workingJournalBinding} from '../server/pp1990-working-documents.mjs';
 import {formatJournalRubles,paymentKopecksFromJournal} from '../core/pp1990-payment-balance.mjs';
@@ -103,6 +104,24 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await search.fill('13.92.11.110');
   await button('Найти в справочнике').first().click();
   await button('Выбрать').first().click();
+  const editorForm=area.locator('form').filter({has:page.getByRole('button',{name:'Сохранить позицию',exact:true})});
+  await editorForm.getByText('Подпадает под РОП',{exact:true}).waitFor();
+  await editorForm.locator('[name=code]').fill('13');
+  await editorForm.getByText('Требуется уточнение',{exact:true}).waitFor();
+  await editorForm.locator('[name=code]').fill('13.92.11.110');
+  await editorForm.getByText('Подпадает под РОП',{exact:true}).waitFor();
+  assert.equal((await state()).nomenclature.length,0);
+  if(process.env.MIRLEX_SCREENSHOTS){
+   const initialViewport=page.viewportSize();
+   await mkdir(process.env.MIRLEX_SCREENSHOTS,{recursive:true});
+   for(const width of [390,1366]){
+    await page.setViewportSize({width,height:900});
+    await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'nomenclature-classification-'+width+'.png'),fullPage:true});
+   }
+   await page.setViewportSize(initialViewport);
+  }
+
+
   await button('Сохранить позицию').click();
   await page.getByText('Позиция сохранена.').waitFor();
   await button('Изменить позицию').click();

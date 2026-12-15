@@ -31,11 +31,13 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
    }
    await page.setViewportSize({width:1366,height:900});
   }
+  const readInSession=(path,format='json',tab=page)=>tab.evaluate(async({path,format})=>{
+   const response=await fetch(path);
+   return {status:response.status,disposition:response.headers.get('content-disposition'),
+    value:format==='json'?await response.json():Array.from(new Uint8Array(await response.arrayBuffer()))};
+  },{path,format});
   const state=async(year=2026)=>{
-   const {status,value}=await page.evaluate(async year=>{
-    const response=await fetch('/api/state?scenario=training&year='+year);
-    return {status:response.status,value:await response.json()};
-   },year);
+   const {status,value}=await readInSession('/api/state?scenario=training&year='+year);
    assert.equal(status,200,'Не удалось прочитать состояние той же браузерной сессии: '+(value.reason??''));
    return value;
   };
@@ -103,19 +105,20 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal((await state()).state.operations.find(op=>op.reference==='Запись 2').code,production.code);
   await snapshot('journal');
   const journal=await area.getByRole('link',{name:'Экспорт Excel'}).getAttribute('href');
-  const exported=await page.request.get(new URL(journal,base).href);
-  assert.equal(exported.status(),200);
-  assert.equal((await exported.body()).subarray(0,2).toString(),'PK');
+  const exported=await readInSession(journal,'bytes');
+  assert.equal(exported.status,200);
+  assert.equal(Buffer.from(exported.value.slice(0,2)).toString(),'PK');
   const foreign=await browser.newPage();
   await foreign.goto(base);
-  assert.equal((await foreign.request.get(new URL(journal,base).href)).status(),422);
+  assert.equal((await readInSession(journal,'bytes',foreign)).status,422);
   await foreign.close();
   await page.locator('#period').selectOption('2027');
   await button('Журнал (0)').waitFor();
   const next=await area.getByRole('link',{name:'Экспорт Excel'}).getAttribute('href');
-  const empty=await page.request.get(new URL(next,base).href);
-  assert.match(empty.headers()['content-disposition'],/journal-2027/);
-  assert.ok((await empty.body()).length<(await exported.body()).length);
+  const empty=await readInSession(next,'bytes');
+  assert.equal(empty.status,200);
+  assert.match(empty.disposition,/journal-2027/);
+  assert.ok(empty.value.length<exported.value.length);
   await page.locator('#period').selectOption('2026');
   await button('Журнал (3)').waitFor();
   await button('Номенклатура').click();
@@ -188,9 +191,9 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   const unlinked=await state();
   assert.equal(unlinked.state.operations.find(op=>op.id===operation.id).documentId,undefined);
   assert.ok(unlinked.documents.some(file=>file.id===uploaded.id));
-  const history=await page.request.get(base+'/api/operation-history?scenario=training&year=2026&id='+operation.id);
-  assert.equal(history.status(),200);
-  assert.ok((await history.json()).history.some(item=>item.snapshot.documentId===uploaded.id));
+  const history=await readInSession('/api/operation-history?scenario=training&year=2026&id='+operation.id);
+  assert.equal(history.status,200);
+  assert.ok(history.value.history.some(item=>item.snapshot.documentId===uploaded.id));
   await button('Документы').click();
   await button('Реестр документов').click();
   await area.getByLabel('Поиск по имени файла').fill('Из журнала');
@@ -236,9 +239,9 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
 
   const distinct=(await state()).state.operations.find(op=>op.sourceLine==='2');
   assert.equal(distinct.distinctOperationReason,reason);
-  const distinctHistory=await page.request.get(base+'/api/operation-history?scenario=training&year=2026&id='+distinct.id);
-  assert.equal(distinctHistory.status(),200);
-  assert.equal((await distinctHistory.json()).history[0].snapshot.distinctOperationReason,reason);
+  const distinctHistory=await readInSession('/api/operation-history?scenario=training&year=2026&id='+distinct.id);
+  assert.equal(distinctHistory.status,200);
+  assert.equal(distinctHistory.value.history[0].snapshot.distinctOperationReason,reason);
 
 
 
