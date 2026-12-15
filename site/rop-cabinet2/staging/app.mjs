@@ -719,7 +719,7 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
   const content=node('div');
   for(const row of rows){
    const code=row.materialCode!=null?'Справочная маркировка: '+[row.materialLetter,row.materialCode].filter(Boolean).join(' '):row.tnved?'ТН ВЭД ЕАЭС: '+row.tnved:'ОКПД 2: '+(row.okpd??row.code??'—');
-   const marking=pack?[...new Set((row.sourceRefs??[]).map(id=>byId.get(id)?.actualMarking??'не указана'))]:[];
+   const marking=pack?[...new Set((row.sourceRefs??[]).map(id=>byId.get(id)?.actualMarkingRaw??byId.get(id)?.actualMarking??'не указана'))]:[];
    const materials=pack?[...new Set((row.sourceRefs??[]).flatMap(id=>{
     const item=byId.get(id)?.packagingMaterial;
     return item?[item.name+' · '+item.reference]:[];
@@ -1144,6 +1144,8 @@ function ropClassificationView(classification){
  for(const item of positions)
   details.append(node('p','Раздел '+item.section+' · группа '+item.group+' — '+item.groupName),
    node('p',item.name+' · '+(item.listCode??item.code)+(item.okpd&&item.okpd!==item.code?' · ОКПД 2 '+item.okpd:'')),
+   ...(item.packagingCodeText?[node('p','Буквенное обозначение: '+item.packagingMarkingText+
+    ' · Цифровой код: '+item.packagingCodeText)]:[]),
    ...(item.norm==null?[]:[node('p',year+' · '+item.norm+' % · '+item.normBasis)]),
    ...item.notes.map(note=>node('p','Примечание '+note.number+'. '+note.text)));
  result.append(details);
@@ -1883,7 +1885,7 @@ function operationEditor(entry,allowed,cancel){
  code.querySelector('input').required=false;
  const packageGroup=selectField('packagingGroup',[['','Товар или упаковка по коду операции']]);
  const packageCode=selectField('referenceMarking',[['','Выберите материал']]);
- const actualMarking=requisite('Фактическая маркировка (например, PP/5)','actualMarking',entry?.actualMarking??'',{maxLength:40,required:false});
+ const actualMarking=requisite('Фактическая маркировка (например, PP/5)','actualMarking',entry?.actualMarkingRaw??entry?.actualMarking??'',{maxLength:40,required:false});
  const packageStatus=selectField('packagingStatus',[['','Нет сведений'],['none','Без упаковки']],entry?.packagingStatus??'');
  const statusLabel=node('label','Сведения об упаковке товара',packageStatus);
  const packageParent=selectField('packagingParentId',[['','Без привязки']]);
@@ -2471,7 +2473,7 @@ function workingAccounting({profile,state},children){
     ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
     ...(entry.distinctOperationReason?[node('p','Причина самостоятельной операции · '+entry.distinctOperationReason)]:[]),
     ...(entry.packagingGroup||entry.packagingMaterial?[node('p','Справочная группа материала '+(entry.packagingMaterial?.group??entry.packagingGroup)+' · справочная маркировка '+(entry.packagingMaterial?.reference??entry.packagingMark??entry.code)+
-     ' · фактическая '+(entry.actualMarking||'не указана'))]:[]),
+     ' · фактическая '+(entry.actualMarkingRaw??entry.actualMarking??'не указана'))]:[]),
     ...(parent?[button('Товарная позиция · '+parent.name,()=>openJournalSources([parent.id]))]:[]),
     ...(!entry.packagingGroup&&['production','eaeu','nonEaeu'].includes(entry.type)&&!childIds.length&&
       !entry.packagingMark&&!entry.code.includes('/')?[node('small',entry.packagingStatus==='none'?'Без упаковки':'Сведения об упаковке отсутствуют')]:[]),

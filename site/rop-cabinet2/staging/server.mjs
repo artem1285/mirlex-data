@@ -505,7 +505,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const children=period.filter(item=>item.packagingParentId===id&&!item.archived);
    if(edit.archive===true&&children.length)throw blocked('PACKAGING_HAS_LINKED_ROWS',422);
    if(edit.archive!==true){
-    const packagingDefaults={...existing,packagingGroup:existing?.packagingGroup??existing?.packagingMaterial?.group,
+    const packagingDefaults={...existing,actualMarking:existing?.actualMarkingRaw??existing?.actualMarking,packagingGroup:existing?.packagingGroup??existing?.packagingMaterial?.group,
      materialReference:existing?.packagingMaterial?.reference};
     const details=Object.fromEntries(['packagingGroup','actualMarking','packagingStatus','packagingParentId','materialReference'].map(key=>
      [key,edit[key]===undefined?packagingDefaults[key]:edit[key]]));

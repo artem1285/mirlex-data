@@ -225,6 +225,7 @@ test('PostgreSQL: packaging markings and journal restore preserve classification
  assert.equal(assessment.classification.positions[0].norm,100);
  data=await current(client);
  assert.equal(data.state.operations[0].actualMarking,'FOR/50');
+ assert.equal(data.state.operations[0].actualMarkingRaw,'FOR 50');
  assert.equal(data.records[0].group,17);
  data=await json(await record(client,'nonEaeu',data,{code:'0101210000',name:'Товар вне перечня',reference:'ДТ 2026'}),200);
  const parent=data.state.operations.find(row=>row.code==='0101210000');

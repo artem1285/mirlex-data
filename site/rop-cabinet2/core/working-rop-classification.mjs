@@ -35,6 +35,7 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
  const normalizedCode=code.trim();
  if((mark&&(!imported||normalizedCode||!materialMark.test(mark)))||
     (!mark&&!(imported?goodsTnved:okpd).test(normalizedCode)))return needs('IDENTIFIER_REQUIRED');
+ const canonicalMark=mark?mark.replace(/\/(\d+)$/,(_,digits)=>'/'+Number(digits)):'';
  const relevant=mark?materials:imported?
   [...new Set(prefixes.flatMap(length=>foreign.get(normalizedCode.slice(0,length))??[]))]:
   domestic.get((type==='production'?1:2)+':'+normalizedCode)??[];
@@ -57,7 +58,8 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
   return {section:position.section,group:position.group,groupName:group.name,norm:group.type==='product'?group.norms?.[year]:catalog.meta.packaging_rule[year],
    normBasis:group.type==='product'?'ПП № 2414':Number(year)===2026?
     'Часть 5 статьи 7 Федерального закона № 451-ФЗ':'Пункт 4 статьи 24.2 Федерального закона № 89-ФЗ',
-   name:position.name,okpd:position.okpd??null,code:mark||normalizedCode,listCode:mark?null:imported?position.tnvedRaw:position.okpd,
+   name:position.name,okpd:position.okpd??null,code:canonicalMark||normalizedCode,listCode:mark?null:imported?position.tnvedRaw:position.okpd,
+   ...(position.section===3?{packagingMarkingText:position.packagingMarkingText,packagingCodeText:position.packagingCodeText}:{}),
    notes:noteNumbers(position,rules).map(number=>({number,text:catalog.footnotes[number]}))};
  };
  const positions=candidates.map(describe);

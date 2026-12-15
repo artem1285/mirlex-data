@@ -77,11 +77,12 @@ export function normalizePackagingDetails(input,operation){
   if(imported)operation.packagingGroup=group;
   operation.packagingMaterial={group,name:material.name,reference:material.code};
   if(actual){
-   if(typeof actual!=='string'||actual.length>40)return false;
+   if(typeof actual!=='string'||actual.length>40||/[\p{Cc}\p{Cs}]/u.test(actual))return false;
    const cleaned=actual.normalize('NFKC').trim().toUpperCase().replace(/\s*[/ ]\s*(?=\d+$)/,'/');
    const candidate=classify(/^\d{1,2}$/.test(cleaned)?'-/'+cleaned:cleaned);
    if(candidate.status!=='listed'||candidate.positions[0].name!==material.name)return false;
    operation.actualMarking=cleaned;
+   operation.actualMarkingRaw=actual;
   }
  }
 
