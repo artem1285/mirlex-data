@@ -336,7 +336,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   await amount.fill('99999999.99');
   assert.equal(await amount.evaluate(input=>input.checkValidity()),true);
   await amount.fill('100000000');
-  assert.equal(await amount.evaluate(input=>input.validity.rangeOverflow),true);
+  assert.equal(await amount.evaluate(input=>input.validity.patternMismatch),true);
   await firstArea.getByRole('button',{name:'Отмена',exact:true}).click();
   await firstArea.getByRole('button',{name:'Журнал',exact:true}).click();
   const second=await context.newPage();

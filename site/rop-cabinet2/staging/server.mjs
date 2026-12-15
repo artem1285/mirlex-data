@@ -608,6 +608,16 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      .slice(0,20).map(item=>item.id);
     return reply(res,422,{reason:'DUPLICATE_OPERATION_LINE',existingIds});
    }
+   if(edit.archive!==true){
+    const sameLine=existing?.sourceLine===snapshot.sourceLine&&
+     existing?.reference===snapshot.reference&&existing?.documentId===snapshot.documentId;
+    const reason=edit.distinctOperationReason??(sameLine?existing?.distinctOperationReason:undefined);
+    if(reason!==undefined){
+     if(!snapshot.sourceLine||typeof reason!=='string'||!reason.trim()||reason.trim().length>250||/[\p{Cc}]/u.test(reason))
+      return reply(res,422,{reason:'INVALID_DISTINCT_OPERATION_REASON'});
+     snapshot.distinctOperationReason=reason.trim();
+    }
+   }
    const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
    if(operations.length>journalOperationLimit)throw blocked('OPERATIONS_LIMIT',422);
    const result=await pool.query(`with updated as (

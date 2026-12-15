@@ -22,6 +22,7 @@ REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный �
  VERIFIED_SURETY_PARTIES_REQUIRED:'Уточните подтверждённые реквизиты сторон договора поручительства.',
 INVALID_OPERATION_SOURCE:'Выберите допустимую исходную операцию в этом периоде.',DUPLICATE_PAYMENT:'Платёжный документ уже внесён.',
  DUPLICATE_OPERATION_LINE:'В журнале уже есть такая строка первичного документа.',
+ INVALID_DISTINCT_OPERATION_REASON:'Укажите фактический номер отдельной строки документа и причину самостоятельной операции до 250 символов.',
  DUPLICATE_NOMENCLATURE:'Такая позиция уже сохранена.', INVALID_NOMENCLATURE:'Проверьте код и наименование позиции.',
 INVALID_WORD_CARD:'Не удалось прочитать карточку Word. Проверьте формат DOC или DOCX.',
  INVALID_JOURNAL_MAPPING:'Проверьте строку заголовков и уникальность сопоставленных столбцов.',
@@ -1478,7 +1479,7 @@ function primaryDocuments(){
    styled('div','mx-grid',null,node('label','Поиск по имени файла',query),node('label','Связь с журналом',scope),node('label','Формат файла',mime)),
    node('label',null,pickAll,'Выбрать документы по фильтру'),actions,linking,list]};
 }
-async function saveOperation(data,duplicateNotice){
+async function saveOperation(data,duplicateNotice,reasonField){
  const token=++loading;
  try{
   const saved=await request(endpoint('operation',{}),'PUT',{...data,version:current.state.version});
@@ -1493,7 +1494,11 @@ async function saveOperation(data,duplicateNotice){
   if(error.reason==='DUPLICATE_OPERATION_LINE'&&error.existingIds?.length&&duplicateNotice?.isConnected){
    const open=button('Открыть существующую операцию',()=>openJournalSources(error.existingIds));
    duplicateNotice.replaceChildren(node('p','Сверьте запись с журналом. Для отдельной позиции укажите фактический номер строки первичного документа.'),
-    open,button('Закрыть предупреждение',()=>duplicateNotice.replaceChildren()));
+    open,button('Указать фактическую отдельную строку',()=>{
+     reasonField.hidden=false;
+     reasonField.querySelector('input').required=true;
+     reasonField.querySelector('input').focus();
+    }),button('Закрыть предупреждение',()=>duplicateNotice.replaceChildren()));
    open.focus();
   }
  }
@@ -1914,11 +1919,13 @@ function operationEditor(entry,allowed,cancel){
  select.addEventListener('change',syncMaterial);materialProcedure.addEventListener('change',syncMaterial);syncMaterial();
  const duplicateNotice=node('div');
  duplicateNotice.setAttribute('role','status');
+ const reasonField=requisite('Причина самостоятельной операции','distinctOperationReason',entry?.distinctOperationReason??'',{maxLength:250,required:false});
+ reasonField.hidden=!entry?.distinctOperationReason;
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),date,
   field('Наименование','name',entry?.name??''),code,packaging,ropResult,quantity,
-  reference,sourceLine,node('label','Сохранённый оригинал',document),...journalDocumentUpload,securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice);
+  reference,sourceLine,node('label','Сохранённый оригинал',document),...journalDocumentUpload,securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice,reasonField);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -1926,6 +1933,7 @@ function operationEditor(entry,allowed,cancel){
   try{
    const values=Object.fromEntries(new FormData(form));
    if(values.type==='payment')values.quantity=values.quantity.replace(',','.');
+   if(!values.distinctOperationReason?.trim())delete values.distinctOperationReason;
    const link=parseContract(values.contract);
    const securityOriginal=security.disabled?undefined:parseContract(values.securityOriginal);
    const linkedAct=recyclingAct.disabled?undefined:parseContract(values.recyclingAct);
@@ -1954,7 +1962,7 @@ function operationEditor(entry,allowed,cancel){
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
    const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
-   await saveOperation({...values,packagingGroup,materialReference,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version},duplicateNotice);
+   await saveOperation({...values,packagingGroup,materialReference,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version},duplicateNotice,reasonField);
   }
   finally{submit.disabled=false;}
  });
@@ -2271,6 +2279,7 @@ function workingAccounting({profile,state},children){
        const file=original(snapshot.documentId);
        const security=original(snapshot.securityOriginal?.id,snapshot.securityOriginal?.version);
        const reference=node('div',null,node('p',snapshot.reference),
+        ...(snapshot.distinctOperationReason?[node('p','Причина самостоятельной операции · '+snapshot.distinctOperationReason)]:[]),
         ...(snapshot.sourceLine?[node('p','Строка '+snapshot.sourceLine)]:[]),
         ...(file?[link(file.name,fileUrl(file))]:[]),
         ...(security?[node('p',null,node('span','Обеспечение · '),link(security.name,fileUrl(security)))]:[]),
@@ -2307,6 +2316,7 @@ function workingAccounting({profile,state},children){
     node('strong',entry.type==='payment'?rub.format(Number(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
     ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
+    ...(entry.distinctOperationReason?[node('p','Причина самостоятельной операции · '+entry.distinctOperationReason)]:[]),
     ...(entry.packagingGroup||entry.packagingMaterial?[node('p','Справочная группа материала '+(entry.packagingMaterial?.group??entry.packagingGroup)+' · справочная маркировка '+(entry.packagingMaterial?.reference??entry.packagingMark??entry.code)+
      ' · фактическая '+(entry.actualMarking||'не указана'))]:[]),
     ...(parent?[button('Товарная позиция · '+parent.name,()=>openJournalSources([parent.id]))]:[]),

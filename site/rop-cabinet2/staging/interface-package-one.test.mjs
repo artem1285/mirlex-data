@@ -172,6 +172,33 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Реестр документов').click();
   await area.getByLabel('Поиск по имени файла').fill('Из журнала');
   await area.locator('summary').getByText('Из журнала.pdf',{exact:true}).waitFor();
+  await button('Журнал').click();
+  await originalOperation.getByRole('button',{name:'Изменить',exact:true}).click();
+  await fill({sourceLine:'1'});
+  await button('Сохранить операцию').click();
+  await page.getByText('Операция сохранена.').waitFor();
+  await button('Ручной ввод').click();
+  await fill({...production,sourceLine:'1'});
+  await button('Сохранить операцию').click();
+  await button('Указать фактическую отдельную строку').click();
+  const reason='Вторая позиция того же оригинала';
+  await fill({distinctOperationReason:reason});
+  await button('Сохранить операцию').click();
+  await button('Открыть существующую операцию').waitFor();
+  assert.equal((await state()).state.operations.length,3);
+  await fill({sourceLine:'2'});
+  await snapshot('distinct-operation-reason');
+  await button('Сохранить операцию').click();
+  await button('Журнал (4)').waitFor();
+  await page.reload();
+  await page.locator('#scenario').selectOption('training');
+  await area.getByText('Причина самостоятельной операции · '+reason,{exact:true}).waitFor();
+  const distinct=(await state()).state.operations.find(op=>op.sourceLine==='2');
+  assert.equal(distinct.distinctOperationReason,reason);
+  const distinctHistory=await page.request.get(base+'/api/operation-history?scenario=training&year=2026&id='+distinct.id);
+  assert.equal(distinctHistory.status(),200);
+  assert.equal((await distinctHistory.json()).history[0].snapshot.distinctOperationReason,reason);
+
 
  }finally{await browser.close();}
 });
