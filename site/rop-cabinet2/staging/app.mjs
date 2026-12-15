@@ -838,6 +838,35 @@ function parseContract(value){
  const [id,version]=value.split(':');
  return {id,version:Number(version)};
 }
+function contractEditor(documents,entry,onSaved){
+  const snapshot=entry?.snapshot??{};
+  const submit=node('button','Сохранить договор');
+  submit.type='submit';
+  const retained=snapshot.original&&!documents.some(item=>item.id===snapshot.original.id);
+  const original=selectField('documentId',[
+   ['', 'Оригинал не выбран'],...(retained?[['keep','Сохранить привязанный оригинал']]:[]),
+   ...documents.map(item=>[item.id,item.name])
+  ],retained?'keep':snapshot.original?.id??'');
+  const feedback=node('p');feedback.setAttribute('role','status');
+  const form=node('form',null,requisite('Номер договора','number',snapshot.number??'',{maxLength:80}),
+   field('Дата договора','date',snapshot.date??'','date'),
+   field('Действует с','start',snapshot.start??'','date'),field('Действует по','end',snapshot.end??'','date'),
+   field('Контрагент','partyName',snapshot.partyName??''),requisite('ИНН контрагента','partyInn',snapshot.partyInn??'',{maxLength:12,pattern:'[0-9]{10}|[0-9]{12}'}),
+   node('label','Оригинал договора',original),submit,feedback);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   submit.disabled=true;
+   feedback.textContent='';
+   try{
+    const data=Object.fromEntries(new FormData(form));
+    if(data.documentId==='keep')delete data.documentId;
+    const saved=await request(endpoint('contract',{}),'PUT',{...data,id:entry?.id,version:entry?.version??0});
+    await onSaved(saved);
+   }catch(error){feedback.textContent=error.message;}
+   finally{submit.disabled=false;}
+  });
+  return form;
+}
 function contractDocuments(){
  const {contracts,documents}=current;
  const editor=node('div');
@@ -848,33 +877,9 @@ function contractDocuments(){
   return original.year?link('Скачать оригинал',endpoint('document',{id:original.id,version:original.version,year:original.year})):
    'Оригинал привязан в другом периоде';
  };
- const formFor=entry=>{
-  const snapshot=entry?.snapshot??{};
-  const submit=node('button','Сохранить договор');
-  submit.type='submit';
-  const retained=snapshot.original&&!documents.some(item=>item.id===snapshot.original.id);
-  const original=selectField('documentId',[
-   ['', 'Оригинал не выбран'],...(retained?[['keep','Сохранить привязанный оригинал']]:[]),
-   ...documents.map(item=>[item.id,item.name])
-  ],retained?'keep':snapshot.original?.id??'');
-  const form=node('form',null,requisite('Номер договора','number',snapshot.number??'',{maxLength:80}),
-   field('Дата договора','date',snapshot.date??'','date'),
-   field('Действует с','start',snapshot.start??'','date'),field('Действует по','end',snapshot.end??'','date'),
-   field('Контрагент','partyName',snapshot.partyName??''),requisite('ИНН контрагента','partyInn',snapshot.partyInn??'',{maxLength:12,pattern:'[0-9]{10}|[0-9]{12}'}),
-   node('label','Оригинал договора',original),submit);
-  form.addEventListener('submit',async event=>{
-   event.preventDefault();
-   submit.disabled=true;
-   try{
-    const data=Object.fromEntries(new FormData(form));
-    if(data.documentId==='keep')delete data.documentId;
-    await request(endpoint('contract',{}),'PUT',{...data,id:entry?.id,version:entry?.version??0});
-    if(isWorking()){await load();status.textContent='Версия договора сохранена.';}
-   }catch(error){showError(error);}
-   finally{submit.disabled=false;}
-  });
-  return form;
- };
+ const formFor=entry=>contractEditor(documents,entry,async()=>{
+  if(isWorking()){await load();status.textContent='Версия договора сохранена.';}
+ });
  const rows=contracts.map(entry=>{
   const {snapshot,version,id}=entry;
   const original=snapshot.original;
@@ -1597,6 +1602,29 @@ function nomenclature(){
 function operationEditor(entry,allowed,cancel){
  const select=selectField('type',allowed.map(key=>[key,operationLabels[key]]),entry?.type??allowed[0]);
  const contract=contractSelector('contract',entry?.contract);
+ const journalContractDialog=accountSection==='Журнал'?node('dialog'):null;
+ const contractActions=[];
+ if(journalContractDialog){
+  journalContractDialog.setAttribute('aria-label','Новый договор');
+  const createContract=button('Создать договор',()=>{
+   const scope=current;
+   const editor=contractEditor(scope.documents,undefined,saved=>{
+    if(!journalContractDialog.isConnected||current!==scope)return;
+    const {id,version,snapshot}=saved;
+    current={...scope,contracts:[...scope.contracts,saved]};
+    const option=node('option',snapshot.number+' · '+snapshot.partyName+' · версия '+version);
+    option.value=id+':'+version;
+    contract.append(option);
+    contract.value=option.value;
+    journalContractDialog.close();
+    createContract.focus();
+    status.textContent='Договор сохранён и выбран для операции.';
+   });
+   journalContractDialog.replaceChildren(node('h3','Новый договор'),editor,button('Отменить создание договора',()=>journalContractDialog.close()));
+   journalContractDialog.showModal();
+  });
+  contractActions.push(node('p','Привяжите договор, если операция осуществляется в рамках договора. При отсутствии договора этот блок можно пропустить.'),createContract);
+ }
  const document=selectField('documentId',[['','Документ не выбран'],...current.documents.map(item=>[item.id,item.name])],entry?.documentId);
  if(!entry?.documentId)document.value='';
  const security=selectField('securityOriginal',[['','Документ не выбран'],...current.documents.map(item=>
@@ -1925,7 +1953,7 @@ function operationEditor(entry,allowed,cancel){
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),date,
   field('Наименование','name',entry?.name??''),code,packaging,ropResult,quantity,
-  reference,sourceLine,node('label','Сохранённый оригинал',document),...journalDocumentUpload,securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice,reasonField);
+  reference,sourceLine,node('label','Сохранённый оригинал',document),...journalDocumentUpload,securityLabel,actLabel,node('label','Договор по операции',contract),...contractActions,sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice,reasonField);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -2018,7 +2046,7 @@ function operationEditor(entry,allowed,cancel){
  const showCatalog=()=>{catalog.hidden=!accountingTypes['Поставки'].includes(select.value);};
  select.addEventListener('change',showCatalog);
  showCatalog();
- return node('div',null,...(positions.length?[node('label','Сохранённая позиция',reuse)]:[]),form,catalog);
+ return node('div',null,...(positions.length?[node('label','Сохранённая позиция',reuse)]:[]),form,catalog,...(journalContractDialog?[journalContractDialog]:[]));
 }
 const specializedAccounts={
  'Поставки':{scope:'supply',description:'Учёт произведённых и импортированных товаров и упаковки. Все добавленные операции автоматически сохраняются в журнале и используются для расчёта обязательств по РОП.'},

@@ -661,12 +661,15 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
     return response.json();
    };
    const product=await send({type:'production',date:'2026-03-04',name:'Одеяла',code:'13.92.11.110',
-    quantity:'100',reference:'Товар для упаковки'},state.state.version);
+    quantity:'100',reference:'Товар для упаковки',sourceLine:'1'},state.state.version);
    const id=product.state.operations[0].id;
    const pack=await send({type:'packaging',date:'2026-03-04',name:'Поддоны деревянные',code:'16.24.11.110',
     quantity:'20',reference:'Упаковка для товара',packagingParentId:id,packagingGroup:48,materialReference:'FOR/50',
     actualMarking:'FOR 50'},product.state.version);
-   return {id,packId:pack.state.operations.find(op=>op.packagingParentId===id).id};
+   const distinct=await send({type:'production',date:'2026-03-04',name:'Одеяла',code:'13.92.11.110',
+    quantity:'30',reference:'Товар для упаковки',sourceLine:'2',distinctOperationReason:'Отдельная строка документа'},pack.state.version);
+   return {id,packId:pack.state.operations.find(op=>op.packagingParentId===id).id,
+    distinctId:distinct.state.operations.find(op=>op.sourceLine==='2').id};
   });
   await page.getByRole('button',{name:'Выйти',exact:true}).click();
   await area.getByRole('heading',{name:'Вход в MIRLEX'}).waitFor();
@@ -680,6 +683,10 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   await page.locator('[data-section=calculation]').click();
   await area.getByRole('heading',{name:'РОП-Расчёт',exact:true}).waitFor();
   const after=await page.evaluate(async()=>await (await fetch('/api/state?scenario=work')).json());
+  assert.equal(after.state.operations.find(item=>item.id===linked.distinctId).distinctOperationReason,'Отдельная строка документа');
+  const persistedReason=await page.request.get(address+'/api/operation-history?scenario=work&year=2026&id='+linked.distinctId);
+  assert.equal(persistedReason.status(),200);
+  assert.equal((await persistedReason.json()).history[0].snapshot.distinctOperationReason,'Отдельная строка документа');
   const packaging=after.state.operations.find(item=>item.id===linked.packId);
   assert.equal(packaging.packagingParentId,linked.id);
   assert.equal(packaging.packagingMaterial.reference,'FOR/50');

@@ -193,6 +193,24 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await page.reload();
   await page.locator('#scenario').selectOption('training');
   await area.getByText('Причина самостоятельной операции · '+reason,{exact:true}).waitFor();
+  const distinctCard=area.locator('article').filter({hasText:'Причина самостоятельной операции · '+reason});
+  await distinctCard.getByRole('button',{name:'Изменить',exact:true}).click();
+  await button('Создать договор').click();
+  const contract=area.getByRole('dialog',{name:'Новый договор'});
+  for(const [name,value] of Object.entries({number:'Д-14',date:'2026-03-01',start:'2026-03-01',end:'2026-12-31',
+   partyName:'Испытательный контрагент',partyInn:'0199999992'}))
+   await contract.locator('input[name="'+name+'"]').fill(value);
+  await snapshot('journal-create-contract');
+  await contract.getByRole('button',{name:'Сохранить договор',exact:true}).click();
+  await page.getByText('Договор сохранён и выбран для операции.').waitFor();
+  assert.equal(await area.locator('input[name=reference]').inputValue(),production.reference);
+  const created=(await state()).contracts.find(entry=>entry.snapshot.number==='Д-14');
+  assert.equal(await area.locator('select[name=contract]').inputValue(),created.id+':'+created.version);
+  await button('Сохранить операцию').click();
+  await page.getByText('Операция сохранена.').waitFor();
+  assert.deepEqual((await state()).state.operations.find(op=>op.sourceLine==='2').contract,
+   {id:created.id,version:created.version});
+
   const distinct=(await state()).state.operations.find(op=>op.sourceLine==='2');
   assert.equal(distinct.distinctOperationReason,reason);
   const distinctHistory=await page.request.get(base+'/api/operation-history?scenario=training&year=2026&id='+distinct.id);

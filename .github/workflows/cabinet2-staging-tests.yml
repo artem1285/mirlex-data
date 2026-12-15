@@ -114,7 +114,7 @@ jobs:
           fi
           source "$MIRLEX_STAGING_DATABASE_URL_FILE"
           run_checked() {
-            local log_file status location
+            local log_file status location assertion
             log_file=$(mktemp "$RUNNER_TEMP/cabinet2-check.XXXXXX")
             if "$@" > "$log_file" 2>&1; then
               cat "$log_file"
@@ -125,7 +125,8 @@ jobs:
             fi
             cat "$log_file"
             location=$(sed -nE 's#^test at ([A-Za-z0-9_./-]+:[0-9]+:[0-9]+)$#\1#p' "$log_file" | sed -n '1p')
-            printf '::error title=Cabinet 2 browser acceptance::%s failed with exit %s. Test location: %s.\n' "$*" "$status" "${location:-unavailable}"
+            assertion=$(sed -nE 's#^ +at TestContext[^\(]*\(file://[^)]*/([A-Za-z0-9_.-]+\.test\.mjs:[0-9]+:[0-9]+)\)$#\1#p' "$log_file" | sed -n '1p')
+            printf '::error title=Cabinet 2 browser acceptance::%s failed with exit %s. Test location: %s. Assertion: %s.\n' "$*" "$status" "${location:-unavailable}" "${assertion:-unavailable}"
             rm -f "$log_file"
             return "$status"
           }
