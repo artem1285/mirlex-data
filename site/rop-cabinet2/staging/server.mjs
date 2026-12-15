@@ -743,11 +743,36 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const scope={pool,organizationId,year,operations:workingPeriod(state,year)};
    const [payments,evidence]=await Promise.all([loadWorkingPayments(scope),loadWorkingEvidence(scope)]);
    const context=workContext(organizationId,state,payments,evidence,year);
-   return {...context,confirmedPaymentIds:context.calculation.paymentBalance?.status==='RECONCILED'?
+   const verifiedExports={};
+   if(Array.isArray(evidence.evidence?.positions)){
+    const evidenceIds=new Set(evidence.evidence.sourceIds);
+    const calculated=new Map(context.calculation.positions?.map(row=>[row.id,row]));
+    const exportsByReference=new Map(), linksByOperation=new Map();
+    for(const operation of scope.operations){
+     if(operation.type!=='export'||operation.archived||!evidenceIds.has(operation.id))continue;
+     const key=JSON.stringify([operation.reference,operation.sourceOperationId]);
+     const matching=exportsByReference.get(key)??[];
+     matching.push(operation);
+     exportsByReference.set(key,matching);
+    }
+    for(const evidencePosition of evidence.evidence.positions){
+     const proof=evidencePosition?.export;
+     const position=calculated.get(evidencePosition?.rowId);
+     if(!position||proof?.verified!==true||position.exportKg!==proof.kg)continue;
+     const matches=position.sourceIds.flatMap(id=>exportsByReference.get(JSON.stringify([proof.reference,id]))??[]);
+     if(matches.length!==1||BigInt(proof.kg)>BigInt(matches[0].quantity))continue;
+     const {id,sourceOperationId}=matches[0];
+     const links=linksByOperation.get(id)??[];
+     links.push({sourceOperationId,group:position.group,kg:proof.kg});
+     linksByOperation.set(id,links);
+    }
+    for(const [id,links] of linksByOperation)if(links.length===1)verifiedExports[id]=links[0];
+   }
+   return {...context,verifiedExports,confirmedPaymentIds:context.calculation.paymentBalance?.status==='RECONCILED'?
     [...new Set(payments.filter(item=>item.verified===true&&item.accountingReconciled===true).map(item=>item.operationId))]:[]};
   };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&['/api/operation','/api/journal-status'].includes(url.pathname)&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind,confirmedPaymentIds}=await context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind,confirmedPaymentIds,verifiedExports}=await context();
    const {rows:history}=await pool.query(`select report_id,version,created_at,
     case when split_part(report_id,':',1) in ('PP741_APP2','PP1990_APP2') then body#>>'{journalSources,0,reference}' end as shipment_reference
     from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc`,[organizationId,year]);
@@ -756,7 +781,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
    const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,confirmedPaymentIds,
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,confirmedPaymentIds,verifiedExports,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])

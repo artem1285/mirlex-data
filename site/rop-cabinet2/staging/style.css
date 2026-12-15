@@ -225,3 +225,24 @@
 
 #mirlex-cabinet2 .mx-scenario select option {background:var(--mx-ink);color:#fff}
 #mirlex-cabinet2 .mx-scenario select option:checked {background:var(--mx-accent);color:var(--mx-ink)}
+
+#mirlex-cabinet2 .mx-registry-entry {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;align-items:start}
+#mirlex-cabinet2 .mx-registry-entry summary {cursor:pointer}
+#mirlex-cabinet2 .mx-registry-entry summary :is(strong,small,span) {display:block;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-registry-entry > details > .mx-card {margin-top:.5rem}
+#mirlex-cabinet2 .mx-registry-actions {justify-content:flex-end;align-items:center}
+#mirlex-cabinet2 .mx-registry-actions label {font-size:0}
+#mirlex-cabinet2 .mx-registry-confirmed {color:#21734d}
+#mirlex-cabinet2 .mx-registry-review {color:#914b29}
+@media (max-width:480px) {
+ #mirlex-cabinet2 .mx-registry-entry {grid-template-columns:minmax(0,1fr)}
+}
+#mirlex-cabinet2 .mx-registry-entry {position:relative;padding-inline-start:2.5rem}
+#mirlex-cabinet2 .mx-registry-entry summary {display:block;text-align:start;padding-inline-end:1.75rem;list-style:none}
+#mirlex-cabinet2 .mx-registry-entry summary::-webkit-details-marker {display:none}
+#mirlex-cabinet2 .mx-registry-entry > details > summary::after {content:"⌄";position:absolute;inset-inline-end:.8rem;top:1rem}
+#mirlex-cabinet2 .mx-registry-entry > details[open] > summary::after {transform:rotate(180deg)}
+#mirlex-cabinet2 .mx-registry-actions {padding-inline-end:1.6rem}
+#mirlex-cabinet2 .mx-registry-actions label {position:absolute;inset-inline-start:.55rem;top:1rem}
+#mirlex-cabinet2 .mx-registry-filters {display:grid;gap:.65rem}
+#mirlex-cabinet2 .mx-registry-filters :is(input,select) {width:100%;border-radius:1.5rem}

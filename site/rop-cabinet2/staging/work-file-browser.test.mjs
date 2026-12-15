@@ -331,7 +331,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   await firstArea.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
   await firstArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
   await firstArea.getByRole('button',{name:'Платежи',exact:true}).click();
-  await firstArea.getByRole('button',{name:'＋ Добавить',exact:true}).click();
+  await firstArea.getByRole('button',{name:'＋ Добавить платёж',exact:true}).click();
   const amount=firstArea.locator('[name=quantity]');
   await amount.fill('99999999.99');
   assert.equal(await amount.evaluate(input=>input.checkValidity()),true);

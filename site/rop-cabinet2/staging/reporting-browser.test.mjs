@@ -51,7 +51,7 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
  const cookie=(await page.context().cookies()).find(item=>item.name==='mirlex_demo');
  assert.ok(cookie?.value);
  async function entry(type,{date='2026-03-04',quantity='1200',reference='Источник '+type,original}={}){
-  const add=button('＋ Добавить');
+  const add=area.getByRole('button',{name:/^＋ Добавить(?: платёж| операцию)?$/});
   await (await add.count()?add:button('Ручной ввод')).click();
   await area.locator('select[name=type]').selectOption(type);
   const [code,name]=entries[type]??['',type];
@@ -61,7 +61,8 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
   await button('Сохранить операцию').click();
   const response=await waiting;
   assert.equal(response.status(),200,await response.text());
-  await area.getByText(date+' · '+reference,{exact:true}).waitFor();
+  if(['payment','export'].includes(type))await area.locator('.mx-registry-entry').filter({hasText:reference}).waitFor();
+  else await area.getByText(date+' · '+reference,{exact:true}).waitFor();
   return (await response.json()).state.operations.find(op=>op.reference===reference);
  }
  const draftActions=()=>area.locator('.mx-report .mx-row > span').allTextContents();

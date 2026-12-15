@@ -185,7 +185,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await page.getByText('Версия договора сохранена.').waitFor();
 
   async function add(type,code,name,date,reference,quantity,{attach=false,reuse=false,source='',country='',expected=200}={}){
-   await button('＋ Добавить').click();
+   await area.getByRole('button',{name:/^＋ Добавить(?: платёж| операцию)?$/}).click();
    if(reuse)await area.getByLabel('Сохранённая позиция').selectOption({label:code+' · '+name});
    else{
     await area.locator('select[name=type]').selectOption(type);
@@ -200,7 +200,10 @@ test('Organization through all eight accounting tabs, persisted operations and r
    await button('Сохранить операцию').click();
    const result=await response;
    assert.equal(result.status(),expected,await result.text());
-   if(expected===200)await area.getByText(date+' · '+reference,{exact:true}).waitFor();
+   if(expected===200){
+    if(['payment','export'].includes(type))await area.locator('.mx-registry-entry').filter({hasText:reference}).waitFor();
+    else await area.getByText(date+' · '+reference,{exact:true}).waitFor();
+   }
    else await button('Отмена').click();
   }
 
@@ -218,7 +221,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await add('export','13.92.11.110',blanket,'2026-04-01','Вывоз 1','100',{attach:true,source:'2026-03-01 · Выпуск 1',country:'Казахстан'});
   const exportSearch=area.getByLabel('Поиск по товару, стране или документу');
   await exportSearch.fill('Казахстан');
-  await area.getByText('2026-04-01 · Вывоз 1',{exact:true}).waitFor();
+  await area.locator('.mx-registry-entry summary').getByText('01.04.2026 · Казахстан',{exact:true}).waitFor();
   await exportSearch.fill('Узбекистан');
   await area.getByText('Операций по выбранным условиям нет.',{exact:true}).waitFor();
   await exportSearch.clear();
@@ -237,8 +240,8 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.locator('article').filter({hasText:'Всего внесено платежей'}).getByText(/30,01\s*₽/).waitFor();
   const paymentSearch=area.getByLabel('Поиск по номеру платёжного поручения');
   await paymentSearch.fill('Поручение 2');
-  await area.getByText('2027-04-05 · Поручение 2',{exact:true}).waitFor();
-  assert.equal(await area.getByText('2026-04-04 · Поручение 1',{exact:true}).count(),0);
+  await area.locator('.mx-registry-entry summary').getByText('Поручение 2',{exact:true}).waitFor();
+  assert.equal(await area.locator('.mx-registry-entry summary').getByText('Поручение 1',{exact:true}).count(),0);
   async function checkPaymentExport(){
    const paymentDownload=page.waitForEvent('download');
    await button('Экспорт Excel').click();
@@ -258,7 +261,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.locator('select[name=payment-status]').selectOption('confirmed');
   await area.getByText('Операций по выбранным условиям нет.',{exact:true}).waitFor();
   await area.locator('select[name=payment-status]').selectOption('unconfirmed');
-  await area.getByText('2026-04-04 · Поручение 1',{exact:true}).waitFor();
+  await area.locator('.mx-registry-entry summary').getByText('Поручение 1',{exact:true}).waitFor();
   await area.locator('select[name=payment-status]').selectOption('');
 
   await add('payment','','Другой текст','2026-04-04','  поручение 1  ','40',{expected:422});
@@ -345,14 +348,14 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
  const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
  try{
   const {page,area,button,tab,go,state,owner}=await open(browser,'ООО Подтверждённые операции',
-   [['production'],['export','secondary','recycling'],all]);
-  async function entry(type,code,name,date,reference,quantity,sourceOperationId){
+   [['production','packaging'],['export','secondary','recycling'],all]);
+  async function entry(type,code,name,date,reference,quantity,sourceOperationId,id){
    const {state:current}=await state();
    const response=await page.evaluate(async data=>{
     const reply=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},
      body:JSON.stringify(data)});
     return {status:reply.status,body:await reply.json()};
-   },{type,code,name,date,reference,quantity,sourceOperationId,version:current.version});
+   },{type,code,name,date,reference,quantity,sourceOperationId,id,version:current.version});
    assert.equal(response.status,200,JSON.stringify(response.body));
    return response.body.state.operations.find(op=>op.reference===reference);
   }
@@ -437,9 +440,9 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   assert.equal(excess.forms[0].overpayment.numerator,'125');
   await page.reload();
   await tab('Платежи');
-  await area.getByText('2026-11-03 · Оплата П3',{exact:true}).waitFor();
+  await area.locator('.mx-registry-entry summary').getByText('Оплата П3',{exact:true}).waitFor();
   await area.locator('select[name=payment-status]').selectOption('confirmed');
-  await area.getByText('2026-11-03 · Оплата П3',{exact:true}).waitFor();
+  await area.locator('.mx-registry-entry summary').getByText('Оплата П3',{exact:true}).waitFor();
   await area.locator('select[name=payment-status]').selectOption('unconfirmed');
   await area.getByText('Операций по выбранным условиям нет.',{exact:true}).waitFor();
   await area.locator('select[name=payment-status]').selectOption('');
@@ -459,5 +462,86 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
    journalBindings:bind([production])});
   const offset=await state();
   assert.equal(offset.calculation.feeKopecks,(originalFee-100n).toString(),JSON.stringify(offset.calculation.issues));
+  const gross=await entry('production','13.92.12.110',blanket,'2026-03-01','Выпуск 100 т','100000');
+  const shipment=await entry('export','13.92.12.110',blanket,'2026-03-02','Вывоз 30 т','30000',gross.id);
+  const proof={...exportProof,kg:'25000',documentId:'partial-export-original',reference:shipment.reference};
+  const verified=evidence([position(gross,{grossKg:'100000',export:proof})],[gross,shipment]);
+  const ids=[gross.id,shipment.id,proof.documentId];
+  const expectExport=async expected=>{
+   const result=await state();
+   assert.equal(result.record.exportKg,expected,JSON.stringify(result.calculation.issues));
+   assert.equal(result.verifiedExports[shipment.id]?.kg,expected==='0'?undefined:expected);
+   if(expected==='0')return;
+   const row=result.calculation.positions.find(item=>item.id===gross.id);
+   assert.equal(row.grossKg,'100000');
+   assert.equal(BigInt(row.grossKg)-BigInt(row.exportKg),75000n);
+   assert.equal(result.verifiedExports[shipment.id].sourceOperationId,gross.id);
+   assert.equal(result.verifiedExports[shipment.id].group,row.group);
+  };
+  await publish(ids,verified);
+  await expectExport('25000');
+  await publish(ids,verified);
+  await expectExport('25000');
+  const editShipment=quantity=>entry(shipment.type,shipment.code,shipment.name,shipment.date,shipment.reference,quantity,gross.id,shipment.id);
+  await editShipment('31000');
+  await expectExport('0');
+  await editShipment('30000');
+  const editedBack=(await state()).state.operations.find(op=>op.id===shipment.id);
+  await publish(ids,evidence(verified.workingEvidence.positions,[gross,editedBack]));
+  await expectExport('25000');
+  await page.reload();
+  await tab('Экспорт');
+  const exportCard=area.locator('.mx-registry-entry').filter({hasText:shipment.reference});
+  await exportCard.locator('summary').click();
+  await exportCard.getByText(/Допустимо к расчёту: 25/).waitFor();
+  await exportCard.getByRole('button',{name:'Архивировать',exact:true}).click();
+  await button('Подтвердить архивирование').click();
+  const exportArchive=area.getByText('Архив удалённых операций (1)',{exact:true}).locator('..');
+  await exportArchive.locator('summary').click();
+  assert.equal(await exportCard.count(),0);
+  await expectExport('0');
+  await exportArchive.getByRole('button',{name:'Восстановить',exact:true}).click();
+  await button('Подтвердить восстановление').click();
+  await exportCard.waitFor();
+  assert.equal(await exportCard.count(),1);
+  await expectExport('0');
+  const restored=(await state()).state.operations.find(op=>op.id===shipment.id);
+  await publish(ids,evidence(verified.workingEvidence.positions,[gross,restored]));
+  await expectExport('25000');
+
+  await confirmPayments([partial,final,extra]);
+  await page.reload();
+  await tab('Платежи');
+  const payments=area.locator('.mx-registry-entry');
+  await payments.first().waitFor();
+  await area.getByLabel('Выбрать видимые операции').check();
+  await area.getByRole('button',{name:'Архивировать выбранные',exact:true}).first().click();
+  await button('Подтвердить архивирование').click();
+  const paymentArchive=area.getByText('Архив удалённых платежей (3)',{exact:true}).locator('..');
+  await paymentArchive.locator('summary').click();
+  assert.equal(await payments.count(),0);
+  assert.deepEqual((await state()).confirmedPaymentIds,[]);
+  await paymentArchive.getByLabel('Выбрать все архивные записи').check();
+  await paymentArchive.getByRole('button',{name:/Восстановить выбранные/}).click();
+  await button('Подтвердить восстановление').click();
+  await payments.first().waitFor();
+  assert.equal(await payments.count(),3);
+  assert.equal(new Set((await state()).confirmedPaymentIds).size,3);
+
+  const packaging=await entry('packaging','16.24.11.110','Поддоны деревянные','2026-03-01','Выпуск упаковки','2000');
+  const packagingExport=await entry('export','16.24.11.110',packaging.name,'2026-03-02','Вывоз поддонов','600',packaging.id);
+  const packagingProof={...exportProof,kg:'400',documentId:'packaging-export-original',reference:packagingExport.reference};
+  const packagingRow=(await state()).calculation.positions.find(row=>row.sourceIds.includes(packaging.id));
+  assert.ok(packagingRow);
+  await publish([...ids,packaging.id,packagingExport.id,packagingProof.documentId],
+   evidence([position(gross,{grossKg:'100000',export:proof}),
+    position(packaging,{group:packagingRow.group,grossKg:'2000',export:packagingProof})],
+   [gross,restored,packaging,packagingExport]));
+  const mixed=await state();
+  assert.equal(mixed.record.exportKg,'25400',JSON.stringify(mixed.calculation.issues));
+  assert.deepEqual(mixed.verifiedExports[packagingExport.id],{sourceOperationId:packaging.id,group:packagingRow.group,kg:'400'});
+  assert.equal(mixed.verifiedExports[shipment.id].kg,'25000');
+
+
  }finally{await browser.close();await pool.end();}
 });
