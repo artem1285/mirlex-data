@@ -113,12 +113,28 @@ jobs:
             exit 1
           fi
           source "$MIRLEX_STAGING_DATABASE_URL_FILE"
-          node --test browser-workflow.test.mjs
-          node --test browser-layout.test.mjs
-          node --test working-fee-browser.test.mjs
-          node --test work-file-browser.test.mjs accounting-acceptance.test.mjs interface-package-one.test.mjs
-          node --test final-core.test.mjs
-          node --test reporting-browser.test.mjs reporting-core.test.mjs verified-export-secondary.test.mjs ../server/pp1990-working-evidence.test.mjs
-          node --test work-file-stress.test.mjs work-transition.test.mjs ../core/stress-journal.test.mjs
-          bash run-stress-local.sh
-          bash run-stress-local.sh --operational
+          run_checked() {
+            local log_file status location
+            log_file=$(mktemp "$RUNNER_TEMP/cabinet2-check.XXXXXX")
+            if "$@" > "$log_file" 2>&1; then
+              cat "$log_file"
+              rm -f "$log_file"
+              return 0
+            else
+              status=$?
+            fi
+            cat "$log_file"
+            location=$(sed -nE 's#^test at ([A-Za-z0-9_./-]+:[0-9]+:[0-9]+)$#\1#p' "$log_file" | sed -n '1p')
+            printf '::error title=Cabinet 2 browser acceptance::%s failed with exit %s. Test location: %s.\n' "$*" "$status" "${location:-unavailable}"
+            rm -f "$log_file"
+            return "$status"
+          }
+          run_checked node --test browser-workflow.test.mjs
+          run_checked node --test browser-layout.test.mjs
+          run_checked node --test working-fee-browser.test.mjs
+          run_checked node --test work-file-browser.test.mjs accounting-acceptance.test.mjs interface-package-one.test.mjs
+          run_checked node --test final-core.test.mjs
+          run_checked node --test reporting-browser.test.mjs reporting-core.test.mjs verified-export-secondary.test.mjs ../server/pp1990-working-evidence.test.mjs
+          run_checked node --test work-file-stress.test.mjs work-transition.test.mjs ../core/stress-journal.test.mjs
+          run_checked bash run-stress-local.sh
+          run_checked bash run-stress-local.sh --operational
