@@ -302,3 +302,24 @@ test('PostgreSQL: group 40 uses one classification across supply Excel, journal 
  assert.equal(ledger.status,200);
  assert.equal(Buffer.from(await ledger.arrayBuffer()).subarray(0,2).toString(),'PK');
 });
+
+test('PostgreSQL: editing a historical group 40 row does not implicitly include its mass',async()=>{
+ const pg=await import('pg');
+ const pool=new pg.Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL,
+  ...(process.env.MIRLEX_STAGING_SCHEMA==='cabinet2_staging'?{options:'-c search_path=cabinet2_staging'}:{})});
+ try{
+  assert.equal((await pool.query('select current_database() as db')).rows[0].db,'mirlex_cabinet2_test');
+  const client=await session();
+  const data=await setup(client,await current(client),['eaeu'],[]);
+  const legacy={id:'56db9789-5e76-485d-a874-a1b0678cf48c',reportYear:2026,type:'eaeu',date:'2026-03-04',
+   reference:'Историческая операция',name:'Другие виды пластмассы',quantity:'100',code:'',packagingMark:'O/8',ropStatus:'not_listed'};
+  await pool.query('update mirlex2_demo_scenario set operations=$2::jsonb where organization_id=$1',
+   [data.profile.id,JSON.stringify([legacy])]);
+  const edited=await json(await record(client,'eaeu',data,{...legacy,quantity:'101'}),200);
+  assert.equal(edited.state.operations[0].ropStatus,'not_listed');
+  assert.equal(edited.massByKind.packagingKg,'0');
+  const reviewed=await json(await record(client,'eaeu',edited,{...edited.state.operations[0],reclassifyGroup40:true}),200);
+  assert.equal(reviewed.state.operations[0].ropStatus,'listed');
+  assert.equal(reviewed.massByKind.packagingKg,'101');
+ }finally{await pool.end();}
+});

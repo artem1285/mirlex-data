@@ -36,7 +36,7 @@ function select(rows,name){
 const tnCandidates=code=>catalog.data.filter(r=>r.section!==3&&r.tnRules?.some(rule=>code.startsWith(rule.codeDigits)));
 // The former catalog omitted these codes. A new classification is used
 // only after the operation is saved with a listed result.
-function needsGroup40Reclassification(entry){
+export function needsGroup40Reclassification(entry){
  return ['eaeu','nonEaeu'].includes(entry.type)&&entry.ropStatus!=='listed'&&
   /^(?:O|OTHER|-)\s*\/\s*(?:0?[89]|1[0-9])$/i.test((entry.packagingMark??entry.code??'').trim());
 }

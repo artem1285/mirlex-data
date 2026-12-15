@@ -8,7 +8,7 @@ import {duplicatesJournalPayment,insertJournalNomenclature,journalNomenclature,l
 import {parseActWord,parseOrganizationCard} from '../server/word-import-worker.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
-import {duplicatesWorkingSource,workingSourceGuard} from '../core/pp1990-working-journal.mjs';
+import {duplicatesWorkingSource,needsGroup40Reclassification,workingSourceGuard} from '../core/pp1990-working-journal.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
 import {trainingFiles,trainingRegistry} from './training-files.mjs';
 import {accountLinks,createMirlexAuth} from './mirlex-auth.mjs';
@@ -500,6 +500,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    }
    const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,profile,year);
    if(!op)return reply(res,422,{reason:'INVALID_OPERATION',detail:operationInputError(edit,profile,year)});
+   if(existing&&edit.archive!==true&&needsGroup40Reclassification(existing)&&
+      needsGroup40Reclassification({...op,ropStatus:undefined})&&edit.reclassifyGroup40!==true){
+    if(existing.ropStatus)op.ropStatus=existing.ropStatus;
+    else delete op.ropStatus;
+   }
    const id=existing?.id??randomUUID();
    const period=workingPeriod(state,year);
    const children=period.filter(item=>item.packagingParentId===id&&!item.archived);
