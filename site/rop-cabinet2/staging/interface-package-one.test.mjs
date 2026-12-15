@@ -54,6 +54,20 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Журнал (1)').waitFor();
   assert.equal((await state()).nomenclature[0].name,production.name);
 
+  await button('Ручной ввод').click();
+  await fill(production);
+  await button('Сохранить операцию').click();
+  await button('Закрыть предупреждение').click();
+  assert.equal(await area.locator('input[name=name]').inputValue(),production.name);
+  await button('Сохранить операцию').click();
+  await button('Открыть существующую операцию').waitFor();
+  await snapshot('duplicate-warning');
+  await button('Открыть существующую операцию').click();
+  await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
+  await area.getByText('Производство товаров · '+production.name,{exact:true}).waitFor();
+  assert.equal((await state()).state.operations.length,1);
+  await button('Показать весь журнал').click();
+
   await button('Импорт Excel').click();
   const header=['Вид операции','Дата','Наименование','Код','Количество','Документ'];
   const original=draftXlsx([{name:'Журнал',rows:[header,

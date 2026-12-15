@@ -603,8 +603,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    }
    const snapshot={...op,id};
    if(duplicatesJournalPayment(snapshot,state.operations))throw blocked('DUPLICATE_PAYMENT',422);
-   if(!snapshot.archived&&duplicatesWorkingSource(snapshot,workingPeriod(state,year)))
-    throw blocked('DUPLICATE_OPERATION_LINE',422);
+   if(!snapshot.archived&&duplicatesWorkingSource(snapshot,period)){
+    const existingIds=period.filter(item=>item.id!==id&&duplicatesWorkingSource(snapshot,[item]))
+     .slice(0,20).map(item=>item.id);
+    return reply(res,422,{reason:'DUPLICATE_OPERATION_LINE',existingIds});
+   }
    const operations=existing?state.operations.map(item=>item.id===id?snapshot:item):[...state.operations,snapshot];
    if(operations.length>journalOperationLimit)throw blocked('OPERATIONS_LIMIT',422);
    const result=await pool.query(`with updated as (

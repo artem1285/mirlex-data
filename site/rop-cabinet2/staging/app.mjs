@@ -21,6 +21,7 @@ REPORT_PROFILE_EVIDENCE_MISMATCH:'ИНН или регистрационный �
  REPORT_ORGANIZATION_REQUIRED:'Заполните отмеченные реквизиты в карточке организации.',
  VERIFIED_SURETY_PARTIES_REQUIRED:'Уточните подтверждённые реквизиты сторон договора поручительства.',
 INVALID_OPERATION_SOURCE:'Выберите допустимую исходную операцию в этом периоде.',DUPLICATE_PAYMENT:'Платёжный документ уже внесён.',
+ DUPLICATE_OPERATION_LINE:'В журнале уже есть такая строка первичного документа.',
  DUPLICATE_NOMENCLATURE:'Такая позиция уже сохранена.', INVALID_NOMENCLATURE:'Проверьте код и наименование позиции.',
 INVALID_WORD_CARD:'Не удалось прочитать карточку Word. Проверьте формат DOC или DOCX.',
  INVALID_JOURNAL_MAPPING:'Проверьте строку заголовков и уникальность сопоставленных столбцов.',
@@ -95,7 +96,7 @@ async function request(path,method='GET',data,organizationId){
  const response=await fetch(path,{method,...(method==='GET'?{}:{headers:mutationHeaders(organizationId)}),
   ...(data?{body:JSON.stringify(data)}:{})});
  const value=await response.json();
- if(!response.ok)throw Object.assign(Error(value.reason==='INVALID_OPERATION'&&value.detail?value.detail:stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields,sheet:value.sheet,part:value.part,row:value.row});
+ if(!response.ok)throw Object.assign(Error(value.reason==='INVALID_OPERATION'&&value.detail?value.detail:stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields,sheet:value.sheet,part:value.part,row:value.row,existingIds:value.existingIds});
  return value;
 }
 const showError=error=>{status.textContent=error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;};
@@ -1475,7 +1476,7 @@ function primaryDocuments(){
    styled('div','mx-grid',null,node('label','Поиск по имени файла',query),node('label','Связь с журналом',scope),node('label','Формат файла',mime)),
    node('label',null,pickAll,'Выбрать документы по фильтру'),actions,linking,list]};
 }
-async function saveOperation(data){
+async function saveOperation(data,duplicateNotice){
  const token=++loading;
  try{
   const saved=await request(endpoint('operation',{}),'PUT',{...data,version:current.state.version});
@@ -1484,7 +1485,16 @@ async function saveOperation(data){
   if(accountSection==='Журнал'&&journalTab==='manual')journalTab='saved';
   render();
   status.textContent=data.archive?'Операция архивирована.':'Операция сохранена.';
- }catch(error){if(token===loading)showError(error);}
+ }catch(error){
+  if(token!==loading)return;
+  showError(error);
+  if(error.reason==='DUPLICATE_OPERATION_LINE'&&error.existingIds?.length&&duplicateNotice?.isConnected){
+   const open=button('Открыть существующую операцию',()=>openJournalSources(error.existingIds));
+   duplicateNotice.replaceChildren(node('p','Сверьте запись с журналом. Для отдельной позиции укажите фактический номер строки первичного документа.'),
+    open,button('Закрыть предупреждение',()=>duplicateNotice.replaceChildren()));
+   open.focus();
+  }
+ }
 }
 function catalogSearch(onChoose,readType=()=> 'production',allCodes=false){
  const search=node('input');
@@ -1871,14 +1881,17 @@ function operationEditor(entry,allowed,cancel){
   }
  };
  select.addEventListener('change',syncMaterial);materialProcedure.addEventListener('change',syncMaterial);syncMaterial();
+ const duplicateNotice=node('div');
+ duplicateNotice.setAttribute('role','status');
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
  const form=node('form',null,node('label','Вид операции',select),date,
   field('Наименование','name',entry?.name??''),code,packaging,ropResult,quantity,
-  reference,sourceLine,node('label','Сохранённый оригинал',document),securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel));
+  reference,sourceLine,node('label','Сохранённый оригинал',document),securityLabel,actLabel,node('label','Договор по операции',contract),sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
+  duplicateNotice.replaceChildren();
   try{
    const values=Object.fromEntries(new FormData(form));
    if(values.type==='payment')values.quantity=values.quantity.replace(',','.');
@@ -1910,7 +1923,7 @@ function operationEditor(entry,allowed,cancel){
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
    const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
-   await saveOperation({...values,packagingGroup,materialReference,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version});
+   await saveOperation({...values,packagingGroup,materialReference,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version},duplicateNotice);
   }
   finally{submit.disabled=false;}
  });
