@@ -1,0 +1,31 @@
+{
+  "id": "ECO-2026-PP-1615-SATURN-SEIZURE",
+  "checked_at": "2026-12-15",
+  "priority": "YELLOW",
+  "priority_is_not_legal_status": true,
+  "legal_status": "ПРИНЯТО, НЕ ВСТУПИЛО В СИЛУ",
+  "effective_from": "2027-03-01",
+  "effective_until": "2033-03-01",
+  "document": "Постановление Правительства РФ от 28.11.2026 № 1615",
+  "published_at": "2026-11-30",
+  "official_publication_number": "0001202611300064",
+  "primary_source_url": "https://publication.pravo.gov.ru/document/0001202611300064",
+  "primary_source_direct_access": false,
+  "verified_legal_text_urls": [
+    "https://base.garant.ru/415371413/",
+    "https://www.consultant.ru/document/cons_doc_LAW_550068/"
+  ],
+  "discovery_url": "https://rosselhoscenter.ru/ob-uchrezhdenii/filialy/novye-subekty/zaporozhskaya-oblast/informafionnyy-listok-31-ot-10-12-2026g-izmeneniya-v-poryadke-vneseniya-dannykh-vo-fgis-saturn/",
+  "discovery_published_at": "2026-12-10",
+  "change": "С 01.03.2027 устанавливаются правила приостановления обращения, изъятия и уничтожения пестицидов и агрохимикатов с отсутствующими либо заведомо недостоверными данными ФГИС «Сатурн». Решение надзорного органа в течение 1 рабочего дня; собственник исправляет сведения за 3 рабочих дня после получения решения и уведомляет орган за 1 рабочий день; при неустранении предусмотрено изъятие и уничтожение по решению собственника или суда с расходами собственника.",
+  "affected": "Собственники, поставщики и пользователи пестицидов и агрохимикатов; Россельхознадзор, Роспотребнадзор; лицензированные операторы отходов при уничтожении.",
+  "risk": "Приостановление оборота, возможные расходы на изъятие и уничтожение препаратов и тары, риски неверных сведений ФГИС «Сатурн».",
+  "mirlex_action": "Проверить полноту и достоверность записей ФГИС «Сатурн», документы и тарную маркировку; учитывать будущие сроки; не внедрять как действующее правило до 01.03.2027 и регрессионных тестов.",
+  "client_wording": "С 1 марта 2027 года вступят в силу правила приостановления оборота пестицидов и агрохимикатов при отсутствии либо заведомой недостоверности сведений во ФГИС «Сатурн». После решения надзорного органа предусмотрен трёхдневный рабочий срок для исправления данных.",
+  "engine_status": "VERIFIED_PUBLISHED_TEXT_RESEARCH_ONLY",
+  "expert_deployment_allowed": false,
+  "regression_tests_run": false,
+  "hard_radar_modified": false,
+  "dedup_key": "pp-1615-20261128-saturn-seizure",
+  "engine_knowledge": "engine/knowledge/eco-2026-pp-1615-saturn-seizure.json"
+}
