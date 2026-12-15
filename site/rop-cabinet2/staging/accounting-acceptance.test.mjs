@@ -184,7 +184,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await button('Сохранить договор').click();
   await page.getByText('Версия договора сохранена.').waitFor();
 
-  async function add(type,code,name,date,reference,quantity,{attach=false,reuse=false,source='',expected=200}={}){
+  async function add(type,code,name,date,reference,quantity,{attach=false,reuse=false,source='',country='',expected=200}={}){
    await button('＋ Добавить').click();
    if(reuse)await area.getByLabel('Сохранённая позиция').selectOption({label:code+' · '+name});
    else{
@@ -193,6 +193,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
     await area.locator('input[name=name]').fill(name);
    }
    for(const [key,value] of Object.entries({date,reference,quantity}))await area.locator('input[name="'+key+'"]').fill(value);
+   if(country)await area.locator('input[name=destinationCountry]').fill(country);
    if(attach)await area.locator('select[name=documentId]').selectOption(doc.id);
    if(source)await area.getByLabel('Исходная операция').selectOption({label:source});
    const response=page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
@@ -210,15 +211,70 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await add('eaeu','6301100000',blanket,'2026-03-03','ЕАЭС 1','100');
   await add('nonEaeu','6301100000',blanket,'2026-03-04','ДТ 1','100');
   await tab('Экспорт');
-  await add('export','13.92.11.110',blanket,'2026-04-01','Вывоз 1','100',{attach:true,source:'2026-03-01 · Выпуск 1'});
+  await button('Ручной ввод').click();
+  await area.locator('input[name=destinationCountry]').waitFor();
+  assert.equal(await area.getByRole('searchbox').count(),0);
+  await button('Отмена').click();
+  await add('export','13.92.11.110',blanket,'2026-04-01','Вывоз 1','100',{attach:true,source:'2026-03-01 · Выпуск 1',country:'Казахстан'});
+  const exportSearch=area.getByLabel('Поиск по товару, стране или документу');
+  await exportSearch.fill('Казахстан');
+  await area.getByText('2026-04-01 · Вывоз 1',{exact:true}).waitFor();
+  await exportSearch.fill('Узбекистан');
+  await area.getByText('Операций по выбранным условиям нет.',{exact:true}).waitFor();
+  await exportSearch.clear();
+  await button('Реестр экспорта (1)').waitFor();
   await tab('Вторсырьё');
   await add('secondary','13.92.11.110',blanket,'2026-04-02','Вторсырьё 1','20',{attach:true,source:'2026-03-01 · Выпуск 1'});
   await tab('Утилизация');
   await add('recycling','13.92.11.110',blanket,'2026-04-03','Акт 1','30',{attach:true,source:'2026-03-01 · Выпуск 1'});
   await tab('Платежи');
-  await add('payment','','Платёж','2026-04-04','Поручение 1','10');
-  await add('payment','','Платёж','2026-04-05','Поручение 2','20');
+  await button('Ручной ввод').click();
+  await area.getByLabel('Сумма платежа, руб.',{exact:true}).waitFor();
+  assert.equal(await area.getByRole('searchbox').count(),0);
+  await button('Отмена').click();
+  await add('payment','','Платёж','2026-04-04','Поручение 1','10,01');
+  await add('payment','','Платёж','2027-04-05','Поручение 2','20');
+  await area.locator('article').filter({hasText:'Всего внесено платежей'}).getByText(/30,01\s*₽/).waitFor();
+  const paymentSearch=area.getByLabel('Поиск по номеру платёжного поручения');
+  await paymentSearch.fill('Поручение 2');
+  await area.getByText('2027-04-05 · Поручение 2',{exact:true}).waitFor();
+  assert.equal(await area.getByText('2026-04-04 · Поручение 1',{exact:true}).count(),0);
+  async function checkPaymentExport(){
+   const paymentDownload=page.waitForEvent('download');
+   await button('Экспорт Excel').click();
+   const paymentExport=await paymentDownload;
+   assert.equal(paymentExport.suggestedFilename(),'mirlex-payment-2026.xlsx');
+   const readExcel=require('read-excel-file/node');
+   const paymentRows=await readExcel(await paymentExport.path());
+   assert.equal(paymentRows.length,3);
+   assert.deepEqual(paymentRows[2].slice(0,6),['payment','2027-04-05','Платёж',null,'20','Поручение 2']);
+  }
+  await checkPaymentExport();
+  await area.getByLabel('Выбрать видимые операции').check();
+  await paymentSearch.clear();
+  await checkPaymentExport();
+  await button('Реестр платежей (2)').waitFor();
+  assert.equal((await state()).state.operations.find(op=>op.reference==='Поручение 2').reportYear,2026);
+  await area.locator('select[name=payment-status]').selectOption('confirmed');
+  await area.getByText('Операций по выбранным условиям нет.',{exact:true}).waitFor();
+  await area.locator('select[name=payment-status]').selectOption('unconfirmed');
+  await area.getByText('2026-04-04 · Поручение 1',{exact:true}).waitFor();
+  await area.locator('select[name=payment-status]').selectOption('');
+
   await add('payment','','Другой текст','2026-04-04','  поручение 1  ','40',{expected:422});
+  if(process.env.MIRLEX_SCREENSHOTS){
+   const initialViewport=page.viewportSize();
+   await mkdir(process.env.MIRLEX_SCREENSHOTS,{recursive:true});
+   for(const [tabName,fileName] of [['Платежи','payment-registry'],['Экспорт','export-registry']]){
+    await tab(tabName);
+    for(const width of [390,1366]){
+     await page.setViewportSize({width,height:900});
+     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+     await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,fileName+'-'+width+'.png'),fullPage:true});
+    }
+   }
+   await page.setViewportSize(initialViewport);
+  }
   const before=await state();
   assert.equal(before.state.operations.length,10);
   assert.equal(before.record.exportKg,'0');
@@ -382,6 +438,12 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await page.reload();
   await tab('Платежи');
   await area.getByText('2026-11-03 · Оплата П3',{exact:true}).waitFor();
+  await area.locator('select[name=payment-status]').selectOption('confirmed');
+  await area.getByText('2026-11-03 · Оплата П3',{exact:true}).waitFor();
+  await area.locator('select[name=payment-status]').selectOption('unconfirmed');
+  await area.getByText('Операций по выбранным условиям нет.',{exact:true}).waitFor();
+  await area.locator('select[name=payment-status]').selectOption('');
+
   await go('calculation');
   await button('Экосбор').click();
   await area.getByText(/Переплата.*1,25/).waitFor();

@@ -305,12 +305,17 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     'Content-Disposition':'attachment; filename="mirlex-journal.xlsx"','Cache-Control':'no-store'});
    return res.end(journalTemplate());
   }
-  if(working&&url.pathname==='/api/specialized-ledger'&&req.method==='GET'){
+  if(working&&url.pathname==='/api/specialized-ledger'&&['GET','POST'].includes(req.method)){
    const scope=url.searchParams.get('scope'),types=Object.hasOwn(specializedTypes,scope)?specializedTypes[scope]:null;
    if(!types)throw blocked('INVALID_INPUT',422);
-   const ids=url.searchParams.get('ids')?.split(',');
-   const operations=workingPeriod(state,year).filter(op=>types.includes(op.type)&&(!ids||ids.includes(op.id)));
-   if(ids&&operations.length!==new Set(ids).size)throw blocked('INVALID_INPUT',422);
+   const explicit=req.method==='POST';
+   const ids=explicit?(await body(req,512*1024))?.ids:url.searchParams.get('ids')?.split(',');
+   if(explicit&&(!Array.isArray(ids)||!ids.length||ids.length>journalOperationLimit||
+      ids.some(id=>typeof id!=='string'||!uuid.test(id))||new Set(ids).size!==ids.length))
+    throw blocked('INVALID_INPUT',422);
+   const selected=ids?new Set(ids):null;
+   const operations=workingPeriod(state,year).filter(op=>types.includes(op.type)&&(!selected||selected.has(op.id)));
+   if(selected&&operations.length!==selected.size)throw blocked('INVALID_INPUT',422);
    res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'Content-Disposition':'attachment; filename="mirlex-'+scope+'-'+year+'.xlsx"','Cache-Control':'no-store'});
    return res.end(exportSpecializedLedger(operations));
