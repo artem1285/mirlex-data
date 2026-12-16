@@ -1,40 +1,49 @@
 {
   "id": "ECO-2026-BILL-1270300-8-PESTICIDES-REGISTRATION-EXPIRY",
-  "checked_at": "2026-10-29",
+  "checked_at": "2026-12-17",
   "priority": "YELLOW",
   "priority_is_not_legal_status": true,
-  "legal_status": "PROJECT_FEDERAL_LAW_NOT_IN_FORCE",
-  "research_status": "RESEARCH_ONLY_OFFICIAL_ORIGINAL_TEXT_UNREAD",
-  "document": "Законопроект № 1270300-8 о поправках к статье 3 ФЗ «О безопасном обращении с пестицидами и агрохимикатами»",
+  "legal_status": "SIGNED_FEDERAL_LAW_407_FZ_NOT_IN_FORCE",
+  "research_status": "RESEARCH_ONLY_SIGNED_LAW_FULL_TEXT_READ_SECONDARY_OFFICIAL_PUBLICATION_NOT_DIRECTLY_READ",
+  "document": "Федеральный закон от 16.12.2026 № 407-ФЗ «О внесении изменений в статью 3 Федерального закона «О безопасном обращении с пестицидами и агрохимикатами»» (ранее законопроект № 1270300-8)",
   "topic": "Использование ранее выпущенных пестицидов и агрохимикатов после окончания государственной регистрации",
-  "what_changed": "По карточке СОЗД, доступной в поисковом извлечении, 28.10.2026 профильный комитет рекомендовал принять законопроект в первом чтении. По публикации НИА «Экология» от 29.10.2026 предлагается разрешить применение, реализацию, хранение и перевозку ранее законно введённых в обращение препаратов до истечения срока годности, но не более 24 месяцев после завершения госрегистрации. Точный текст проекта напрямую не прочитан.",
+  "what_changed": "Законопроект №1270300-8 принят и подписан как ФЗ №407-ФЗ 16.12.2026. Разрешено обращение пестицидов/агрохимикатов после окончания госрегистрации до окончания срока годности, но не более 24 месяцев после 10-летней регистрации либо 12 месяцев после 3-летней регистрации с соответствующей рекомендацией ГЭЭ. Производство, расфасовка и ввоз исключены. Норма не применяется к исключённым из реестра препаратам по ст.11.2 ФЗ №109-ФЗ; в реестр вносится запись.",
   "scope": "Сельхозпроизводители, продавцы, перевозчики, владельцы запасов пестицидов и агрохимикатов; потенциально организации по обращению с остатками, если проект станет законом.",
   "dates": {
     "introduced": "2026-06-24",
     "committee_recommendation_reported": "2026-10-28",
     "news": "2026-10-29",
     "proposed_effective_date_unverified": "2027-03-01",
-    "legal_effective_date": "NOT_APPLICABLE_PROJECT"
+    "legal_effective_date": "PENDING_OFFICIAL_PUBLICATION_DATE_CONFIRMATION",
+    "signed": "2026-12-16",
+    "duma_adopted": "2026-12-08",
+    "federation_council_approved": "2026-12-09",
+    "official_publication_date": "REPORTED_2026-12-16_NOT_DIRECTLY_VERIFIED"
   },
-  "risk": "Нельзя считать продление разрешённым до принятия закона; неправильное обращение с просроченной или утратившей регистрацию продукцией и ошибочная квалификация её как отходов.",
-  "mirlex_action": "Получить официальный текст проекта и протокол решения комитета, сверить условия, исключения и сроки, затем отслеживать первое чтение; не изменять действующие правила ФГИС «Сатурн», обращения с пестицидами и отходами.",
-  "client_wording": "Не публиковать как действующее требование: обсуждается законопроект о применении ранее выпущенных пестицидов после окончания регистрации.",
+  "risk": "Преждевременное применение ещё не вступившего в силу закона; применение к исключённым из реестра препаратам, просроченной продукции, производству/расфасовке/импорту; риск ошибок ФГИС «Сатурн».",
+  "mirlex_action": "Отследить дату официального опубликования и дату вступления в силу; проверить записи реестра, сроки годности и исключения. Не менять действующие правила и экспертные пакеты до официальной сверки и тестов.",
+  "client_wording": "Федеральный закон №407-ФЗ подписан 16 декабря 2026 года, но пока не вступил в силу. После вступления разрешит ограниченное по срокам обращение отдельных препаратов с истекшей госрегистрацией при сохранённом сроке годности; производство, расфасовка и импорт исключены.",
   "mandatory_unverified_phrase": "сигнал есть, подтверждение не найдено — не публиковать как факт",
   "sources": {
     "official_bill_url": "https://sozd.duma.gov.ru/bill/1270300-8",
     "bill_system_indexed_mirror": "https://bbagcoegoo6cocknvq97.containers.yandexcloud.net/bill/1270300-8",
-    "media": "https://nia.eco/2026/10/29/148455/"
+    "media": "https://nia.eco/2026/10/29/148455/",
+    "signed_law_full_text": "https://www.consultant.ru/document/cons_doc_LAW_551721/",
+    "official_publication_candidate": "https://publication.pravo.gov.ru/document/0001202612160016",
+    "adoption_report": "https://www.consultant.ru/legalnews/33333/"
   },
   "verification": {
     "official_bill_page_direct_read": false,
     "bill_system_search_excerpt_read": true,
     "media_direct_read": true,
     "full_primary_text_read": false,
-    "legal_status_project_confirmed_by_bill_system_indexed_excerpt": true,
+    "legal_status_project_confirmed_by_bill_system_indexed_excerpt": false,
     "committee_stage_from_bill_system_indexed_excerpt": true,
-    "do_not_notify": true
+    "do_not_notify": true,
+    "signed_law_full_text_read": true,
+    "official_publication_direct_read": false
   },
-  "dedup_key": "BILL-RF-1270300-8-20261028-COMMITTEE-PESTICIDE-EXPIRY",
+  "dedup_key": "BILL-RF-1270300-8-TO-FZ-407-20261216-PESTICIDE-EXPIRY",
   "expert_deployment_allowed": false,
   "hard_radar_modified": false,
   "engine_knowledge": "engine/knowledge/eco-2026-bill-1270300-8-pesticides-registration-expiry.json"
