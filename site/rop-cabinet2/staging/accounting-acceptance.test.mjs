@@ -74,7 +74,7 @@ test('Accounting tab state model on three distinct PostgreSQL-backed profiles',{
    const browserThree=new Set(cases.flatMap(sequence=>[sequence.slice(0,3).join('/'),sequence.slice(1).join('/')])).size;
    if(name!=='mixed'){
     await app.tab('Поставки');
-    await app.button('＋ Добавить').click();
+    await app.button('＋ Добавить операцию').click();
     const type=profile[0][0];
     const fields=name==='packaging'?{name:'Поддоны деревянные',code:'16.24.11.110'}:{name:blanket,code:'6301100000'};
     await app.area.locator('select[name=type]').selectOption(type);

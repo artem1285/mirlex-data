@@ -270,3 +270,6 @@
 #mirlex-cabinet2 .mx-journal-date {min-width:0}
 #mirlex-cabinet2 .mx-journal-preview-card {display:grid;gap:.3rem;margin-block:.5rem}
 #mirlex-cabinet2 .mx-journal-preview-card .mx-line {flex-wrap:wrap}
+#mirlex-cabinet2 .mx-supply-total {grid-column:1 / -1}
+#mirlex-cabinet2 .mx-supply-edit::before {content:"✎"}
+#mirlex-cabinet2 .mx-supply-delete::after {content:"";display:inline-block;width:.6rem;height:.7rem;border:1.5px solid currentColor;border-top-width:3px;border-radius:0 0 .15rem .15rem}

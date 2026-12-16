@@ -264,7 +264,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await button('Сохранить и перейти к учёту').click();
   await button('Поставки').click();
   await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
-  await button('＋ Добавить').click();
+  await button('＋ Добавить операцию').click();
   assert.deepEqual(await area.locator('select[name=type] option').evaluateAll(options=>options.map(option=>option.value)),['production']);
   await button('Отмена').click();
   await go('overview');
