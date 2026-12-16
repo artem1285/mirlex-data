@@ -316,6 +316,7 @@ if(selected.includes('chromium')){
    }
    await page.setViewportSize({width:1366,height:850});
    await area.getByRole('button',{name:'Номенклатура',exact:true}).click();
+   await area.locator('.mx-nom-extra > summary').click();
    await area.getByLabel('ОКПД 2, ТН ВЭД, маркировка или название по ПП № 2414',{exact:true}).fill('13.92.11.110');
    await area.getByRole('button',{name:'Найти в справочнике'}).click();
    await area.getByRole('cell',{name:'13.92.11.110',exact:true}).waitFor();
