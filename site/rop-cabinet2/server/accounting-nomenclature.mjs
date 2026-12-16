@@ -1,11 +1,14 @@
 import {randomUUID} from 'node:crypto';
 
 const key=text=>text.normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ');
-export function duplicatesJournalPayment(entry,operations){
- if(entry.type!=='payment'||entry.archived)return false;
- return operations.some(other=>(!entry.id||other.id!==entry.id)&&!other.archived&&other.type==='payment'&&
+export function findDuplicateJournalPayment(entry,operations){
+ if(entry.type!=='payment'||entry.archived)return undefined;
+ return operations.find(other=>(!entry.id||other.id!==entry.id)&&!other.archived&&other.type==='payment'&&
   (key(other.reference)===key(entry.reference)&&other.date===entry.date||
    Boolean(entry.documentId&&!entry.importedFromWorkbook&&!other.importedFromWorkbook&&other.documentId===entry.documentId)));
+}
+export function duplicatesJournalPayment(entry,operations){
+ return Boolean(findDuplicateJournalPayment(entry,operations));
 }
 export function journalNomenclature(operations){
  return operations.flatMap(op=>{

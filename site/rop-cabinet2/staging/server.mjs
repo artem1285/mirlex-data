@@ -4,7 +4,7 @@ import {workingRopClassification} from '../core/working-rop-classification.mjs';
 import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
-import {duplicatesJournalPayment,insertJournalNomenclature,journalNomenclature,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
+import {duplicatesJournalPayment,findDuplicateJournalPayment,insertJournalNomenclature,journalNomenclature,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
 import {parseActWord,parseOrganizationCard} from '../server/word-import-worker.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
@@ -628,7 +628,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(edit.archive!==true)Object.assign(op,primaryDocumentRequisites(
     edit.primaryDocumentType??existing?.primaryDocumentType,edit.primaryDocumentDate??existing?.primaryDocumentDate));
    const snapshot={...op,id};
-   if(duplicatesJournalPayment(snapshot,state.operations))throw blocked('DUPLICATE_PAYMENT',422);
+   const paymentDuplicate=findDuplicateJournalPayment(snapshot,state.operations);
+   if(paymentDuplicate){
+    const existingIds=period.some(operation=>operation.id===paymentDuplicate.id)?[paymentDuplicate.id]:[];
+    return reply(res,422,{reason:'DUPLICATE_PAYMENT',existingIds});
+   }
    if(!snapshot.archived&&duplicatesWorkingSource(snapshot,period)){
     const existingIds=period.filter(item=>item.id!==id&&duplicatesWorkingSource(snapshot,[item]))
      .slice(0,20).map(item=>item.id);

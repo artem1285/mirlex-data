@@ -1566,6 +1566,11 @@ async function saveOperation(data,duplicateNotice,reasonField){
  }catch(error){
   if(token!==loading)return;
   showError(error);
+  if(error.reason==='DUPLICATE_PAYMENT'&&error.existingIds?.length&&duplicateNotice?.isConnected){
+   const open=button('Открыть существующий платёж',()=>openJournalSources(error.existingIds));
+   duplicateNotice.replaceChildren(open,button('Закрыть предупреждение',()=>duplicateNotice.replaceChildren()));
+   open.focus();
+  }
   if(error.reason==='DUPLICATE_OPERATION_LINE'&&error.existingIds?.length&&duplicateNotice?.isConnected){
    const open=button('Открыть существующую операцию',()=>openJournalSources(error.existingIds));
    duplicateNotice.replaceChildren(node('p','Сверьте запись с журналом. Для отдельной позиции укажите фактический номер строки первичного документа.'),

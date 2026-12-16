@@ -204,7 +204,23 @@ test('Organization through all eight accounting tabs, persisted operations and r
     if(['payment','export'].includes(type))await area.locator('.mx-registry-entry').filter({hasText:reference}).waitFor();
     else await area.getByText(date+' · '+reference,{exact:true}).waitFor();
    }
-   else await button('Отмена').click();
+   else if(type==='payment'&&(await result.json()).reason==='DUPLICATE_PAYMENT'){
+    const existing=button('Открыть существующий платёж');
+    await existing.waitFor();
+    if(process.env.MIRLEX_SCREENSHOTS){
+     const viewport=page.viewportSize();
+     for(const width of [390,1366]){
+      await page.setViewportSize({width,height:900});
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await area.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'payment-duplicate-'+width+'.png')});
+     }
+     await page.setViewportSize(viewport);
+    }
+    await existing.click();
+    await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
+    await area.getByText('2026-04-04 · Поручение 1',{exact:true}).waitFor();
+    await tab('Платежи');
+   }else await button('Отмена').click();
   }
 
   await tab('Поставки');
