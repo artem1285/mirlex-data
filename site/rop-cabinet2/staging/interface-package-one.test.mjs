@@ -200,10 +200,14 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await area.locator('summary').getByText('Из журнала.pdf',{exact:true}).waitFor();
   await button('Журнал').click();
   await originalOperation.getByRole('button',{name:'Изменить',exact:true}).click();
+  if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
+   await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({sourceLine:'1'});
   await button('Сохранить операцию').click();
   await page.getByText('Операция сохранена.').waitFor();
   await button('Ручной ввод').click();
+  if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
+   await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({...production,sourceLine:'1'});
   await button('Сохранить операцию').click();
   await button('Указать фактическую отдельную строку').click();
@@ -212,6 +216,8 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Сохранить операцию').click();
   await button('Открыть существующую операцию').waitFor();
   assert.equal((await state()).state.operations.length,3);
+  if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
+   await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({sourceLine:'2'});
   await snapshot('distinct-operation-reason');
   await button('Сохранить операцию').click();

@@ -1132,6 +1132,24 @@ function filePreview(label,accept,route,onPreview,params={},actionLabel='Пре�
  const clear=button('Удалить файл',()=>{input.value='';input.dispatchEvent(new Event('change'));});
  clear.hidden=true;
  input.addEventListener('change',()=>{clear.hidden=!input.files.length;});
+ if(route==='journal-import'&&!params.scope){
+  const picker=node('label','Выбрать файл Excel',input);
+  input.setAttribute('aria-label',label);
+  const drop=styled('div','mx-document-drop mx-journal-drop',null,
+   node('strong','Перетащите файл Excel сюда'),node('small','Формат XLSX'),picker);
+  drop.addEventListener('dragover',event=>event.preventDefault());
+  drop.addEventListener('drop',event=>{
+   event.preventDefault();
+   const file=event.dataTransfer?.files[0];
+   if(!file)return;
+   if(!/\.xlsx$/i.test(file.name)){message.textContent='Выберите файл Excel в формате XLSX.';return;}
+   const selection=new DataTransfer();
+   selection.items.add(file);
+   input.files=selection.files;
+   input.dispatchEvent(new Event('change'));
+  });
+  return styled('div','mx-card',null,drop,preview,clear,message,output);
+ }
  return styled('div','mx-card',null,node('label',label,input),
   preview,...(['journal-import','organization-card'].includes(route)?[clear]:[]),message,output);
 }
@@ -1365,7 +1383,7 @@ function journalImport(scope){
   }
   renderPreview(initial);
  },scope?{scope}:{});
- return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong','Импорт Excel в журнал'),link('Скачать шаблон XLSX',endpoint('journal-import-template'))),panel,styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Используйте значения без формул и при необходимости сопоставьте столбцы. После предпросмотра подтвердите импорт.'));
+ return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong',scope?'Импорт Excel в журнал':'Импорт Excel'),scope?link('Скачать шаблон XLSX',endpoint('journal-import-template')):node('small','Масса в кг')),...(scope?[]:[node('p','Загрузите сведения о товарах и упаковке. MIRLEX автоматически проверит позиции. Перед внесением в журнал вы сможете уточнить и исправить данные.')]),panel,...(scope?[]:[link('Скачать шаблон XLSX',endpoint('journal-import-template'))]),styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Используйте значения без формул и при необходимости сопоставьте столбцы. После предпросмотра подтвердите импорт.'));
 }
 const primaryDocumentFormats='.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg';
 async function uploadPrimaryDocument(item,url,organizationId){
@@ -2082,9 +2100,39 @@ function operationEditor(entry,allowed,cancel){
  reasonField.hidden=!entry?.distinctOperationReason;
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
- const form=node('form',null,node('label','Вид операции',select),date,
-  field('Наименование','name',entry?.name??''),code,packaging,ropResult,quantity,
-  reference,sourceLine,node('label','Сохранённый оригинал',document),...journalDocumentUpload,securityLabel,actLabel,node('label','Договор по операции',contract),...contractActions,sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,button('Отмена',cancel),duplicateNotice,reasonField);
+ const journal=accountSection==='Журнал';
+ const operationType=node('label','Вид операции',select);
+ const operationName=field('Наименование','name',entry?.name??'');
+ const original=node('label','Сохранённый оригинал',document);
+ const contractField=node('label','Договор по операции',contract);
+ const cancelButton=button('Отмена',cancel);
+ const form=node('form');
+ const operationCard=journal?styled('section','mx-card mx-journal-form-card',null,
+  node('h3','Сведения об операции'),styled('div','mx-grid',null,operationType,date),operationName,
+  node('small','Укажите наименование товара или упаковки из первичного документа либо выберите сохранённую позицию номенклатуры.'),
+  styled('div','mx-grid',null,code,quantity),packaging,
+  styled('div','mx-card mx-journal-classification',null,node('strong','Проверка по ПП № 2414'),ropResult)):null;
+ if(journal){
+  const [filePicker,upload,result,explanation]=journalDocumentUpload;
+  const additional=node('details',null,node('summary','Дополнительные реквизиты'),sourceLine);
+  additional.open=Boolean(entry?.sourceLine);
+  const primary=styled('section','mx-card mx-journal-form-card',null,node('h3','Первичный документ'),
+   explanation,reference,original,styled('div','mx-pills',null,filePicker,upload),result,additional,securityLabel,actLabel);
+  const [contractExplanation,createContract]=contractActions;
+  const agreement=styled('section','mx-card mx-journal-form-card',null,node('h3','Договор'),
+   contractExplanation,contractField,createContract);
+  panel.classList.add('mx-card','mx-journal-packaging');
+  form.classList.add('mx-journal-editor');
+  submit.classList.add('mx-dark');
+  const clear=button('Очистить форму',()=>{
+   if(!window.confirm('Очистить введённые сведения? Сохранённые операции останутся в журнале.'))return;
+   const editor=form.closest('.mx-journal-editor-wrapper');
+   editor.replaceWith(operationEditor(entry,allowed,cancel));
+  });
+  form.append(operationCard,primary,agreement,sourceLabel,panel,exportPanel,customsPanel,materialPanel,
+   styled('div','mx-journal-form-actions',null,submit,clear,cancelButton),duplicateNotice,reasonField);
+ }else form.append(operationType,date,operationName,code,packaging,ropResult,quantity,reference,sourceLine,original,
+  securityLabel,actLabel,contractField,sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,cancelButton,duplicateNotice,reasonField);
  form.addEventListener('submit',async event=>{
   event.preventDefault();
   submit.disabled=true;
@@ -2183,7 +2231,13 @@ function operationEditor(entry,allowed,cancel){
  const showCatalog=()=>{catalog.hidden=!accountingTypes['Поставки'].includes(select.value);};
  select.addEventListener('change',showCatalog);
  showCatalog();
- return node('div',null,...(positions.length?[node('label','Сохранённая позиция',reuse)]:[]),form,catalog,...(journalContractDialog?[journalContractDialog]:[]));
+ const savedPosition=node('label','Сохранённая позиция',reuse);
+ if(journal){
+  if(positions.length)operationName.after(savedPosition);
+  operationCard.querySelector('.mx-journal-classification').append(catalog);
+  return styled('div','mx-journal-editor-wrapper',null,form,journalContractDialog);
+ }
+ return node('div',null,...(positions.length?[savedPosition]:[]),form,catalog);
 }
 const specializedAccounts={
  'Поставки':{scope:'supply',description:'Учёт произведённых и импортированных товаров и упаковки. Все добавленные операции автоматически сохраняются в журнале и используются для расчёта обязательств по РОП.'},
