@@ -2550,8 +2550,28 @@ function workingAccounting({profile,state},children){
  const selection=new Set();
  const openEntries=new Set();
  const bulk=styled('div','mx-pills');
+ const supplyById=new Map(supplyRegistry?scoped.map(item=>[item.id,item]):[]);
+ const supplyChildren=new Map();
+ for(const item of supplyById.values()){
+  if(!item.packagingParentId)continue;
+  const children=supplyChildren.get(item.packagingParentId)??[];
+  children.push(item);
+  supplyChildren.set(item.packagingParentId,children);
+ }
+ function supplyGroupIds(ids,archived,includeParents=false){
+  const result=new Set(ids);
+  for(const id of result){
+   const item=supplyById.get(id);
+   for(const child of supplyChildren.get(id)??[])
+    if(Boolean(child.archived)===archived)result.add(child.id);
+   if(includeParents&&item?.packagingParentId&&supplyById.get(item.packagingParentId)?.archived)
+    result.add(item.packagingParentId);
+  }
+  return [...result];
+ }
  function confirmStatus(action,ids){
   const restoring=action==='restore', clearing=action==='clear';
+  if(supplyRegistry&&!clearing)ids=supplyGroupIds(ids,restoring,restoring);
   const count=clearing?state.operations.filter(op=>!op.archived).length:ids.length;
   const confirm=button(restoring?'Подтвердить восстановление':'Подтвердить архивирование',async()=>{
    confirm.disabled=true;
@@ -2612,6 +2632,8 @@ function workingAccounting({profile,state},children){
    ...((!specialized||supplyRegistry)&&active.length?[button('Редактировать выбранные',()=>editSelectedRequisites(active))]:[]),
    ...(active.length?[button('Архивировать выбранные',()=>confirmStatus('archive',active.map(op=>op.id)))]:[]),
    ...(archived.length?[button('Восстановить выбранные',()=>confirmStatus('restore',archived.map(op=>op.id)))]:[]),
+   ...(supplyRegistry&&target===bulk&&scoped.some(op=>!op.archived)?[button('Очистить поставки за '+current.year+' год',
+    ()=>confirmStatus('archive',scoped.filter(op=>!op.archived).map(op=>op.id)))]:[]),
    ...(!specialized&&state.operations.some(op=>!op.archived)?[button('Очистить журнал за '+current.year+' год',()=>confirmStatus('clear'))]:[]));
  }
  const add=button(paymentRegistry?'＋ Добавить платёж':exportRegistry||supplyRegistry?'＋ Добавить операцию':'＋ Добавить',()=>{
@@ -2640,7 +2662,7 @@ function workingAccounting({profile,state},children){
  const nomenclatureArticles=new Map((current.nomenclature??[]).map(item=>[JSON.stringify([item.type,item.code,item.name]),item.article]));
  const draw=()=>{
   const query=filters.query.trim().toLocaleLowerCase('ru');
-  const entries=state.operations.filter(item=>sourceIds?sourceIds.has(item.id):
+  let entries=state.operations.filter(item=>sourceIds?sourceIds.has(item.id):
    (accountSection==='Журнал'||accountingTypes[accountSection]?.includes(item.type))&&
    (!interactive||(!filters.type||filters.type===item.type)&&
     (!filters.from||item.date>=filters.from)&&(!filters.to||item.date<=filters.to)&&
@@ -2648,7 +2670,13 @@ function workingAccounting({profile,state},children){
     (!query||(paymentRegistry?[item.reference]:[item.name,item.packagingMark??item.code,item.reference,
      ...(exportRegistry?[item.destinationCountry??'']:[]),...(supplyRegistry?[stateDocuments.get(item.documentId)?.name??'',nomenclatureArticles.get(JSON.stringify([item.type,item.code,item.name]))??'']:[])]).some(value=>value.toLocaleLowerCase('ru').includes(query))))&&
    (!item.archived||!hasSeparateArchive&&interactive&&filters.archive)).sort((a,b)=>filters.order==='asc'?a.date.localeCompare(b.date):b.date.localeCompare(a.date));
-  const archivedEntries=archive?scoped.filter(op=>op.archived):[];
+  const groupVisible=rows=>{
+   if(!supplyRegistry)return rows;
+   const visible=new Set(rows.map(item=>item.id));
+   return rows.filter(item=>!item.packagingParentId||!visible.has(item.packagingParentId));
+  };
+  entries=groupVisible(entries);
+  const archivedEntries=archive?groupVisible(scoped.filter(op=>op.archived)):[];
   list.replaceChildren();
   archiveList.replaceChildren();
   if(archive){
@@ -2659,6 +2687,7 @@ function workingAccounting({profile,state},children){
   if(exportPayments){
    const selected=entries.filter(item=>selection.has(item.id));
    paymentExportIds=(selected.length?selected:entries).map(item=>item.id);
+   if(supplyRegistry)paymentExportIds=supplyGroupIds(paymentExportIds,false);
    exportPayments.disabled=!paymentExportIds.length;
   }
   if(!allowed.length)list.append(node('p','Укажите соответствующий вид деятельности или признак в разделе «Организация».'));
@@ -2680,6 +2709,7 @@ function workingAccounting({profile,state},children){
      editor.querySelector('select').focus();
     });
     actions.append(edit,button('Архивировать',()=>{
+     if(supplyRegistry){confirmStatus('archive',[entry.id]);return;}
      const confirm=button('Подтвердить архивирование',async()=>{
       confirm.disabled=true;
       try{await saveOperation({id:entry.id,archive:true});}
@@ -2732,6 +2762,13 @@ function workingAccounting({profile,state},children){
       packagingParentId:entry.id},[childType],()=>editor.replaceChildren()));
      editor.querySelector('select').focus();
     }));
+   }
+   if(supplyRegistry){
+    const materials=(supplyChildren.get(entry.id)??[]).filter(child=>Boolean(child.archived)===Boolean(entry.archived));
+    if(materials.length)actions.append(styled('div','mx-supply-materials',null,node('strong','Упаковка'),
+     ...materials.map(child=>node('p',[child.packagingMaterial?.name??child.name,
+      child.packagingMaterial?.reference??child.packagingMark??child.code,
+      child.actualMarkingRaw??child.actualMarking,kg(child.quantity)].filter(Boolean).join(' · ')))));
    }
    if(childIds.length)actions.append(button('Связанные строки упаковки ('+childIds.length+')',()=>openJournalSources(childIds)));
 
