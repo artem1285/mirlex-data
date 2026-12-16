@@ -931,7 +931,7 @@ function contractDocuments(){
   ...(rows.length?rows:[node('p','Нет добавленных договоров.')]));
 
 }
-function workingAct(intake){
+function workingAct(intake,{manual=false}={}){
  if(!current.state.visited)return [node('p','Сначала сохраните сведения об организации.')];
  const {profile,documents}=current;
  const scenario=kind;
@@ -943,7 +943,8 @@ function workingAct(intake){
    RegisteredAddress:'Адрес',Representative:'Представитель',Authority:'Основание полномочий',Contact:'Контакты'}).map(([key,label])=>
    requisite(label,prefix+key,defaults[key]??'',{required:key!=='Contact',maxLength:key==='RegisteredAddress'?250:150})));
  const contractNumber=field('Номер договора','contractNumber','');
- const contractDate=field('Дата договора','contractDate','','date');
+ const dateField=(label,name)=>manual?journalDate(label,name,''):field(label,name,'','date');
+ const contractDate=dateField('Дата договора','contractDate');
  const customer=partyFields('customer','Заказчик',{Identity:profile.name,Inn:profile.inn,Ogrn:profile.ogrn,
   Okved:profile.okved,Okato:profile.okato,RegisteredAddress:profile.address,Representative:profile.preparerName,Contact:profile.phone});
  const roleLabels={producer:'Производитель',importer:'Импортёр',both:'Производитель и импортёр'};
@@ -980,12 +981,49 @@ function workingAct(intake){
  statusBox.setAttribute('role','status');
  const submit=node('button','Проверить структуру акта');
  submit.type='submit';
- const form=node('form',null,field('Номер акта','actNumber',''),field('Дата акта','actDate','','date'),
-  field('Место составления','place',''),field('Начало периода','periodStart','','date'),field('Окончание периода','periodEnd','','date'),
+ const form=node('form',null,field('Номер акта','actNumber',''),dateField('Дата акта','actDate'),
+  field('Место составления','place',''),dateField('Начало периода','periodStart'),dateField('Окончание периода','periodEnd'),
   partyFields('executor','Исполнитель'),requisite('Номер в реестре утилизаторов','registryNumber','',{required:false}),field('Лицензия или основание отсутствия','licenseDetailsOrNotRequired',''),
-  node('label',null,own,'Утилизация на собственной инфраструктуре'),customer,
+  ...(manual?[]:[node('label',null,own,'Утилизация на собственной инфраструктуре')]),customer,
   node('label','Строки по шаблону MIRLEX (TSV)',tableFile),storedRows,
   ...(reviewedTsv?[node('label','Проверенные строки TSV с реквизитами площадок',reviewedTsv)]:[]),node('label','Сохранённый оригинал',original),submit,statusBox);
+ let methodCard;
+ if(manual){
+  const companyFields={Identity:profile.name,Inn:profile.inn,Ogrn:profile.ogrn,Okved:profile.okved,
+   Okato:profile.okato,RegisteredAddress:profile.address,Representative:profile.preparerName,Contact:profile.phone};
+  const fieldFor=key=>form.elements.namedItem('executor'+key);
+  let contractor={};
+  const modeChoice=(id,title,help)=>{
+   const radio=node('input');Object.assign(radio,{type:'radio',name:'actMethod',value:id});
+   return {radio,label:styled('label','mx-act-method',null,radio,node('span',null,node('strong',title),node('small',help)))};
+  };
+  const self=modeChoice('own','С использованием собственной инфраструктуры','Утилизация на собственных объектах.');
+  const hired=modeChoice('contract','Путём заключения договора с утилизатором','Утилизация на объектах привлечённого исполнителя.');
+  methodCard=styled('fieldset','mx-card',null,node('legend','Самостоятельная утилизация'),
+   node('p','Выберите способ обеспечения утилизации отходов от использования товаров.'),
+   styled('div','mx-grid',null,self.label,hired.label),node('small','Основание · п. 3 ст. 24.2-1 Федерального закона № 89-ФЗ.'));
+  form.hidden=true;
+  const choose=isOwn=>{
+   if(isOwn&&!own.checked)contractor=Object.fromEntries(Object.keys(companyFields).map(key=>[key,fieldFor(key).value]));
+   if(own.checked!==isOwn)for(const key of Object.keys(companyFields))
+    fieldFor(key).value=(isOwn?companyFields[key]:contractor[key])??'';
+   own.checked=isOwn;
+   own.dispatchEvent(new Event('change'));
+   form.hidden=false;
+   ++previewSequence;
+   statusBox.replaceChildren();
+  };
+  self.radio.addEventListener('change',()=>choose(true));
+  hired.radio.addEventListener('change',()=>choose(false));
+  own.addEventListener('change',()=>{self.radio.checked=own.checked;hired.radio.checked=!own.checked;form.hidden=false;});
+  form.append(button('Очистить форму',()=>{
+   if(!window.confirm('Очистить заполненную форму акта?'))return;
+   form.reset();tableFile.required=true;savedTable=null;storedRows.textContent='';contractor={};
+   if(reviewedTsv)reviewedTsv.value='';
+   syncContract();form.hidden=true;own.checked=false;self.radio.checked=hired.radio.checked=false;
+   ++previewSequence;statusBox.replaceChildren();self.radio.focus();
+  }));
+ }
  if(intake)for(const [key,value] of Object.entries(intake.fields??{})){
   const input=form.elements.namedItem(key);
   if(input&&value)input.value=value;
@@ -1108,7 +1146,7 @@ function workingAct(intake){
   }catch(error){showError(error);}
   finally{show.disabled=false;}
  }
- return [link('Скачать шаблон строк TSV',templateUrl),form,show,drafts];
+ return [...(methodCard?[methodCard]:[]),form,link('Скачать шаблон строк TSV',templateUrl),show,drafts];
 }
 function filePreview(label,accept,route,onPreview,params={},actionLabel='Предпросмотр'){
  const input=node('input');
@@ -2616,8 +2654,8 @@ function workingAccounting({profile,state},children){
  if(specialized){
   specializedFilters.set(accountSection,filters);
   const compactRegistry=['payment','export'].includes(specialized.scope);
-  children.push(...(compactRegistry||specialized.scope==='supply'?[node('h3',accountSection)]:[]),node('p',specialized.description));
-  if(!compactRegistry)children.push(specializedOverview(specialized.scope,scoped));
+  children.push(...(compactRegistry||['supply','recycling'].includes(specialized.scope)?[node('h3',accountSection)]:[]),node('p',specialized.description));
+  if(!compactRegistry&&(specialized.scope!=='recycling'||mode===specialized.modes[0]))children.push(specializedOverview(specialized.scope,scoped));
   if(specialized.modes){
    const registry=specialized.modes[0];
    const counted=['payment','export'].includes(specialized.scope)?
@@ -2627,6 +2665,12 @@ function workingAccounting({profile,state},children){
     value=>specializedModes.set(accountSection,value===counted?registry:value)));
   }
   if(compactRegistry&&mode===specialized.modes[0])children.push(specializedOverview(specialized.scope,scoped));
+  if(specialized.scope==='recycling'&&mode==='Ручной ввод'){
+   const transfer=reviewedActTransfer?.organizationId===profile.id&&reviewedActTransfer.year===current.year?reviewedActTransfer:null;
+   const source=node('textarea');source.rows=6;source.value=transfer?.reviewText??'';
+   return [...children,...(transfer?[node('label','Распознанные строки для сверки с оригиналом',source)]:[]),
+    ...workingAct(transfer??undefined,{manual:true})];
+  }
   if(mode==='Загрузка актов')return [...children,actWordUpload()];
   if(mode==='Загрузка документов')return [...children,...primaryDocuments()['Загрузка']];
   if(mode==='Импорт Excel')return [...children,journalImport(specialized.scope)];
@@ -3053,13 +3097,7 @@ function workingAccounting({profile,state},children){
  children.push(editor,list,...(archive?[archive]:[]));
  if(accountSection!=='Журнал'&&!supplyRegistry)children.push(node('p','Записи сохраняются в журнале. Вычеты и зачёт требуют подтверждённых документов.'));
  if(accountSection==='Утилизация'&&profile.flags.includes('recycling')){
-  const transfer=reviewedActTransfer?.organizationId===profile.id&&reviewedActTransfer.year===current.year?reviewedActTransfer:null;
-  const review=node('details',null,node('summary','Проверка актов утилизации'),...workingAct(mode==='Ручной ввод'?(transfer??{}):undefined));
-  if(transfer&&mode==='Ручной ввод'){
-   const source=node('textarea');source.rows=6;source.value=transfer.reviewText;
-   review.append(node('label','Распознанные строки для сверки с оригиналом',source));
-   review.open=true;
-  }
+  const review=node('details',null,node('summary','Проверка актов утилизации'),...workingAct());
   children.push(review);
  }
  return children;

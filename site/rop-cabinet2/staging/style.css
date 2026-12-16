@@ -287,3 +287,8 @@
  #mirlex-cabinet2 .mx-nomenclature-card {grid-template-columns:auto minmax(0,1fr)}
  #mirlex-cabinet2 .mx-nomenclature-card > .mx-pills {grid-column:2}
 }
+#mirlex-cabinet2 .mx-act-method {display:flex;align-items:flex-start;gap:.45rem}
+#mirlex-cabinet2 .mx-act-method > small,#mirlex-cabinet2 .mx-act-method > span > small {display:block}
+@media (max-width:480px) {
+ #mirlex-cabinet2 .mx-card:has(.mx-act-method) > .mx-grid {grid-template-columns:1fr}
+}
