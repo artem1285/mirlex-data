@@ -339,16 +339,11 @@
 #mirlex-cabinet2 .mx-nomenclature-card > details[open] > summary::after {transform:rotate(225deg)}
 #mirlex-cabinet2 .mx-nomenclature-card summary small {font-size:13px;font-weight:400;color:#666;margin-top:2px}
 #mirlex-cabinet2 .mx-nom-card-actions {grid-column:3;gap:4px;align-items:center;padding-top:3px}
-#mirlex-cabinet2 .mx-nom-icon {display:grid;place-items:center;min-height:28px;width:26px;padding:0;border:0;background:transparent;font-size:0}
-#mirlex-cabinet2 .mx-nom-icon::before {content:"";display:block;width:17px;height:17px;background:#171717;mask-size:contain;mask-repeat:no-repeat;mask-position:center}
-#mirlex-cabinet2 .mx-nom-edit::before {mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m15%205%204%204M4%2020l5-1%2012-12a2.8%202.8%200%200%200-4-4L5%2015z%22%2F%3E%3C%2Fsvg%3E")}
-#mirlex-cabinet2 .mx-nom-delete::before {mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M9%206V3h6v3M6%206l1%2014h10l1-14M10%2010v6m4-6v6%22%2F%3E%3C%2Fsvg%3E")}
 #mirlex-cabinet2 .mx-nom-archive {border-top:1px solid #e2e2e2;padding-top:20px;margin-top:8px}
 #mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra) > summary {position:relative;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 24px 10px 8px;color:#171717;font-size:15px}
 #mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra) > summary::-webkit-details-marker {display:none}
 #mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra) > summary::after {content:"";position:absolute;right:12px;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 #mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra)[open] > summary::after {transform:rotate(225deg)}
-#mirlex-cabinet2 .mx-nom-archive > summary::before {content:"";width:16px;height:16px;background:#171717;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2216%22%20height%3D%225%22%20rx%3D%221%22%2F%3E%3Cpath%20d%3D%22M6%209v11h12V9M10%2013h4%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
 #mirlex-cabinet2 .mx-nom-extra {border-top:1px solid #e2e2e2}
 #mirlex-cabinet2 .mx-nom-extra > summary {font-size:13px;color:#666;font-weight:400}
 @media(max-width:600px){
@@ -360,3 +355,238 @@
  #mirlex-cabinet2 .mx-nom-card-actions {grid-column:3}
  #mirlex-cabinet2 .mx-nom-toolbar :is(button,a) {font-size:13px;padding:7px}
 }
+
+/* РОП-Учёт · утверждённые эталоны 01–34 */
+#mirlex-cabinet2 .mx-accounting-visual {
+ --mx-account-line:#e4e6e5;
+ --mx-account-selected:#f1f3f2;
+ --mx-account-focus:#24764b;
+ gap:.75rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual > [aria-label="Подразделы учёта"] {
+ gap:.3rem;
+ padding-bottom:1.15rem;
+ margin-bottom:.45rem;
+ border-bottom:1px solid var(--mx-account-line);
+}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-card,button,input,select,textarea) {
+ border-color:var(--mx-account-line);
+ background-color:white;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-card {border-radius:.5rem;padding:.75rem}
+#mirlex-cabinet2 .mx-accounting-visual :is(button,input,select,textarea,a,summary):focus-visible {
+ outline:2px solid var(--mx-account-focus);
+ outline-offset:2px;
+}
+#mirlex-cabinet2 .mx-accounting-visual [aria-label="Подразделы учёта"] [aria-pressed=true],
+#mirlex-cabinet2 .mx-accounting-visual :is(button.mx-primary,button.mx-dark,.mx-document-upload > button[type=submit]) {
+ background:var(--mx-accent);
+ border-color:var(--mx-accent);
+ color:var(--mx-ink);
+}
+#mirlex-cabinet2 .mx-accounting-visual > [aria-label]:not([aria-label="Подразделы учёта"]).mx-pills {gap:.25rem}
+#mirlex-cabinet2 .mx-accounting-visual [aria-label]:not([aria-label="Подразделы учёта"]).mx-pills button[aria-pressed] {
+ border-color:transparent;
+}
+#mirlex-cabinet2 .mx-accounting-visual [aria-label]:not([aria-label="Подразделы учёта"]).mx-pills button[aria-pressed=true] {
+ background:var(--mx-account-selected);
+ border-color:#a9cdb7;
+}
+#mirlex-cabinet2 .mx-accounting-visual :is(input:not([type]),input[type=text],input[type=date],input[type=search],input[type=number],select) {
+ min-width:0;
+ border-radius:2rem;
+ padding-inline:.85rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual :is(input,textarea)::placeholder {color:#68716d}
+#mirlex-cabinet2 .mx-accounting-visual select {
+ appearance:none;
+ padding-right:2rem;
+ background-image:linear-gradient(45deg,transparent 47%,#555e59 48%,#555e59 65%,transparent 66%),
+  linear-gradient(135deg,transparent 32%,#555e59 33%,#555e59 51%,transparent 52%);
+ background-repeat:no-repeat;
+ background-size:.3rem .3rem;
+ background-position:right .95rem center,right .65rem center;
+}
+#mirlex-cabinet2 .mx-accounting-visual input:is([type=checkbox],[type=radio]) {
+ appearance:none;
+ display:inline-grid;
+ place-items:center;
+ border:1px solid #939d97;
+ border-radius:50%;
+ cursor:pointer;
+}
+#mirlex-cabinet2 .mx-accounting-visual input:is([type=checkbox],[type=radio]):checked {
+ background:var(--mx-ink);
+ border-color:var(--mx-ink);
+}
+#mirlex-cabinet2 .mx-accounting-visual input[type=checkbox]:checked::after {
+ content:"";
+ width:.49em;
+ height:.29em;
+ transform:translateY(-1px) rotate(-45deg);
+ border:solid white;
+ border-width:0 0 2px 2px;
+}
+#mirlex-cabinet2 .mx-accounting-visual input[type=radio]:checked::after {
+ content:"";
+ width:.28em;
+ height:.28em;
+ border-radius:50%;
+ background:white;
+}
+#mirlex-cabinet2 .mx-accounting-visual summary {
+ position:relative;
+ list-style:none;
+ padding-inline-end:1.5rem;
+ cursor:pointer;
+}
+#mirlex-cabinet2 .mx-accounting-visual summary::-webkit-details-marker {display:none}
+#mirlex-cabinet2 .mx-accounting-visual summary::after {
+ content:"";
+ position:absolute;
+ inset-inline-end:.3rem;
+ top:50%;
+ width:.45rem;
+ height:.45rem;
+ border:solid currentColor;
+ border-width:0 1.5px 1.5px 0;
+ transform:translateY(-65%) rotate(45deg);
+}
+#mirlex-cabinet2 .mx-accounting-visual details[open] > summary::after {transform:translateY(-25%) rotate(225deg)}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-document-register-card,.mx-act-register-card,.mx-nomenclature-card) > details {
+ border:0;
+ padding:0;
+}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-document-register-card,.mx-act-register-card,.mx-nomenclature-card) {
+ align-items:center;
+}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-registry-filters,.mx-document-upload,.mx-journal-form-card) {
+ min-width:0;
+}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-document-drop,.mx-journal-drop) {
+ border:1px dashed #929d96;
+ border-radius:.55rem;
+ padding:1.4rem .8rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-journal-drop::before {
+ content:"↑";
+ display:block;
+ width:1.55rem;
+ margin:0 auto .35rem;
+ border:1.5px solid currentColor;
+ border-radius:.6rem;
+ color:#37895a;
+ font-weight:700;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-edit::before {
+ content:"";
+ width:.94rem;
+ height:.36rem;
+ border:1.5px solid currentColor;
+ border-left-width:.25rem;
+ border-radius:0 .12rem .12rem 0;
+ transform:rotate(-45deg);
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-journal-form-actions button[type=submit] {
+ background:#171717;
+ border-color:#171717;
+ color:white;
+}
+#mirlex-cabinet2 .mx-accounting-visual details > summary {text-align:start}
+@media (max-width:480px) {
+ #mirlex-cabinet2 .mx-accounting-visual .mx-line {flex-wrap:wrap}
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-registry-entry {
+ grid-template-columns:minmax(0,1fr) auto;
+ align-items:start;
+ padding-inline-start:2.5rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-registry-entry > details {min-width:0;margin:0;text-align:start}
+#mirlex-cabinet2 .mx-accounting-visual .mx-registry-entry > details > summary::after {
+ content:"";
+ top:50%;
+ inset-inline-end:.3rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-registry-entry > details[open] > summary::after {
+ transform:translateY(-25%) rotate(225deg);
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-registry-actions {gap:.15rem;padding-inline-end:0}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-supply-edit,.mx-registry-delete) {
+ display:inline-grid;
+ place-items:center;
+ min-width:2rem;
+ min-height:2rem;
+ padding:.35rem;
+ border-color:transparent;
+}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-supply-edit,.mx-registry-delete):hover {
+ background:var(--mx-account-selected);
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-action-label {
+ position:absolute;
+ width:1px;
+ height:1px;
+ overflow:hidden;
+ clip-path:inset(50%);
+ white-space:nowrap;
+}
+@media (max-width:480px) {
+ #mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card {grid-template-columns:auto minmax(0,1fr) auto}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > .mx-pills {grid-column:3;gap:.15rem}
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-journal-date {
+ display:grid;
+ grid-template-columns:minmax(0,1fr) 2.5rem;
+ align-items:start;
+ column-gap:.3rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-calendar-popup {
+ display:contents;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-calendar-popup:not([open]) > :not(summary) {display:none}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-calendar-popup[open] > :not(summary) {grid-column:1 / -1}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-calendar-popup > summary {
+ align-self:start;
+ margin-top:1.55rem;
+ font-size:0;
+ height:2.5rem;
+ padding:0;
+ border:1px solid var(--mx-account-line);
+ border-radius:50%;
+ background:white;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-calendar-popup > summary::after {
+ inset-inline-end:50%;
+ width:.8rem;
+ height:.75rem;
+ border:1.5px solid currentColor;
+ border-top-width:4px;
+ border-radius:.15rem;
+ transform:translate(50%,-50%);
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-journal-date input[type=date]::-webkit-calendar-picker-indicator {display:none}
+#mirlex-cabinet2 .mx-accounting-visual .mx-journal-calendar button[aria-pressed=true] {
+ background:var(--mx-account-selected);
+ border-color:var(--mx-account-focus);
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-archive {
+ border:0;
+ border-top:1px solid var(--mx-account-line);
+ margin-top:.5rem;
+ padding:.8rem 0 0;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-archive > summary {
+ display:flex;
+ gap:.45rem;
+ align-items:center;
+ font-weight:650;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-accounting-archive > summary::before {
+ content:"";
+ width:1rem;
+ height:1rem;
+ border:1.5px solid currentColor;
+ border-top-width:4px;
+ border-radius:.15rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-total > strong {font-size:1.35em}

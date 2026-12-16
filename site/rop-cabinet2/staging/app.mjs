@@ -1876,7 +1876,7 @@ function nomenclature(){
  const selected=new Set();
  const controls=styled('div','mx-pills mx-nom-selection'), archiveControls=styled('div','mx-pills mx-nom-selection');
  const archiveList=node('div');
- const archive=styled('details','mx-nom-archive',null,node('summary','Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveList);
+ const archive=styled('details','mx-nom-archive mx-accounting-archive',null,node('summary','Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveList);
  async function apply(action,items,fields={}){
   if(action==='edit'&&!Object.keys(fields).length)return;
   try{
@@ -1948,9 +1948,15 @@ function nomenclature(){
      if(details.isConnected)data.replaceChildren(result);
     }catch(error){if(details.isConnected)data.textContent=error.message;}
    });
-   const iconAction=(label,action,style)=>{const control=button(label,action);control.className='mx-nom-icon '+style;control.setAttribute('aria-label',label);control.title=label;return control;};
+   const iconAction=(label,action,style)=>{
+    const control=button(label,action);
+    control.className=style;
+    control.title=label;
+    control.replaceChildren(styled('span','mx-accounting-action-label',label));
+    return control;
+   };
    const actions=item.archived?[button('Восстановить позицию',()=>confirm('restore',[item]))]:
-    [iconAction('Изменить позицию',()=>start(item),'mx-nom-edit'),iconAction('Архивировать позицию',()=>confirm('archive',[item]),'mx-nom-delete')];
+    [iconAction('Изменить позицию',()=>start(item),'mx-supply-edit'),iconAction('Архивировать позицию',()=>confirm('archive',[item]),'mx-registry-delete')];
    return styled('article','mx-card mx-nomenclature-card',null,check,details,styled('div','mx-pills mx-nom-card-actions',null,...actions));
   };
   list.replaceChildren(...visible.map(card));
@@ -2059,7 +2065,8 @@ function journalDate(label,name,value,required=true){
  const input=wrapper.querySelector('input');
  input.required=required;
  input.lang='ru';
- const popup=node('details',null,node('summary','Календарь · '+label));
+ const trigger=node('summary','Календарь · '+label);
+ const popup=styled('details','mx-accounting-calendar-popup',null,trigger);
  const days=styled('div','mx-journal-calendar');
  const today=new Date();
  const initial=()=>input.value?new Date(input.value+'T12:00:00Z'):today;
@@ -2758,7 +2765,7 @@ function actRegistry(){
  const pending=node('p','Загружаем реестр актов…');
  const actions=styled('div','mx-pills'), archiveActions=styled('div','mx-pills'), archiveList=node('div');
  const archiveTitle=node('summary','Архив удалённых актов');
- const archive=node('details',null,archiveTitle,archiveActions,archiveList);
+ const archive=styled('details','mx-accounting-archive',null,archiveTitle,archiveActions,archiveList);
  const selected=new Set();
  let archived=[], busy=false;
 
@@ -2942,7 +2949,8 @@ function workingAccounting({profile,state},children){
    const registry=specialized.modes[0];
    const counted=['payment','export'].includes(specialized.scope)?
     registry+' ('+scoped.filter(op=>!op.archived).length+')':registry;
-   const labels=compactRegistry?[...specialized.modes.slice(1),counted]:[counted,...specialized.modes.slice(1)];
+   const labels=compactRegistry?[...specialized.modes.slice(1),counted]:
+    specialized.scope==='recycling'?['Ручной ввод','Загрузка актов',counted,'Контроль обязательств']:[counted,...specialized.modes.slice(1)];
    children.push(pills('Режим работы',labels,mode===registry?counted:mode,
     value=>specializedModes.set(accountSection,value===counted?registry:value)));
   }
@@ -2995,7 +3003,7 @@ function workingAccounting({profile,state},children){
  }):null;
  const hasSeparateArchive=paymentRegistry||exportRegistry||supplyRegistry;
  const archiveList=node('div'),archiveBulk=styled('div','mx-pills');
- const archive=hasSeparateArchive?node('details',null,node('summary',
+ const archive=hasSeparateArchive?styled('details','mx-accounting-archive',null,node('summary',
   (paymentRegistry?'Архив удалённых платежей':'Архив удалённых операций')+' ('+scoped.filter(op=>op.archived).length+')'),archiveBulk,archiveList):null;
  if(archive){
   archive.open=Boolean(filters.archiveOpen);
@@ -3292,7 +3300,7 @@ function workingAccounting({profile,state},children){
      if(control.tagName!=='BUTTON')continue;
      control.setAttribute('aria-label',control.textContent);
      control.title=control.textContent;
-     if(control.textContent==='Изменить')control.textContent='✎';
+     if(control.textContent==='Изменить'){control.classList.add('mx-supply-edit');control.textContent='';}
      else{control.classList.add('mx-registry-delete');control.textContent='';}
     }
     const details=node('details',null,summary,card);
@@ -4114,6 +4122,7 @@ function render(){
  const amount=calculation.feeKopecks==null?'Расчёт недоступен':rub.format(Number(calculation.feeKopecks)/100);
  const remaining=calculation.remainingKg==null?Math.max(0,Number(calculation.requiredKg)-Number(calculation.recycledKg)):Number(calculation.remainingKg);
  const screens={organization,overview,accounting,calculation:settlement,reports:reporting};
+ workspace.classList.toggle('mx-accounting-visual',section==='accounting'&&isWorking());
  workspace.replaceChildren(...screens[section](current,amount,remaining));
 }
 root.querySelector('#feedback').addEventListener('click',()=>{
