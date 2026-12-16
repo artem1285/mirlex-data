@@ -114,7 +114,7 @@ jobs:
           fi
           source "$MIRLEX_STAGING_DATABASE_URL_FILE"
           run_checked() {
-            local log_file status location assertion
+            local log_file status location assertion reason locator
             log_file=$(mktemp "$RUNNER_TEMP/cabinet2-check.XXXXXX")
             if "$@" > "$log_file" 2>&1; then
               cat "$log_file"
@@ -125,9 +125,10 @@ jobs:
             fi
             cat "$log_file"
             location=$(sed -nE 's#^test at ([A-Za-z0-9_./-]+:[0-9]+:[0-9]+)$#\1#p' "$log_file" | sed -n '1p')
-            assertion=$(sed -nE 's#^ +at TestContext[^\(]*\(file://[^)]*/([A-Za-z0-9_.-]+\.test\.mjs:[0-9]+:[0-9]+)\)$#\1#p' "$log_file" | sed -n '1p')
+            assertion=$(sed -nE 's#^ +at .*[( ](file://)?[^)]*/([A-Za-z0-9_.-]+\.test\.mjs:[0-9]+:[0-9]+)\)?$#\2#p' "$log_file" | sed -n '1p')
             reason=$(sed -nE 's#^  ((locator|page|browserType)\.[A-Za-z]+: .*|AssertionError.*|Error: .*)$#\1#p' "$log_file" | sed -n '1p')
-            printf '::error title=Cabinet 2 browser acceptance::%s failed with exit %s. Test location: %s. Assertion: %s. %s\n' "$*" "$status" "${location:-unavailable}" "${assertion:-unavailable}" "${reason//%/%25}"
+            locator=$(sed -E $'s/\033\[[0-9;]*m//g' "$log_file" | sed -nE 's/^ +(- waiting for |[0-9]+ × locator resolved to )(.*)$/\2/p' | sed -n '1p')
+            printf '::error title=Cabinet 2 browser acceptance::%s failed with exit %s. Test location: %s. Assertion: %s. %s %s\n' "$*" "$status" "${location:-unavailable}" "${assertion:-unavailable}" "${reason//%/%25}" "${locator//%/%25}"
             rm -f "$log_file"
             return "$status"
           }
