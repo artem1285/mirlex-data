@@ -393,8 +393,10 @@ test('Mixed browser organization exports reviewed applications, release security
   await app.fill({code:'13.92.11.120'});
   await app.button('Сохранить позицию').click();
   await app.button('Сохранить позицию').waitFor({state:'detached'});
-  await productionCard.locator('summary').click();
-  await productionCard.getByText(/Код: 13\.92\.11\.120/).waitFor();
+  const updatedCard=app.area.locator('.mx-nomenclature-card').filter({hasText:production.name})
+   .filter({hasText:'Код: 13.92.11.120'});
+  await updatedCard.locator(':scope > details > summary').click();
+  await updatedCard.getByText(/Код: 13\.92\.11\.120/).waitFor();
   assert.equal((await app.state()).state.operations.find(op=>op.id===production.id).code,production.code);
   await tab('Документы');
   await app.area.getByLabel('Первичный документ').setInputFiles({name:'Уточнённая накладная.pdf',mimeType:'application/pdf',
