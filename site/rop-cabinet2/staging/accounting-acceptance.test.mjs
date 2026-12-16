@@ -127,12 +127,14 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await button('Изменить позицию').click();
   await area.locator('input[name=code]').fill('13.92.11.120');
   await button('Сохранить позицию').click();
+  await editorForm.waitFor({state:'detached'});
   await area.locator('.mx-nomenclature-card summary').getByText(blanket,{exact:true}).click();
   await area.getByText(/Код: 13\.92\.11\.120/).waitFor();
   assert.equal((await state()).nomenclature[0].version,2);
   await button('Изменить позицию').click();
   await area.locator('input[name=code]').fill('13.92.11.110');
   await button('Сохранить позицию').click();
+  await editorForm.waitFor({state:'detached'});
   await area.locator('.mx-nomenclature-card summary').getByText(blanket,{exact:true}).click();
   await area.getByText(/Код: 13\.92\.11\.110/).waitFor();
   await button('Добавить позицию').click();
