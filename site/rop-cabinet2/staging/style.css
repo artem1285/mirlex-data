@@ -292,3 +292,7 @@
 @media (max-width:480px) {
  #mirlex-cabinet2 .mx-card:has(.mx-act-method) > .mx-grid {grid-template-columns:1fr}
 }
+#mirlex-cabinet2 .mx-act-register-card > details:not(.mx-report) {text-align:start;margin:0}
+#mirlex-cabinet2 .mx-act-register-card summary :is(strong,small) {display:block}
+#mirlex-cabinet2 .mx-act-obligation-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))}
+#mirlex-cabinet2 .mx-act-register-card {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:.55rem}

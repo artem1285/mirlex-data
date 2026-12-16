@@ -22,7 +22,7 @@ export function actWordPreview(text){
  };
  const format=value=>String(value/1000n)+','+String(value%1000n).padStart(3,'0');
  let accepted=0n,products=0n;
- const rows=[],paragraphs=[];
+ const rows=[],paragraphs=[],structuredRows=[];
  for(const raw of text.split(/\r?\n/)){
   const cells=raw.split(raw.includes('\u0007')?'\u0007':'\t').map(cell=>cell.trim());
   if(cells.length===1){if(cells[0])paragraphs.push(cells[0]);continue;}
@@ -34,6 +34,14 @@ export function actWordPreview(text){
   const product=code.test(cells[6])?grams(cells[8]):null;
   if(input!==null)accepted+=input;
   if(product!==null)products+=product;
+  if(input!==null&&product!==null&&cells[0]&&cells[5]){
+   const waste=/^\d{11}$/.test(cells[1]);
+   structuredRows.push({id:'W'+rows.length,inputKind:waste?'waste':'secondary',inputName:cells[0],
+    inputCode:cells[1],hazardClass:waste?cells[2]:'',ropGroup:cells[3],acceptedKg:format(input),
+    productName:cells[5],productOkpd2:cells[6],standardDocument:cells[7],productKg:format(product),
+    secondaryName:cells[9],secondaryOkpd2:cells[10],secondaryUsedKg:cells[11]});
+  }
+
  }
  const candidates=regexp=>paragraphs.map(line=>regexp.exec(line)?.[1]?.trim()).filter(Boolean);
  const numbers=[...new Set(candidates(/^акт[^№]{0,80}№\s*([^\s,]+)/iu))];
@@ -47,6 +55,6 @@ export function actWordPreview(text){
  if(numbers.length>1)warnings.push('В документе указаны разные номера акта.');
  if(dates.length>1)warnings.push('В документе указаны разные даты акта.');
  if(dates.includes(null))warnings.push('Проверьте календарную дату акта.');
- return {paragraphs,rows,acceptedKg:format(accepted),productKg:format(products),warnings,
+ return {paragraphs,rows,structuredRows,acceptedKg:format(accepted),productKg:format(products),warnings,
   fields:{actNumber:numbers.length===1?numbers[0]:'',actDate:dates.length===1?dates[0]??'':''}};
 }

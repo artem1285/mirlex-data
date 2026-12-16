@@ -321,7 +321,7 @@ if(selected.includes('chromium')){
    await area.getByRole('cell',{name:'13.92.11.110',exact:true}).waitFor();
    for(const [section,type] of [['Поставки','eaeu'],['Экспорт','export'],['Вторсырьё','secondary'],['Утилизация','recycling'],['Платежи','payment']]){
     await area.getByRole('button',{name:section,exact:true}).click();
-    await area.getByRole('button',{name:'Добавить',exact:false}).first().click();
+    await area.getByRole('button',{name:/^＋ Добавить(?: платёж| операцию)?$/}).click();
     const editor=area.locator('form').first();
     await editor.locator('select[name=type]').selectOption(type);
     await editor.locator('input[name=date]').fill('2026-03-04');

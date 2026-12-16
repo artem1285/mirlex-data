@@ -592,7 +592,10 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      if(!/^[a-f0-9]{64}$/.test(actId??'')||!Number.isSafeInteger(version)||version<1||version>2147483647)
       throw blocked('ACT_DRAFT_NOT_FOUND',404);
      const {rows:[saved]}=await pool.query(`select snapshot->'act' as act from mirlex2_act_intake
-      where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 and act_id=$3 and version=$4`,
+      where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 and act_id=$3 and version=$4
+       and coalesce((select latest.snapshot->>'archived' from mirlex2_act_intake latest
+        where latest.organization_id=$1 and latest.act_id=$3 order by latest.version desc limit 1),'false')<>'true'
+       and coalesce(snapshot->>'archived','false')<>'true'`,
      [organizationId,String(year),actId,version]);
      if(!saved)throw blocked('ACT_DRAFT_NOT_FOUND',404);
      if(op.date<saved.act.periodStart||op.date>saved.act.periodEnd)throw blocked('ACT_OPERATION_PERIOD_CONFLICT',422);
@@ -844,6 +847,35 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    try{return reply(res,200,await parseActWord(file));}
    catch(error){throw blocked(error.message==='WORD_IMPORT_BUSY'?'WORD_IMPORT_BUSY':'INVALID_WORD_CARD',error.message==='WORD_IMPORT_BUSY'?503:422);}
   }
+  if(working&&url.pathname==='/api/act-intake'&&req.method==='PUT'){
+   const edit=await body(req,256*1024);
+   const archive=edit?.action==='archive';
+   if(!state.visited||(!archive&&edit?.action!=='restore')||!Array.isArray(edit.items)||!edit.items.length||
+      edit.items.length>100||edit.items.some(item=>!item||!/^[a-f0-9]{64}$/.test(item.id??'')||
+       !Number.isSafeInteger(item.version)||item.version<1||item.version>=2147483647)||
+      new Set(edit.items.map(item=>item.id)).size!==edit.items.length)throw blocked('INVALID_INPUT',422);
+   const client=await pool.connect();
+   try{
+    await client.query('begin');
+    const {rows:[locked]}=await client.query('select operations from mirlex2_demo_scenario where organization_id=$1 for update',[organizationId]);
+    for(const {id,version} of [...edit.items].sort((a,b)=>a.id.localeCompare(b.id))){
+     await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[organizationId+':intake:'+id]);
+     const {rows:[last]}=await client.query(`select version,snapshot from mirlex2_act_intake
+      where organization_id=$1 and act_id=$2 and snapshot#>>'{act,reportingYear}'=$3 order by version desc limit 1`,
+     [organizationId,id,String(year)]);
+     if(!last||last.version!==version||Boolean(last.snapshot.archived)===archive)throw blocked('STATE_CONFLICT',409);
+     if(archive&&(last.snapshot.creditedMass!=null||locked.operations.some(op=>!op.archived&&op.recyclingAct?.id===id)))
+      throw blocked('ACT_HAS_LINKED_OPERATIONS',422);
+     const snapshot={...last.snapshot,archived:archive};
+     await client.query(`insert into mirlex2_act_intake(organization_id,act_id,version,digest,snapshot)
+      values($1,$2,$3,$4,$5::jsonb)`,[organizationId,id,version+1,snapshotDigest({event:edit.action,version:version+1,snapshot}),JSON.stringify(snapshot)]);
+    }
+    await client.query('update mirlex2_demo_scenario set version=version+1 where organization_id=$1',[organizationId]);
+    await client.query('commit');
+    return reply(res,200,{count:edit.items.length});
+   }catch(error){await client.query('rollback');throw error;}
+   finally{client.release();}
+  }
   if(working&&url.pathname==='/api/act-intake'&&req.method==='GET'){
    const actId=url.searchParams.get('id');
    if(actId!==null){
@@ -857,25 +889,57 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(!saved)throw blocked('DOCUMENT_NOT_FOUND',404);
     return sendReport(res,exportAct762Intake(saved,format),{preview:url.searchParams.get('preview')==='1'});
    }
+   if(url.searchParams.get('register')==='1'){
+    const offset=Number(url.searchParams.get('offset')??0);
+    if(!Number.isSafeInteger(offset)||offset<0||offset>2147483647)throw blocked('INVALID_INPUT',422);
+    const query=(url.searchParams.get('q')??'').trim();
+    const method=url.searchParams.get('method')??'';
+    const group=url.searchParams.get('group')??'';
+    const from=url.searchParams.get('from')??'',to=url.searchParams.get('to')??'';
+    if(query.length>150||!['','own','contract'].includes(method)||
+       group&&!/^(?:[1-9]|[1-4]\d|5[0-2])$/.test(group)||from&&!dateValue(from)||to&&!dateValue(to)||
+       from&&to&&from>to)throw blocked('INVALID_INPUT',422);
+    const {rows}=await pool.query(`select * from (
+     select distinct on (act_id) act_id as id,version,snapshot,created_at from mirlex2_act_intake
+      where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 order by act_id,version desc
+     ) latest where (coalesce(snapshot->>'archived','false')='true')=$4
+      and ($5='' or strpos(lower(coalesce(snapshot#>>'{act,actNumber}','')),lower($5))>0
+       or strpos(lower(coalesce(snapshot#>>'{act,executorIdentity}','')),lower($5))>0
+       or strpos(coalesce(snapshot#>>'{act,executorInn}',''),$5)>0)
+      and ($6='' or (snapshot#>>'{act,ownInfrastructure}'='true')=($6='own'))
+      and ($7='' or exists(select 1 from jsonb_array_elements(snapshot#>'{act,sites}') site
+       cross join jsonb_array_elements(site->'rows') row where row->>'ropGroup'=$7))
+      and ($8='' or snapshot#>>'{act,actDate}'>=$8) and ($9='' or snapshot#>>'{act,actDate}'<=$9)
+     order by created_at desc,id limit 101 offset $3`,
+     [organizationId,String(year),offset,url.searchParams.get('archived')==='1',query,method,group,from,to]);
+    return reply(res,200,{drafts:rows.slice(0,100),hasMore:rows.length>100});
+   }
    if(url.searchParams.get('rollup')==='1'){
     const {rows:[totals]}=await pool.query(`with latest as (
      select distinct on (act_id) act_id,snapshot from mirlex2_act_intake
       where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 order by act_id,version desc
+     ), active as (
+      select * from latest where coalesce(snapshot->>'archived','false')<>'true'
+     ), by_group as (
+     select (item->>'ropGroup')::int as "group",sum(replace(item->>'acceptedKg',',','.')::numeric)::text as kg
+      from active cross join jsonb_array_elements(snapshot#>'{act,sites}') site
+       cross join jsonb_array_elements(site->'rows') item group by 1
      )
-     select (select count(*)::int from latest) as count,
-      coalesce(sum((item->>'acceptedKg')::numeric),0)::text as "technicalKg"
-      from latest cross join jsonb_array_elements(snapshot#>'{act,sites}') site
-       cross join jsonb_array_elements(site->'rows') item`,[organizationId,String(year)]);
+     select (select count(*)::int from active) as count,
+      (select count(*)::int from latest where snapshot->>'archived'='true') as "archivedCount",
+      coalesce(sum(kg::numeric),0)::text as "technicalKg",coalesce(jsonb_agg(by_group),'[]'::jsonb) as groups
+      from by_group`,[organizationId,String(year)]);
     return reply(res,200,totals);
    }
    if(url.searchParams.get('summary')==='1'){
-    const {rows}=await pool.query(`select distinct on (act_id) act_id as id,version,
+    const {rows}=await pool.query(`select act_id as id,version,
      snapshot#>>'{act,actNumber}' as number,snapshot#>>'{act,actDate}' as date,
      snapshot#>>'{act,periodStart}' as start,snapshot#>>'{act,periodEnd}' as end,
      snapshot->'contract' as contract,case when snapshot#>>'{original,version}'='1'
       then snapshot#>>'{original,documentId}' end as original_id
-     from mirlex2_act_intake where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2
-     order by act_id,version desc`,[organizationId,String(year)]);
+     from (select distinct on (act_id) act_id,version,snapshot from mirlex2_act_intake
+      where organization_id=$1 and snapshot#>>'{act,reportingYear}'=$2 order by act_id,version desc) latest
+     where coalesce(snapshot->>'archived','false')<>'true' order by act_id`,[organizationId,String(year)]);
     return reply(res,200,{drafts:rows});
    }
    const offset=Number(url.searchParams.get('offset')??0);
@@ -894,7 +958,13 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
     const data=await body(req,2*1024*1024);
     if(!['preview','save-intake'].includes(data?.action))throw blocked('VERIFIED_ACT_SOURCE_REQUIRED',422);
-    if(!data.act||typeof data.act!=='object'||Array.isArray(data.act)||typeof data.tableText!=='string')throw blocked('INVALID_INPUT');
+    if(!data.act||typeof data.act!=='object'||Array.isArray(data.act))throw blocked('INVALID_INPUT');
+    const sites=data.act.sites;
+    if(data.tableText===undefined?
+      (!Array.isArray(sites)||!sites.length||sites.length>1000||
+       sites.some(site=>!site||!Array.isArray(site.rows)||!site.rows.length)||
+       sites.reduce((count,site)=>count+site.rows.length,0)>1000):
+      (typeof data.tableText!=='string'||sites!==undefined))throw blocked('INVALID_INPUT');
     let act=data.act,contract;
     if(data.contract){
      if(!uuid.test(data.contract.id)||!Number.isSafeInteger(data.contract.version)||data.contract.version<1||data.contract.version>2147483647)
@@ -920,6 +990,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     try{
      await client.query('begin');
      await client.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[organizationId+':intake:'+actId]);
+     const {rows:[latest]}=await client.query(`select snapshot->>'archived' as archived from mirlex2_act_intake
+      where organization_id=$1 and act_id=$2 order by version desc limit 1`,[organizationId,actId]);
+     if(latest?.archived==='true')throw blocked('ACT_ARCHIVED',409);
      const prior=await client.query('select version from mirlex2_act_intake where organization_id=$1 and act_id=$2 and digest=$3',
       [organizationId,actId,digest]);
      const revision=prior.rows[0]??(await client.query(`insert into mirlex2_act_intake(organization_id,act_id,version,digest,snapshot)
