@@ -280,3 +280,10 @@
 #mirlex-cabinet2 .mx-document-register-card {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:.6rem;margin-block:.5rem}
 #mirlex-cabinet2 .mx-document-register-card > details:not(.mx-report) {margin:0;text-align:start}
 #mirlex-cabinet2 .mx-document-card-meta {display:block}
+#mirlex-cabinet2 .mx-nomenclature-card {display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.55rem;align-items:start;margin-block:.5rem}
+#mirlex-cabinet2 .mx-nomenclature-card > details:not(.mx-report) {margin:0;text-align:start}
+#mirlex-cabinet2 .mx-nomenclature-card summary small {display:block}
+@media (max-width:640px) {
+ #mirlex-cabinet2 .mx-nomenclature-card {grid-template-columns:auto minmax(0,1fr)}
+ #mirlex-cabinet2 .mx-nomenclature-card > .mx-pills {grid-column:2}
+}

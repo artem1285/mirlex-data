@@ -6,6 +6,7 @@ set -Eeuo pipefail
 source_repo=$(cd "$(dirname "$0")/../../.." && pwd -P)
 stage=site/rop-cabinet2/staging
 migration=$stage/accounting-nomenclature.sql
+details_migration=$stage/accounting-nomenclature-details.sql
 test_root=$(mktemp -d)
 chmod 755 "$test_root"
 export TEST_ROOT="$test_root" TEST_PORT=3116
@@ -49,9 +50,11 @@ cd "$test_root/upstream"
 git config user.name Tester
 git config user.email test@example.invalid
 cp "$migration" "$test_root/migration.sql"
+cp "$details_migration" "$test_root/details-migration.sql"
 cp "$stage/server.mjs" "$test_root/server.mjs"
 sed -i "/readFile(new URL('.\/accounting-nomenclature.sql'/d" "$stage/server.mjs"
-git rm -q "$migration"
+sed -i "/accounting-nomenclature-details.sql/d" "$stage/server.mjs"
+git rm -q "$migration" "$details_migration"
 git commit -qam 'Earlier staging version'
 branch=codex/cabinet2-browser-integration
 git branch -f "$branch" HEAD
@@ -62,6 +65,7 @@ export TEST_CHECKOUT="$test_root/checkout"
 git -C "$TEST_CHECKOUT" remote set-url origin https://github.com/artem1285/mirlex-data.git
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$test_root/upstream.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/artem1285/mirlex-data.git
 cp "$test_root/migration.sql" "$migration"
+cp "$test_root/details-migration.sql" "$details_migration"
 cp "$test_root/server.mjs" "$stage/server.mjs"
 printf '\n' >> "$stage/package-lock.json"
 printf 'export {};\n' > "$stage/new-release.mjs"

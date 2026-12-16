@@ -4,7 +4,7 @@ import {workingRopClassification} from '../core/working-rop-classification.mjs';
 import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
-import {duplicatesJournalPayment,findDuplicateJournalPayment,insertJournalNomenclature,journalNomenclature,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
+import {changeNomenclature,duplicatesJournalPayment,findDuplicateJournalPayment,insertJournalNomenclature,journalNomenclature,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
 import {parseActWord,parseOrganizationCard} from '../server/word-import-worker.mjs';
 import {importBodyLimit,importFile,journalProof,journalTemplate,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
@@ -49,6 +49,7 @@ await pool.query(await readFile(new URL('../server/report-revisions.sql',import.
 await pool.query(await readFile(new URL('../server/act-originals.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('./work-schema.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('./accounting-nomenclature.sql',import.meta.url),'utf8'));
+await pool.query(await readFile(new URL('./accounting-nomenclature-details.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('../server/pp1990-750-accounting.sql',import.meta.url),'utf8'));
 const registryPath=process.env.MIRLEX_CABINET2_REGISTRY_FILE;
 async function matchStoredRegistry(act,training){
@@ -284,7 +285,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const rows=register==='journal'?
     [['Дата','Тип','Наименование','Код','Маркировка упаковки','Количество','Реквизиты документа','Состояние'],
      ...workingPeriod(state,year).map(op=>[op.date,op.type,op.name,op.code,op.packagingMark??'',op.quantity,op.reference,op.archived?'Архив':'Действует'])]:
-    [['Наименование','Код','Тип'],...(await listNomenclature(pool,organizationId)).map(item=>[item.name,item.code,item.type])];
+    [['Наименование','Код','Тип','Артикул','Масса единицы, кг','Характеристики'],
+     ...(await listNomenclature(pool,organizationId)).map(item=>[item.name,item.code,item.type,item.article??'',item.unitMassKg??'',item.details.characteristics??''])];
    const content=draftXlsx([{name:register==='journal'?'Журнал':'Номенклатура',rows}]);
    res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'Content-Disposition':'attachment; filename="'+register+'-'+year+'.xlsx"','Cache-Control':'no-store'});
@@ -292,7 +294,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   }
   if(working&&url.pathname==='/api/nomenclature'&&req.method==='PUT'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
-   const {status,...result}=await saveNomenclature(pool,organizationId,await body(req),{uuid,activities,findProductionGoods,year});
+   const edit=await body(req,512*1024);
+   const {status,...result}=edit?.action?await changeNomenclature(pool,organizationId,edit,uuid):
+    await saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year});
    return reply(res,status,result);
   }
   if(working&&url.pathname==='/api/organization-card'&&req.method==='POST'){
@@ -808,7 +812,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
    return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
-    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
   }

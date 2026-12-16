@@ -1621,8 +1621,12 @@ function nomenclature(){
   const name=field('Наименование позиции','name',item?.name??'');
   const submit=node('button','Сохранить позицию');
   submit.type='submit';
+  const article=requisite('Артикул','article',item?.article??'',{maxLength:80,required:false});
+  const mass=requisite('Масса единицы, кг','unitMassKg',item?.unitMassKg?.replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1')??'',
+   {maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false});
+  const notes=requisite('Характеристики','characteristics',item?.details?.characteristics??'',{maxLength:500,required:false});
   const assessment=node('div');assessment.setAttribute('role','status');
-  const form=node('form',null,node('label','Тип позиции',type),name,code,assessment,submit,
+  const form=node('form',null,node('label','Тип позиции',type),name,code,article,mass,notes,assessment,submit,
    button('Отмена',()=>editor.replaceChildren()));
   let timer,revision=0;
   function refreshClassification(){
@@ -1658,18 +1662,74 @@ function nomenclature(){
   refreshClassification();
  };
  const saved=current.nomenclature??[];
+ const active=saved.filter(item=>!item.archived), archived=saved.filter(item=>item.archived);
+ const selected=new Set();
+ const controls=styled('div','mx-pills'), archiveControls=styled('div','mx-pills');
+ const archiveList=node('div');
+ const archive=node('details',null,node('summary','Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveList);
+ async function apply(action,items,fields={}){
+  if(action==='edit'&&!Object.keys(fields).length)return;
+  try{
+   await request(endpoint('nomenclature'),'PUT',{action,items:items.map(({id,version})=>({id,version})),...fields});
+   await load();
+   status.textContent='Обработано позиций: '+items.length+'.';
+  }catch(error){showError(error);}
+ }
+ function confirm(action,items){
+  if(window.confirm((action==='archive'?'Переместить в архив':'Восстановить')+' позиций: '+items.length+'?'))
+   void apply(action,items);
+ }
+ function bulkEdit(items){
+  const form=node('form',null,node('h4','Редактирование выбранных позиций'),
+   requisite('Характеристики','characteristics','',{maxLength:500,required:false}),
+   requisite('Масса единицы, кг','unitMassKg','',{maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false}));
+  const submit=node('button','Применить к выбранным');submit.type='submit';
+  form.append(submit,button('Отмена',()=>editor.replaceChildren()));
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   const fields=Object.fromEntries([...new FormData(form)].filter(([,value])=>value.trim()));
+   if(!Object.keys(fields).length){status.textContent='Заполните поле для массового изменения.';return;}
+   submit.disabled=true;
+   try{await apply('edit',items,fields);}finally{submit.disabled=false;}
+  });
+  editor.replaceChildren(form);
+ }
+ function selection(rows,target,isArchive){
+  const matches=rows.filter(item=>selected.has(item.id));
+  const all=node('input');all.type='checkbox';all.disabled=!rows.length;
+  all.checked=rows.length>0&&matches.length===rows.length;
+  all.indeterminate=matches.length>0&&matches.length<rows.length;
+  all.addEventListener('change',()=>{for(const item of rows)if(all.checked)selected.add(item.id);else selected.delete(item.id);draw();});
+  target.replaceChildren(node('label',null,all,isArchive?'Выбрать все архивные позиции':'Выбрать все'),
+   node('span','Выбрано: '+matches.length),...(matches.length?[
+    ...(!isArchive?[button('Редактировать выбранные',()=>bulkEdit(matches))]:[]),
+    button(isArchive?'Восстановить выбранные':'Удалить выбранные',()=>confirm(isArchive?'restore':'archive',matches)),
+    button('Снять выбор',()=>{for(const item of rows)selected.delete(item.id);draw();})
+   ]:[]));
+ }
  const query=node('input');query.type='search';
  const filters=selectField('positionType',[['','Все виды'],...typeNames]);
  const list=node('div');
- const summary=styled('div','mx-grid',null,styled('div','mx-card',null,node('p','Всего позиций'),node('strong',String(saved.length))),
-  styled('div','mx-card',null,node('p','Удалённые позиции'),node('p','Архив пока не подключён.')));
+ const summary=styled('div','mx-grid',null,styled('div','mx-card',null,node('p','Всего позиций'),node('strong',String(active.length))),
+  styled('div','mx-card',null,node('p','Удалённые позиции'),node('strong',String(archived.length))));
  const draw=()=>{
   const text=query.value.trim().toLocaleLowerCase('ru');
-  list.replaceChildren(...saved.filter(item=>(!filters.value||filters.value===item.type)&&
-   [item.name,item.code,item.article??''].some(value=>value.toLocaleLowerCase('ru').includes(text))).map(item=>{
-   const details=node('details',null,node('summary',item.name));
+  const visible=active.filter(item=>(!filters.value||filters.value===item.type)&&
+   [item.name,item.code,item.article??''].some(value=>value.toLocaleLowerCase('ru').includes(text)));
+  selection(visible,controls,false);selection(archived,archiveControls,true);
+  const card=item=>{
+   const check=node('input');check.type='checkbox';check.checked=selected.has(item.id);
+   check.setAttribute('aria-label','Выбрать позицию '+item.name);
+   check.addEventListener('change',()=>{if(check.checked)selected.add(item.id);else selected.delete(item.id);
+    selection(visible,controls,false);selection(archived,archiveControls,true);});
+
+   const summary=node('summary',null,node('strong',item.name));
+   const subtitle=[item.article,item.unitMassKg==null?null:Number(item.unitMassKg).toLocaleString('ru-RU',{maximumFractionDigits:9})+' кг/ед.'].filter(Boolean);
+   if(subtitle.length)summary.append(node('small',subtitle.join(' · ')));
+   const details=node('details',null,summary);
    const data=node('div');
-   details.append(data);
+   details.append(node('p','Код: '+item.code+' · '+operationLabels[item.type]),
+    ...(item.details?.characteristics?[node('p',item.details.characteristics)]:[]),data);
    details.addEventListener('toggle',async()=>{
     if(!details.open)return;
     data.replaceChildren(node('p','Проверяем классификацию для '+current.year+' года…'));
@@ -1678,9 +1738,14 @@ function nomenclature(){
      if(details.isConnected)data.replaceChildren(result);
     }catch(error){if(details.isConnected)data.textContent=error.message;}
    });
-   return styled('article','mx-card',null,details,node('p','Код: '+item.code+' · '+operationLabels[item.type]),button('Изменить позицию',()=>start(item)));
-  }));
+   const actions=item.archived?[button('Восстановить позицию',()=>confirm('restore',[item]))]:
+    [button('Изменить позицию',()=>start(item)),button('Архивировать позицию',()=>confirm('archive',[item]))];
+   return styled('article','mx-card mx-nomenclature-card',null,check,details,styled('div','mx-pills',null,...actions));
+  };
+  list.replaceChildren(...visible.map(card));
+  archiveList.replaceChildren(...archived.map(card));
   if(!list.children.length)list.append(node('p','Позиции не найдены.'));
+  if(!archiveList.children.length)archiveList.append(node('p','Архив пуст.'));
  };
  for(const control of [query,filters])control.addEventListener('input',draw);
  draw();
@@ -1694,7 +1759,7 @@ function nomenclature(){
   summary,styled('div','mx-pills',null,button('Добавить позицию',()=>start()),
    link('Экспорт Excel',endpoint('accounting-export',{register:'nomenclature'}))),
   styled('div','mx-grid',null,node('label','Поиск по наименованию, артикулу и коду',query),node('label','Вид позиции',filters)),
-  editor,list,lookup];
+  controls,editor,list,lookup,archive];
 }
 function markingOptions(material){
  if(!material)return [];
@@ -2329,7 +2394,7 @@ function operationEditor(entry,allowed,cancel){
    catalog.open=false;
    form.elements.code.focus();
   },()=>select.value,true));
- const positions=(current.nomenclature??[]).filter(item=>allowed.includes(item.type));
+ const positions=(current.nomenclature??[]).filter(item=>!item.archived&&allowed.includes(item.type));
  const reuse=selectField('nomenclatureId',[['','Выберите позицию'],...positions.map(item=>[item.id,item.code+' · '+item.name])],'');
  reuse.addEventListener('change',()=>{
   const item=positions.find(item=>item.id===reuse.value);

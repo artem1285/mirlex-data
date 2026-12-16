@@ -260,6 +260,7 @@ migrations=(
  site/rop-cabinet2/staging/work-schema.sql
  site/rop-cabinet2/server/pp1990-750-accounting.sql
  site/rop-cabinet2/staging/accounting-nomenclature.sql
+ site/rop-cabinet2/staging/accounting-nomenclature-details.sql
 )
 approved=(
  c45a6c413a03ea4aa8e1bfae3c783dbcd06782b90a672e49b639dcc1b1dea2a2
@@ -267,10 +268,20 @@ approved=(
  6903d2f75f6afbe818e6810ec0fbd5a7417dd19d4e273000b23078201de582ab
  e2b3870a7c814183e17adf0ec874ba606ec2c4b2d47a32e33764622f0c9a9f3d
  5bff2f13dafc7bff61dd7dc59a6ae20811fe48e6b427f67de4c47292677699f6
+ ba60b96d0ca22d249ef811a0899d03dbd0404d407af33b62d8c9e63f86cafd3b
 )
 changed_migrations=()
 for index in "${!migrations[@]}"; do
  file=${migrations[index]}
+ if [[ $file == */accounting-nomenclature-details.sql ]] &&
+    ! git "${inspect[@]}" cat-file -e "$target:$file" 2>/dev/null; then
+  # The earlier app can use the original columns. Keep the extension and its data when rolling back code.
+  if git "${inspect[@]}" cat-file -e "$previous:$file" 2>/dev/null; then
+   digest=$(git "${inspect[@]}" show "$previous:$file" | sha256sum | cut -d' ' -f1)
+   [[ $digest == "${approved[index]}" ]] || die "Миграция требует проверки совместимости: $file."
+  fi
+  continue
+ fi
  digest=$(git "${inspect[@]}" show "$target:$file" | sha256sum | cut -d' ' -f1)
  [[ $digest == "${approved[index]}" ]] || die "Миграция требует проверки совместимости: $file."
  if ! git "${inspect[@]}" diff --quiet "$previous" "$target" -- "$file"; then
