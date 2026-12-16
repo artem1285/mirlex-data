@@ -1971,6 +1971,7 @@ function nomenclature(){
  const lookup=catalogSearch(undefined,()=>lookupType.value,true);
  lookup.prepend(node('label','Область поиска',lookupType));
  const add=button('Добавить позицию',()=>start());add.className='mx-nom-add';
+ add.setAttribute('aria-label','Добавить позицию');
  const extra=styled('details','mx-nom-extra',null,node('summary','Дополнительный поиск'),node('label','Вид позиции',filters),lookup);
  return [styled('div','mx-nom-heading',null,node('h3','Номенклатура'),
   node('p','Справочник ваших товаров и упаковки. Добавьте и классифицируйте позицию один раз, чтобы использовать сохранённые сведения при заполнении журнала и поставок.'),
