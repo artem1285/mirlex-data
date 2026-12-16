@@ -296,3 +296,67 @@
 #mirlex-cabinet2 .mx-act-register-card summary :is(strong,small) {display:block}
 #mirlex-cabinet2 .mx-act-obligation-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr))}
 #mirlex-cabinet2 .mx-act-register-card {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:.55rem}
+
+
+/* Nomenclature — owner-approved visual references 05/06. Presentation only. */
+#mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) {gap:12px}
+#mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] {gap:4px;padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin-bottom:8px}
+#mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] button {min-height:34px;border:1px solid #e2e2e2;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff}
+#mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent)}
+#mirlex-cabinet2 .mx-nom-heading h3 {font-size:18px;margin:0 0 12px;color:#171717}
+#mirlex-cabinet2 .mx-nom-heading p {font-size:14px;line-height:1.5;color:#171717}
+#mirlex-cabinet2 .mx-nom-heading .mx-nom-note {color:#666;margin-top:10px}
+#mirlex-cabinet2 .mx-nom-stats {gap:8px}
+#mirlex-cabinet2 .mx-nom-stats .mx-card {padding:12px;border-radius:8px;min-height:84px}
+#mirlex-cabinet2 .mx-nom-stats p {font-size:13px;color:#666;margin:0 0 8px}
+#mirlex-cabinet2 .mx-nom-stats strong {display:block;font-size:24px;font-weight:650;line-height:1.3;color:#171717}
+#mirlex-cabinet2 .mx-nom-toolbar {gap:4px;align-items:center}
+#mirlex-cabinet2 .mx-nom-toolbar :is(button,a) {display:inline-flex;align-items:center;justify-content:center;min-height:38px;border:1px solid #dedede;border-radius:8px;padding:8px;font:inherit;font-size:14px;color:#171717;text-decoration:none;background:#fff}
+#mirlex-cabinet2 .mx-nom-toolbar .mx-nom-add {background:var(--mx-accent);border-color:var(--mx-accent);font-weight:550}
+#mirlex-cabinet2 .mx-nom-add::before {content:"+ ";white-space:pre}
+#mirlex-cabinet2 .mx-nom-search {margin:0;position:relative}
+#mirlex-cabinet2 .mx-nom-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#mirlex-cabinet2 .mx-nom-search input {width:100%;margin:0;border:1px solid #d5d5d5;border-radius:24px;min-height:40px;padding:8px 18px;font-size:15px}
+#mirlex-cabinet2 .mx-nom-search input::placeholder {color:#929292}
+#mirlex-cabinet2 .mx-nom-selection {display:grid;grid-template-columns:repeat(3,max-content) minmax(0,1fr);align-items:center;gap:8px 4px;color:#171717}
+#mirlex-cabinet2 .mx-nom-selection > label {grid-column:1/4;display:flex;align-items:center;gap:10px;margin:0;font-size:14px;min-width:0}
+#mirlex-cabinet2 .mx-nom-selection > span {grid-column:4;text-align:right;font-size:13px;color:#666;white-space:nowrap}
+#mirlex-cabinet2 .mx-nom-selection > button {min-height:28px;padding:4px 12px;font-size:13px;font-weight:550;border:1px solid #d9d9d9;border-radius:20px;white-space:normal}
+#mirlex-cabinet2 .mx-nom-selection > button:nth-of-type(2) {color:#f33;border-color:#f33}
+#mirlex-cabinet2 .mx-nom-selection > button:last-of-type {border-color:transparent}
+#mirlex-cabinet2 :is(.mx-nom-selection,.mx-nomenclature-card) input[type=checkbox] {appearance:none;display:inline-grid;place-content:center;background:#fff;width:20px;height:20px;min-height:0;border:1px solid #ccc;border-radius:50%;margin:0;padding:0;cursor:pointer}
+#mirlex-cabinet2 :is(.mx-nom-selection,.mx-nomenclature-card) input[type=checkbox]:checked {background:#171717;border-color:#171717}
+#mirlex-cabinet2 :is(.mx-nom-selection,.mx-nomenclature-card) input[type=checkbox]:checked::after {content:"";width:10px;height:6px;border:solid white;border-width:0 0 2px 2px;transform:rotate(-45deg) translateY(-1px)}
+#mirlex-cabinet2 .mx-nom-selection input[type=checkbox]:indeterminate {background:#171717;border-color:#171717}
+#mirlex-cabinet2 .mx-nom-selection input[type=checkbox]:indeterminate::after {content:"";width:10px;border-top:2px solid white}
+#mirlex-cabinet2 .mx-nom-selection input:disabled {opacity:.55;cursor:default}
+#mirlex-cabinet2 .mx-nom-editor:empty {display:none}
+#mirlex-cabinet2 .mx-nomenclature-card {position:relative;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:start;padding:12px 40px 12px 10px;border-radius:8px;margin:0 0 12px;color:#171717;min-height:62px}
+#mirlex-cabinet2 .mx-nomenclature-card > input {margin-top:10px}
+#mirlex-cabinet2 .mx-nomenclature-card > details > summary {list-style:none;font-size:15px;line-height:1.4}
+#mirlex-cabinet2 .mx-nomenclature-card > details > summary::-webkit-details-marker {display:none}
+#mirlex-cabinet2 .mx-nomenclature-card > details > summary::after {content:"";position:absolute;right:17px;top:24px;width:8px;height:8px;border:solid #171717;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#mirlex-cabinet2 .mx-nomenclature-card > details[open] > summary::after {transform:rotate(225deg)}
+#mirlex-cabinet2 .mx-nomenclature-card summary small {font-size:13px;font-weight:400;color:#666;margin-top:2px}
+#mirlex-cabinet2 .mx-nom-card-actions {grid-column:3;gap:4px;align-items:center;padding-top:3px}
+#mirlex-cabinet2 .mx-nom-icon {display:grid;place-items:center;min-height:28px;width:26px;padding:0;border:0;background:transparent;font-size:0}
+#mirlex-cabinet2 .mx-nom-icon::before {content:"";display:block;width:17px;height:17px;background:#171717;mask-size:contain;mask-repeat:no-repeat;mask-position:center}
+#mirlex-cabinet2 .mx-nom-edit::before {mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22m15%205%204%204M4%2020l5-1%2012-12a2.8%202.8%200%200%200-4-4L5%2015z%22%2F%3E%3C%2Fsvg%3E")}
+#mirlex-cabinet2 .mx-nom-delete::before {mask-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M4%206h16M9%206V3h6v3M6%206l1%2014h10l1-14M10%2010v6m4-6v6%22%2F%3E%3C%2Fsvg%3E")}
+#mirlex-cabinet2 .mx-nom-archive {border-top:1px solid #e2e2e2;padding-top:20px;margin-top:8px}
+#mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra) > summary {position:relative;list-style:none;display:flex;align-items:center;gap:8px;padding:10px 24px 10px 8px;color:#171717;font-size:15px}
+#mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra) > summary::-webkit-details-marker {display:none}
+#mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra) > summary::after {content:"";position:absolute;right:12px;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#mirlex-cabinet2 :is(.mx-nom-archive,.mx-nom-extra)[open] > summary::after {transform:rotate(225deg)}
+#mirlex-cabinet2 .mx-nom-archive > summary::before {content:"";width:16px;height:16px;background:#171717;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%2216%22%20height%3D%225%22%20rx%3D%221%22%2F%3E%3Cpath%20d%3D%22M6%209v11h12V9M10%2013h4%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}
+#mirlex-cabinet2 .mx-nom-extra {border-top:1px solid #e2e2e2}
+#mirlex-cabinet2 .mx-nom-extra > summary {font-size:13px;color:#666;font-weight:400}
+@media(max-width:600px){
+ #mirlex-cabinet2 .mx-nom-selection {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #mirlex-cabinet2 .mx-nom-selection > label {grid-column:1}
+ #mirlex-cabinet2 .mx-nom-selection > span {grid-column:2}
+ #mirlex-cabinet2 .mx-nom-selection > button {min-width:0;padding-inline:5px}
+ #mirlex-cabinet2 .mx-nomenclature-card {grid-template-columns:20px minmax(0,1fr) auto}
+ #mirlex-cabinet2 .mx-nom-card-actions {grid-column:3}
+ #mirlex-cabinet2 .mx-nom-toolbar :is(button,a) {font-size:13px;padding:7px}
+}

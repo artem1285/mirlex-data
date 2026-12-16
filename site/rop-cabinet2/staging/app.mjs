@@ -1823,7 +1823,7 @@ function nomenclatureImport(){
   link('Скачать шаблон XLSX',endpoint('accounting-export',{register:'nomenclature',template:1})),preview);
 }
 function nomenclature(){
- const editor=node('div');
+ const editor=styled('div','mx-nom-editor');
  const typeNames=['production','packaging','eaeu','nonEaeu'].map(type=>[type,operationLabels[type]]);
  const start=item=>{
   const type=selectField('type',typeNames,item?.type??'production');
@@ -1874,9 +1874,9 @@ function nomenclature(){
  const saved=current.nomenclature??[];
  const active=saved.filter(item=>!item.archived), archived=saved.filter(item=>item.archived);
  const selected=new Set();
- const controls=styled('div','mx-pills'), archiveControls=styled('div','mx-pills');
+ const controls=styled('div','mx-pills mx-nom-selection'), archiveControls=styled('div','mx-pills mx-nom-selection');
  const archiveList=node('div');
- const archive=node('details',null,node('summary','Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveList);
+ const archive=styled('details','mx-nom-archive',null,node('summary','Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveList);
  async function apply(action,items,fields={}){
   if(action==='edit'&&!Object.keys(fields).length)return;
   try{
@@ -1917,10 +1917,10 @@ function nomenclature(){
     button('Снять выбор',()=>{for(const item of rows)selected.delete(item.id);draw();})
    ]:[]));
  }
- const query=node('input');query.type='search';
+ const query=node('input');query.type='search';query.placeholder='Поиск по наименованию или артикулу';
  const filters=selectField('positionType',[['','Все виды'],...typeNames]);
  const list=node('div');
- const summary=styled('div','mx-grid',null,styled('div','mx-card',null,node('p','Всего позиций'),node('strong',String(active.length))),
+ const summary=styled('div','mx-grid mx-nom-stats',null,styled('div','mx-card',null,node('p','Всего позиций'),node('strong',String(active.length))),
   styled('div','mx-card',null,node('p','Удалённые позиции'),node('strong',String(archived.length))));
  const draw=()=>{
   const text=query.value.trim().toLocaleLowerCase('ru');
@@ -1948,9 +1948,10 @@ function nomenclature(){
      if(details.isConnected)data.replaceChildren(result);
     }catch(error){if(details.isConnected)data.textContent=error.message;}
    });
+   const iconAction=(label,action,style)=>{const control=button(label,action);control.className='mx-nom-icon '+style;control.setAttribute('aria-label',label);control.title=label;return control;};
    const actions=item.archived?[button('Восстановить позицию',()=>confirm('restore',[item]))]:
-    [button('Изменить позицию',()=>start(item)),button('Архивировать позицию',()=>confirm('archive',[item]))];
-   return styled('article','mx-card mx-nomenclature-card',null,check,details,styled('div','mx-pills',null,...actions));
+    [iconAction('Изменить позицию',()=>start(item),'mx-nom-edit'),iconAction('Архивировать позицию',()=>confirm('archive',[item]),'mx-nom-delete')];
+   return styled('article','mx-card mx-nomenclature-card',null,check,details,styled('div','mx-pills mx-nom-card-actions',null,...actions));
   };
   list.replaceChildren(...visible.map(card));
   archiveList.replaceChildren(...archived.map(card));
@@ -1963,14 +1964,16 @@ function nomenclature(){
   ['packaging','ОКПД 2 · упаковка'],['eaeu','ТН ВЭД ЕАЭС и маркировка']],'production');
  const lookup=catalogSearch(undefined,()=>lookupType.value,true);
  lookup.prepend(node('label','Область поиска',lookupType));
- return [node('h3','Номенклатура'),
+ const add=button('Добавить позицию',()=>start());add.className='mx-nom-add';
+ const extra=styled('details','mx-nom-extra',null,node('summary','Дополнительный поиск'),node('label','Вид позиции',filters),lookup);
+ return [styled('div','mx-nom-heading',null,node('h3','Номенклатура'),
   node('p','Справочник ваших товаров и упаковки. Добавьте и классифицируйте позицию один раз, чтобы использовать сохранённые сведения при заполнении журнала и поставок.'),
-  node('p','Номенклатура автоматически пополняется при добавлении новых позиций в журнал.'),
-  summary,styled('div','mx-pills',null,button('Добавить позицию',()=>start()),
+  styled('p','mx-nom-note','Номенклатура автоматически пополняется при добавлении новых позиций в журнал.')),
+  summary,styled('div','mx-pills mx-nom-toolbar',null,add,
    button('Импорт Excel',()=>editor.replaceChildren(nomenclatureImport())),
    link('Экспорт Excel',endpoint('accounting-export',{register:'nomenclature'}))),
-  styled('div','mx-grid',null,node('label','Поиск по наименованию, артикулу и коду',query),node('label','Вид позиции',filters)),
-  controls,editor,list,lookup,archive];
+  styled('label','mx-nom-search',null,styled('span','mx-nom-sr','Поиск по наименованию, артикулу и коду'),query),
+  controls,editor,list,archive,extra];
 }
 function markingOptions(material){
  if(!material)return [];
