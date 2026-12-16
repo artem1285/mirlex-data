@@ -257,7 +257,11 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal(await area.locator('input[name=reference]').inputValue(),production.reference);
   const created=(await state()).contracts.find(entry=>entry.snapshot.number==='Д-14');
   assert.equal(await area.locator('select[name=contract]').inputValue(),created.id+':'+created.version);
+  const contractSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&
+   new URL(response.url()).pathname==='/api/operation');
   await button('Сохранить операцию').click();
+  assert.equal((await contractSaved).status(),200);
+  await area.locator('.mx-journal-editor').waitFor({state:'detached'});
   await page.getByText('Операция сохранена.').waitFor();
   assert.deepEqual((await state()).state.operations.find(op=>op.sourceLine==='2').contract,
    {id:created.id,version:created.version});
@@ -272,7 +276,11 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
 
   await page.locator('[data-section=organization]').click();
   await area.locator('input[value=eaeu]').check();
+  const profileSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&
+   new URL(response.url()).pathname==='/api/state');
   await button('Сохранить и перейти к учёту').click();
+  assert.equal((await profileSaved).status(),200);
+  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
   await button('Ручной ввод').click();
   await area.locator('select[name=type]').selectOption('eaeu');
   const before=await state();
