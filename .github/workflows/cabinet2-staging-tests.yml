@@ -84,7 +84,8 @@ jobs:
         working-directory: site/rop-cabinet2/staging
         env:
           MIRLEX_BROWSER_ENGINES: chromium
-          MIRLEX_LAYOUT_WIDTHS: '320,480,640,960,1200,1920'
+          MIRLEX_SCREENSHOTS: ${{ runner.temp }}/cabinet2-screenshots
+          MIRLEX_LAYOUT_WIDTHS: '320,390,480,640,960,1200,1440,1920'
           MIRLEX_STAGING_TEST_URL: http://127.0.0.1:3039
           MIRLEX_STAGING_PORT: '3039'
           MIRLEX_STAGING_SCHEMA: cabinet2_staging
@@ -141,3 +142,14 @@ jobs:
           run_checked node --test work-file-stress.test.mjs work-transition.test.mjs ../core/stress-journal.test.mjs
           run_checked bash run-stress-local.sh
           run_checked bash run-stress-local.sh --operational
+      - name: Preserve journal browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cabinet2-journal-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/cabinet2-screenshots/manual-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/excel-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/journal-*.png
+          if-no-files-found: warn
+          retention-days: 7
