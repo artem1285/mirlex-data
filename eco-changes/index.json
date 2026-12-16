@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-15",
+  "updated": "2026-12-17",
   "purpose": "Eco-radar of legislative and regulatory changes, separate from hard radar research registry.",
   "rules": {
     "classification": "RED urgent critical; YELLOW upcoming or review; GREEN confirmed planning",
@@ -526,7 +526,7 @@
     {
       "id": "ECO-2026-BILL-1270300-8-PESTICIDES-REGISTRATION-EXPIRY",
       "path": "eco-changes/registry/ECO-2026-BILL-1270300-8-PESTICIDES-REGISTRATION-EXPIRY.json",
-      "status": "RESEARCH_ONLY_OFFICIAL_ORIGINAL_TEXT_UNREAD",
+      "status": "SIGNED_FZ_407_20261216_NOT_IN_FORCE_RESEARCH_ONLY",
       "engine_knowledge": "engine/knowledge/eco-2026-bill-1270300-8-pesticides-registration-expiry.json"
     },
     {
