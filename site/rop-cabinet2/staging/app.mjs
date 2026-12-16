@@ -925,8 +925,11 @@ function contractDocuments(){
      }catch(error){showError(error);}
     })));
  });
- return node('section',null,node('h4','Договоры'),node('p','Оригинал можно сохранить во вкладке «Загрузка».'),
-  button('Добавить договор',()=>editor.replaceChildren(formFor())),editor,...rows);
+ return styled('section','mx-card mx-document-contracts',null,node('h4','Договоры'),
+  node('p','Ведите сведения о заключённых договорах и используйте их при заполнении связанных операций.'),
+  button('Добавить договор',()=>editor.replaceChildren(formFor())),editor,
+  ...(rows.length?rows:[node('p','Нет добавленных договоров.')]));
+
 }
 function workingAct(intake){
  if(!current.state.visited)return [node('p','Сначала сохраните сведения об организации.')];
@@ -1421,7 +1424,7 @@ function primaryDocuments(){
  const submit=node('button','Сохранить документы');
  submit.type='submit';submit.className='mx-primary';
  function drawQueue(){
-  submit.disabled=!pending.length;
+  submit.disabled=clear.hidden=!pending.length;
   queue.replaceChildren(...pending.map(item=>node('li',null,
    node('span',item.name+' · '+numbers.format(item.size)+' байт'),
    button('Удалить '+item.name,()=>{pending.splice(pending.indexOf(item),1);drawQueue();}))));
@@ -1431,11 +1434,17 @@ function primaryDocuments(){
   drawQueue();
  }
  const icon=node('span','⇧');icon.className='mx-upload-icon';icon.setAttribute('aria-hidden','true');
- const drop=styled('div','mx-document-drop',null,icon,node('p','Перетащите документы сюда'),node('label','Первичный документ',file));
+ file.setAttribute('aria-label','Первичный документ');
+ const picker=styled('label','mx-document-picker',null,'Выбрать файлы',file);
+ const drop=styled('div','mx-document-drop mx-journal-drop',null,icon,node('strong','Перетащите документы сюда'),
+  node('small','Или выберите один или несколько файлов'),picker);
  drop.addEventListener('dragover',event=>event.preventDefault());
  drop.addEventListener('drop',event=>{event.preventDefault();if(!file.disabled)addFiles(event.dataTransfer.files);});
  file.addEventListener('change',()=>{addFiles(file.files);file.value='';});
- const form=node('form',null,drop,node('p','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ на файл.'),queue,submit,feedback);
+ const clear=button('Очистить очередь',()=>{pending.length=0;feedback.textContent='';drawQueue();});
+ const form=styled('form','mx-card mx-document-upload',null,node('h4','Загрузка документов'),drop,
+  node('small','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ на файл.'),queue,clear,
+  node('p','После загрузки документ будет доступен для привязки к операциям.'),submit,feedback);
  drawQueue();
  form.addEventListener('submit',async event=>{
   event.preventDefault();
@@ -1514,7 +1523,7 @@ function primaryDocuments(){
   list.replaceChildren(...visible.map(item=>{
    const check=node('input');check.type='checkbox';check.checked=selected.has(item);
    check.addEventListener('change',()=>{if(check.checked)selected.add(item);else selected.delete(item);sync();});
-   const details=node('details',null,node('summary',item.name),node('p',item.mime+' · SHA-256 '+item.sha256),
+   const details=node('details',null,node('summary',null,node('strong',item.name)),node('p',item.mime+' · SHA-256 '+item.sha256),
     link('Скачать оригинал',fileUrl(item)));
    const linked=operationsByDocument.get(item.id);
    if(linked)details.append(button('Открыть связанные операции ('+linked.length+')',()=>openJournalSources(linked)));
@@ -1522,7 +1531,11 @@ function primaryDocuments(){
    if(['image/png','image/jpeg'].includes(item.mime)){
     const image=node('img');Object.assign(image,{src:fileUrl(item,true),alt:item.name,loading:'lazy',width:160});details.append(image);
    }
-   return styled('article','mx-card',null,node('label',null,check,'Выбрать '+item.name),details);
+   const label=node('label',null,check);
+   check.setAttribute('aria-label','Выбрать '+item.name);
+   details.querySelector('summary').append(styled('small','mx-document-card-meta',
+    (linked?'Связанных операций: '+linked.length:'Без привязки')+' · версия '+item.version));
+   return styled('article','mx-card mx-document-register-card',null,label,details);
   }));
   if(!visible.length)list.append(node('p','Документы не найдены.'));
   sync();
@@ -1533,7 +1546,10 @@ function primaryDocuments(){
  return {'Загрузка':[form,...(current.training?[styled('div','mx-pills',null,...[
   ['production.pdf','Накладная PDF'],['contract.pdf','Договор PDF'],['act.tsv','Строки акта TSV']
  ].map(([file,label])=>link(label,endpoint('training-file',{file}))))]:[])],
-  'Реестр документов':[node('p','Документов: '+docs.length+' · Без связи с журналом: '+docs.filter(item=>!operationsByDocument.has(item.id)).length),
+  'Реестр документов':[styled('div','mx-grid',null,
+   styled('div','mx-card',null,node('p','Всего документов'),node('strong',String(docs.length))),
+   styled('div','mx-card',null,node('p','Без привязки к операциям'),node('strong',String(docs.filter(item=>!operationsByDocument.has(item.id)).length)))),
+   styled('div','mx-document-add',null,button('＋ Добавить документы',()=>{documentTab='Загрузка';render();})),
    styled('div','mx-grid',null,node('label','Поиск по имени файла',query),node('label','Связь с журналом',scope),node('label','Формат файла',mime)),
    node('label',null,pickAll,'Выбрать документы по фильтру'),actions,linking,list]};
 }
@@ -2456,9 +2472,13 @@ function workingAccounting({profile,state},children){
  if(accountSection==='Номенклатура')return [...children,...nomenclature()];
  if(accountSection==='Документы'){
   const content=documentTab==='Договоры'?[contractDocuments()]:primaryDocuments()[documentTab];
+  const modes=pills('Подразделы документов',['Загрузка','Реестр документов','Договоры'],documentTab,value=>{documentTab=value;});
+  const count=node('span',' ('+current.documents.length+')');
+  count.setAttribute('aria-hidden','true');
+  modes.children[1].append(count);
   return [...children,node('h3','Документы'),
-   node('p','Единое хранилище документов, подтверждающих сведения учёта и исполнение обязательств по РОП. Загружайте документы один раз и используйте их при заполнении журнала, расчёте и подготовке отчётности.'),
-   pills('Подразделы документов',['Загрузка','Реестр документов','Договоры'],documentTab,value=>{documentTab=value;}),
+   node('p','Храните документы, подтверждающие сведения учёта и исполнение обязательств по РОП. Используйте загруженные документы при заполнении журнала и подготовке отчётности.'),
+   modes,
    ...content];
  }
  const specialized=specializedAccounts[accountSection];
