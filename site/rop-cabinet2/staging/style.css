@@ -629,204 +629,56 @@
 }
 
 
-/* Approved journal manual-entry layout. Scoped to Journal, not Supplies. */
-#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы журнала"] > button[aria-pressed=true] {
- border-color:#3cb371;
- box-shadow:inset 0 0 0 .4px #3cb371;
-}
-#mirlex-cabinet2 .mx-journal-reference {
- --mx-label:.875rem;
- --mx-secondary:.8125rem;
- --mx-control-height:2.5rem;
- gap:.75rem;
- color:#171717;
-}
-#mirlex-cabinet2 .mx-journal-reference > .mx-journal-form-card {
- padding:.8rem;
- gap:.65rem;
- border:1px solid #e1e1e1;
- border-radius:8px;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card h3 {
- font-size:1rem;
- font-weight:650;
- color:#171717;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card > p,
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card > small {
- color:#666;
- font-size:.8125rem;
- line-height:1.45;
- margin:0;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card label {
- color:#606060;
- font-weight:550;
- margin-bottom:0;
- min-width:0;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card :is(input:not([type=file]),select) {
- color:#171717;
- font-weight:400;
- min-width:0;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-date {
- position:relative;
- grid-template-columns:minmax(0,1fr);
- gap:.25rem;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-date > label {
- position:relative;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-date > label::after {
- content:"";
- position:absolute;
- left:1rem;
- bottom:.85rem;
- width:.8rem;
- height:.75rem;
- border:1.5px solid #444;
- border-top-width:4px;
- border-radius:2px;
- pointer-events:none;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-date input[type=date] {
- padding-inline:2.4rem 2.4rem;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup > summary {
- position:absolute;
- top:calc(1.45rem + .25rem);
- right:.25rem;
- margin:0;
- width:2rem;
- height:2rem;
- background:transparent;
- border:0;
- border-radius:50%;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup > summary::after {
- width:.45rem;
- height:.45rem;
- border:solid #666;
- border-width:0 1.5px 1.5px 0;
- border-radius:0;
- transform:translate(50%,-70%) rotate(45deg);
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup[open] > summary::after {
- transform:translate(50%,-30%) rotate(225deg);
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup[open] > :not(summary) {
- min-width:0;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-classification {
- padding:.6rem;
- border-radius:8px;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions {
- display:flex;
- flex-wrap:wrap;
- align-items:center;
- gap:.45rem;
- min-width:0;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > label.mx-journal-compact-choice {
- display:block;
- min-width:0;
- max-width:100%;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions :is(select,button),
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > label.mx-journal-file-choice {
- min-height:30px;
- border:1px solid #d9d9d9;
- border-radius:20px;
- font-size:.8125rem;
- font-weight:600;
- color:#171717;
- background-color:white;
- padding:4px 12px;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions select {
- width:auto;
- max-width:min(100%,26rem);
- padding-right:1.8rem;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice {
- display:inline-flex;
- position:relative;
- align-items:center;
- gap:.4rem;
- cursor:pointer;
- overflow:hidden;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice::before {
- content:"↑";
- font-size:1rem;
- line-height:1;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice input[type=file] {
- position:absolute;
- inset:0;
- width:100%;
- height:100%;
- margin:0;
- opacity:0;
- cursor:pointer;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice:focus-within {
- outline:2px solid #24764b;
- outline-offset:2px;
-}
-#mirlex-cabinet2 .mx-journal-reference :is(.mx-journal-file-name,.mx-journal-document-empty):empty {
- display:none;
-}
-#mirlex-cabinet2 .mx-journal-reference-packaging > summary {
- display:grid;
- grid-template-columns:minmax(0,1fr) auto;
- gap:.6rem;
- padding:0;
- font-size:1rem;
- color:#171717;
- align-items:center;
-}
-#mirlex-cabinet2 .mx-journal-reference-packaging > summary::after {
- content:"Указать";
- position:static;
- grid-column:2;
- grid-row:1;
- width:auto;
- height:auto;
- border:1px solid #d9d9d9;
- border-radius:20px;
- padding:4px 12px;
- font-size:.8125rem;
- transform:none;
-}
-#mirlex-cabinet2 .mx-journal-reference-packaging[open] > summary::after {
- content:"Свернуть";
- transform:none;
-}
-#mirlex-cabinet2 .mx-journal-packaging-state {
- grid-column:1/-1;
- grid-row:2;
- color:#666;
- font-size:.8125rem;
- font-weight:400;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-actions > button {
- border-radius:24px;
- min-height:36px;
- font-weight:600;
-}
-#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-actions > button:last-child {
- border-color:transparent;
- color:#666;
- font-weight:400;
-}
-@media (max-width:480px) {
- #mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > * {
- max-width:100%;
- }
- #mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions select {
- width:100%;
- }
-}
+/* Journal reference 01–03: isolated presentation. */
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-journal-editor-wrapper > .mx-journal-reference) {gap:12px;color:#171717}
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-journal-editor-wrapper > .mx-journal-reference) > .mx-line > h2 {font-size:20px;font-weight:600;line-height:1.35}
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-journal-editor-wrapper > .mx-journal-reference) > h3 {font-size:18px;font-weight:600;line-height:1.35;margin:0}
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-journal-editor-wrapper > .mx-journal-reference) > h3 + p {font-size:14px;line-height:1.45;color:#666;margin:0}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы журнала"] > button[aria-pressed] {font-size:14px;font-weight:550;min-height:38px;padding:8px;border-radius:6px;box-shadow:none}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы журнала"] > button[aria-pressed=true] {border:1px solid #3cb371;background:#f4f4f4;box-shadow:none}
+#mirlex-cabinet2 .mx-journal-reference {--mx-label:14px;--mx-secondary:13px;--mx-control-height:40px;display:grid;gap:12px;color:#171717;font-size:14px;line-height:1.45}
+#mirlex-cabinet2 .mx-journal-reference > .mx-journal-form-card {display:grid;gap:10px;padding:12px;border:1px solid #dedede;border-radius:8px;background:#fff}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card h3 {font-size:16px;font-weight:600;line-height:1.4;margin:0 0 4px;color:#171717}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card > p,#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card > small {font-size:13px;font-weight:400;line-height:1.45;color:#666;margin:0}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card > .mx-grid {gap:12px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card label {font-size:14px;color:#666;font-weight:500;line-height:1.4;margin:0;min-width:0}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card label > :is(input:not([type=file]),select) {font-size:14px;color:#171717;font-weight:400;min-width:0;min-height:40px;border:1px solid #d5d5d5;border-radius:24px;padding:8px 16px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card label > select {padding-right:32px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-date {position:relative;grid-template-columns:minmax(0,1fr);gap:4px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-date > label {position:relative}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-date > label::after {content:"";position:absolute;left:15px;bottom:12px;width:14px;height:14px;pointer-events:none;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M16 3v4M8 3v4M3 10h18'/%3E%3C/svg%3E") center/contain no-repeat}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-date > label > input[type=date] {padding-inline:38px 34px}
+#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup > summary {position:absolute;top:24px;right:5px;margin:0;width:30px;height:30px;border:0;border-radius:50%;background:transparent}
+#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup > summary::after {width:7px;height:7px;border:solid #777;border-width:0 1.5px 1.5px 0;border-radius:0;transform:translate(50%,-70%) rotate(45deg)}
+#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup[open] > summary::after {transform:translate(50%,-30%) rotate(225deg)}
+#mirlex-cabinet2 .mx-journal-reference .mx-accounting-calendar-popup[open] > :not(summary) {min-width:0}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-classification {position:relative;padding:8px;border:1px solid #dedede;border-radius:8px;background:#fafafa;display:grid;gap:4px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-classification > strong {font-size:15px;font-weight:600}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-classification p {font-size:13px;line-height:1.45;color:#666;margin:0}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-classification > .mx-jrn-catalog {margin:0;text-align:left}
+#mirlex-cabinet2 .mx-journal-reference .mx-jrn-catalog > summary,#mirlex-cabinet2 .mx-journal-reference .mx-jrn-additional > summary {font-size:12px;line-height:1.4;font-weight:400;color:#666;display:inline-block;padding-right:18px}
+#mirlex-cabinet2 .mx-journal-reference .mx-jrn-additional {margin:0}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > label.mx-journal-compact-choice {display:block;position:relative;min-width:0;max-width:100%}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > label > select,#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > button,#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > label.mx-journal-file-choice {min-height:28px;height:28px;border:1px solid #d5d5d5;border-radius:18px;font-size:13px;line-height:18px;font-weight:550;color:#171717;background-color:white;padding:3px 12px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > label > select {width:auto;max-width:min(100%,26rem);padding-right:26px}
+#mirlex-cabinet2 .mx-journal-reference .mx-jrn-document-choice::before,#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice::before,#mirlex-cabinet2 .mx-journal-reference .mx-jrn-packaging-action::before {content:"";display:inline-block;width:15px;height:15px;background:#171717;flex:none}
+#mirlex-cabinet2 .mx-journal-reference .mx-jrn-document-choice::before {position:absolute;left:12px;top:6px;pointer-events:none;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='8' y='3' width='13' height='13' rx='3'/%3E%3Crect x='3' y='8' width='13' height='13' rx='3'/%3E%3C/svg%3E") center/contain no-repeat}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > .mx-jrn-document-choice > select {padding-left:32px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice {display:inline-flex;position:relative;align-items:center;gap:6px;cursor:pointer;overflow:hidden}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice::before {mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4'/%3E%3C/svg%3E") center/contain no-repeat}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice input[type=file] {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-file-choice:focus-within {outline:2px solid #24764b;outline-offset:2px}
+#mirlex-cabinet2 .mx-journal-reference :is(.mx-journal-file-name,.mx-journal-document-empty,[role=status]):empty {display:none}
+#mirlex-cabinet2 .mx-journal-reference > .mx-journal-reference-packaging {padding:12px;border:1px solid #dedede;border-radius:8px}
+#mirlex-cabinet2 .mx-journal-reference-packaging > summary {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:0;font-size:16px;font-weight:600;color:#171717;align-items:center}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-reference-packaging > summary::after {content:none}
+#mirlex-cabinet2 .mx-jrn-packaging-action {display:inline-flex;gap:6px;align-items:center;border:1px solid #d5d5d5;border-radius:18px;padding:3px 12px;font-size:13px;font-weight:550;line-height:20px}
+#mirlex-cabinet2 .mx-journal-reference .mx-jrn-packaging-action::before {mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M13 6l5 5M4 20l5-1L21 7l-4-4L5 15z'/%3E%3C/svg%3E") center/contain no-repeat}
+#mirlex-cabinet2 .mx-journal-packaging-state {grid-column:1/-1;color:#666;font-size:13px;font-weight:400}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-actions {gap:6px;align-items:center}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-actions > button {border-radius:24px;min-height:38px;font-size:14px;font-weight:550;padding:8px 14px}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-actions > button[type=submit] {background:#151515;color:white;border:1px solid #151515;flex:1 1 14rem}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-actions > button:not([type=submit]) {color:#666;border:1px solid #d5d5d5;background:#fff}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-actions > button.mx-jrn-cancel-draft {border-color:transparent;font-size:12px;font-weight:400;padding-inline:5px}
+@media(max-width:600px){#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card > .mx-grid {grid-template-columns:minmax(0,1fr)}#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > * {max-width:100%}#mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > label > select {max-width:100%}}

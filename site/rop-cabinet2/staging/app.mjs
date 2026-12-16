@@ -2528,6 +2528,7 @@ function operationEditor(entry,allowed,cancel){
   const [filePicker,upload,result,explanation]=journalDocumentUpload;
   const additional=node('details',null,node('summary','Дополнительные реквизиты'),sourceLine);
   additional.open=Boolean(entry?.sourceLine);
+  if(journalReference)additional.classList.add('mx-jrn-additional');
   let documentControls=[original,styled('div','mx-pills',null,filePicker,upload)];
   if(journalReference){
    const file=filePicker.querySelector('input');
@@ -2535,6 +2536,7 @@ function operationEditor(entry,allowed,cancel){
    file.setAttribute('aria-label','Новый первичный документ');
    filePicker.classList.add('mx-journal-file-choice');
    const filename=styled('small','mx-journal-file-name');
+   original.classList.add('mx-jrn-document-choice');
    upload.hidden=true;
    const updateFile=()=>{upload.hidden=!file.files.length;filename.textContent=file.files[0]?.name??'';};
    file.addEventListener('change',updateFile);
@@ -2561,7 +2563,10 @@ function operationEditor(entry,allowed,cancel){
     description.textContent=packageStatus.value==='none'?'Без упаковки':
      (packageGroup.value||draftPackaging?.rows.length||entry?.packagingMaterial||entry?.packagingGroup||entry?.packagingParentId)?'Сведения об упаковке указаны':'Нет сведений об упаковке';
    };
-   heading.replaceChildren(node('span','Упаковка'),description);
+   const action=styled('span','mx-jrn-packaging-action',panel.open?'Свернуть':'Указать');
+   action.setAttribute('aria-hidden','true');
+   heading.replaceChildren(node('span','Упаковка'),action,description);
+   panel.addEventListener('toggle',()=>{action.textContent=panel.open?'Свернуть':'Указать';});
    panel.addEventListener('change',update);
    panel.addEventListener('toggle',update);
    panel.addEventListener('click',()=>queueMicrotask(update));
@@ -2576,8 +2581,10 @@ function operationEditor(entry,allowed,cancel){
    const editor=form.closest('.mx-journal-editor-wrapper');
    editor.replaceWith(operationEditor(entry,allowed,cancel));
   });
-  form.append(operationCard,primary,agreement,sourceLabel,panel,exportPanel,customsPanel,materialPanel,
-   styled('div','mx-journal-form-actions',null,submit,clear,cancelButton),duplicateNotice,reasonField);
+  const actions=styled('div','mx-journal-form-actions',null,submit,clear);
+  if(journalReference&&!entry)cancelButton.classList.add('mx-jrn-cancel-draft');
+  actions.append(cancelButton);
+  form.append(operationCard,primary,agreement,sourceLabel,panel,exportPanel,customsPanel,materialPanel,actions,duplicateNotice,reasonField);
  }else form.append(operationType,date,operationName,code,packaging,ropResult,quantity,reference,sourceLine,original,
   securityLabel,actLabel,contractField,sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,cancelButton,duplicateNotice,reasonField);
  form.addEventListener('submit',async event=>{
@@ -2639,7 +2646,9 @@ function operationEditor(entry,allowed,cancel){
   else form.elements.code.removeAttribute('pattern');
   ropResult.replaceChildren();
   if(!accountingTypes['Поставки'].includes(type))return;
+  if(journalReference)ropResult.append(node('p','Укажите наименование и код для автоматической классификации.'));
   if(!form.elements.name.value.trim()&&!codeInput.value&&!form.elements.packagingMark.value&&!material)return;
+  if(journalReference)ropResult.replaceChildren(node('p','Выполняется автоматическая классификация…'));
   timer=setTimeout(async()=>{
    try{
     const {classification}=await request(endpoint('rop-classification'),'POST',{type,name:form.elements.name.value,
@@ -2681,6 +2690,7 @@ function operationEditor(entry,allowed,cancel){
  const savedPosition=node('label','Сохранённая позиция',reuse);
  if(journal){
   if(positions.length)operationName.after(savedPosition);
+  if(journalReference){catalog.classList.add('mx-jrn-catalog');catalog.querySelector('summary').textContent='Поиск в перечне';}
   operationCard.querySelector('.mx-journal-classification').append(catalog);
   return styled('div','mx-journal-editor-wrapper',null,form,journalContractDialog);
  }
