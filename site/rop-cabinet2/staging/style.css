@@ -590,3 +590,40 @@
  border-radius:.15rem;
 }
 #mirlex-cabinet2 .mx-accounting-visual .mx-supply-total > strong {font-size:1.35em}
+
+
+/* Journal navigation: approved 2026-12-14 reference, no form or behavior changes. */
+#mirlex-cabinet2 .mx-accounting-visual:has(> nav[aria-label="Подразделы журнала"]) > nav[aria-label="Подразделы учёта"] {
+ gap:.25rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual:has(> nav[aria-label="Подразделы журнала"]) > nav[aria-label="Подразделы учёта"] > button {
+ border:1px solid transparent;
+ background:transparent;
+ border-radius:6px;
+ color:#171717;
+ font-weight:400;
+ padding:8px;
+ min-height:36px;
+}
+#mirlex-cabinet2 .mx-accounting-visual:has(> nav[aria-label="Подразделы журнала"]) > nav[aria-label="Подразделы учёта"] > button[aria-pressed=true] {
+ background:var(--mx-accent);
+ border-color:var(--mx-accent);
+ color:var(--mx-ink);
+ font-weight:600;
+}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы журнала"] {
+ gap:.375rem;
+}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы журнала"] > button[aria-pressed] {
+ background:#f0f0f0;
+ border:1px solid transparent;
+ border-radius:6px;
+ color:#171717;
+ font-weight:600;
+ padding:8px;
+ min-height:36px;
+}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы журнала"] > button[aria-pressed=true] {
+ background:#f3f5f4;
+ border-color:#3cb371;
+}
