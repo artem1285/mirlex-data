@@ -907,13 +907,23 @@ function contractDocuments(){
  const formFor=entry=>contractEditor(documents,entry,async()=>{
   if(isWorking()){await load();status.textContent='Версия договора сохранена.';}
  });
- const rows=contracts.map(entry=>{
+ const list=node('div');
+ const query=node('input');query.type='search';query.placeholder='Поиск по номеру договора, контрагенту или ИНН';
+ query.setAttribute('aria-label',query.placeholder);
+ const draftYears=new Map();
+ for(const entry of current.state.operations){
+  if(!entry.contract||entry.archived)continue;
+  const ids=draftYears.get(entry.contract.id)??[];
+  ids.push(entry.id);draftYears.set(entry.contract.id,ids);
+ }
+ function card(entry){
   const {snapshot,version,id}=entry;
   const original=snapshot.original;
   return styled('article','mx-card',null,node('h3',snapshot.number+' · '+snapshot.partyName),
    node('p','ИНН '+snapshot.partyInn+' · '+snapshot.start+' — '+snapshot.end+' · версия '+version),
    node('p',original?'Оригинал и реквизиты прошли техническую проверку. Юридическое подтверждение не выполнено.':'Требуется оригинал.'),
    ...(original?[node('p',null,originalLink(original))]:[]),styled('div','mx-pills',null,
+    ...(draftYears.has(id)?[button('Открыть операции по договору ('+draftYears.get(id).length+')',()=>openJournalSources(draftYears.get(id)))]:[]),
     button('Изменить договор',()=>editor.replaceChildren(formFor(entry))),
     button('Версии договора',async()=>{
      try{
@@ -926,11 +936,18 @@ function contractDocuments(){
        })));
      }catch(error){showError(error);}
     })));
- });
+ }
+ function draw(){
+  const needle=query.value.trim().toLocaleLowerCase('ru');
+  const matches=contracts.filter(({snapshot})=>[snapshot.number,snapshot.partyName,snapshot.partyInn].some(value=>
+   String(value??'').toLocaleLowerCase('ru').includes(needle)));
+  list.replaceChildren(...(matches.length?matches.map(card):[node('p',contracts.length?'Договоры по заданным условиям не найдены.':'Нет добавленных договоров.')]));
+ }
+ query.addEventListener('input',draw);
+ draw();
  return styled('section','mx-card mx-document-contracts',null,node('h4','Договоры'),
   node('p','Ведите сведения о заключённых договорах и используйте их при заполнении связанных операций.'),
-  button('Добавить договор',()=>editor.replaceChildren(formFor())),editor,
-  ...(rows.length?rows:[node('p','Нет добавленных договоров.')]));
+  button('Добавить договор',()=>editor.replaceChildren(formFor())),...(contracts.length?[query]:[]),editor,list);
 
 }
 function actMassMicros(text){
@@ -1619,7 +1636,7 @@ function primaryDocuments(){
   finally{form.inert=false;file.disabled=false;drawQueue();}
  });
  const list=node('div');
- const operationsByDocument=new Map();
+ const operationsByDocument=new Map(),byOperationId=new Map(current.state.operations.map(op=>[op.id,op]));
  for(const op of current.state.operations){
   for(const id of new Set([op.documentId,op.securityOriginal?.id].filter(Boolean))){
    const ids=operationsByDocument.get(id)??[];
@@ -1630,18 +1647,19 @@ function primaryDocuments(){
  const docs=current.documents;
  const linking=node('div');
  const linkable=current.state.operations.filter(op=>!op.archived);
- function chooseOperation(item){
+ function chooseOperation(item,unlink=false){
+  const candidates=unlink?linkable.filter(op=>op.documentId===item.id):linkable;
   const operation=selectField('linkOperation',[['','Выберите операцию'],
-   ...linkable.map(op=>[op.id,op.date+' · '+op.reference+' · '+op.name])]);
-  const edit=button('Открыть операцию для привязки',()=>{
-   const selected=linkable.find(op=>op.id===operation.value);
+   ...candidates.map(op=>[op.id,op.date+' · '+op.reference+' · '+op.name])]);
+  const edit=button(unlink?'Открыть операцию для снятия привязки':'Открыть операцию для привязки',()=>{
+   const selected=candidates.find(op=>op.id===operation.value);
    if(!selected)return;
-   linking.replaceChildren(operationEditor({...selected,documentId:item.id},[selected.type],()=>linking.replaceChildren()));
+   linking.replaceChildren(operationEditor({...selected,documentId:unlink?'':item.id},[selected.type],()=>linking.replaceChildren()));
    linking.querySelector('form')?.querySelector('select')?.focus();
   });
   edit.disabled=true;
   operation.addEventListener('change',()=>{edit.disabled=!operation.value;});
-  linking.replaceChildren(node('p','Выбранный оригинал: '+item.name),node('label','Операция для привязки',operation),edit,
+  linking.replaceChildren(node('p',(unlink?'Оригинал останется в реестре: ':'Выбранный оригинал: ')+item.name),node('label','Операция для привязки',operation),edit,
    button('Отмена',()=>linking.replaceChildren()));
   operation.focus();
  }
@@ -1669,8 +1687,18 @@ function primaryDocuments(){
    const details=node('details',null,node('summary',null,node('strong',item.name)),node('p',item.mime+' · SHA-256 '+item.sha256),
     link('Скачать оригинал',fileUrl(item)));
    const linked=operationsByDocument.get(item.id);
+   const sources=(linked??[]).map(id=>byOperationId.get(id)).filter(op=>op?.documentId===item.id);
+   const one=key=>{
+    const values=[...new Set(sources.map(op=>op[key]).filter(Boolean))];
+    return values.length===1?values[0]:null;
+   };
+   const docType=journalDocumentTypes.find(([value])=>value===one('primaryDocumentType'))?.[1];
+   const docDate=one('primaryDocumentDate')?.split('-').reverse().join('.');
+   if(docType||docDate)details.querySelector('summary').append(styled('small','mx-document-card-meta',[docType,docDate].filter(Boolean).join(' · ')));
+
    if(linked)details.append(button('Открыть связанные операции ('+linked.length+')',()=>openJournalSources(linked)));
    if(linkable.length&&item.version===1)details.append(button('Связать с операцией',()=>chooseOperation(item)));
+   if(sources.some(op=>!op.archived))details.append(button('Снять привязку',()=>chooseOperation(item,true)));
    if(['image/png','image/jpeg'].includes(item.mime)){
     const image=node('img');Object.assign(image,{src:fileUrl(item,true),alt:item.name,loading:'lazy',width:160});details.append(image);
    }
