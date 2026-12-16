@@ -108,7 +108,12 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await choose(workbook([production]));
   await importBox.getByText('Нет связи с сервером. Повторите попытку.').waitFor();
   await context.setOffline(false);
-  await choose(workbook([production,production,['export','2026-03-04','Вывоз','','1','Экспорт XLSX']]));
+  const dropped=workbook([production,production,['export','2026-03-04','Вывоз','','1','Экспорт XLSX']]);
+  await importBox.locator('.mx-journal-drop').evaluate((target,bytes)=>{
+   const dataTransfer=new DataTransfer();
+   dataTransfer.items.add(new File([new Uint8Array(bytes)],'Журнал.xlsx'));
+   target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer}));
+  },[...dropped.buffer]);
   await importBox.getByText('Дубль операции в журнале или файле.').waitFor();
   await checkIntakeWidths(page,importBox.getByLabel('Книга Excel (.xlsx)'));
   await importBox.getByText('Операция недоступна для выбранных видов деятельности.').waitFor();
@@ -191,7 +196,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await edit.getByLabel('Наименование',{exact:true}).fill('Уточнённая строка');
   await checkIntakeWidths(page,edit.getByLabel('Наименование',{exact:true}));
   await edit.getByRole('button',{name:'Проверить строку'}).click();
-  const correctedRow=importBox.getByRole('row').filter({hasText:'Уточнённая строка'});
+  const correctedRow=importBox.locator('.mx-journal-preview-card').filter({hasText:'Уточнённая строка'});
   await correctedRow.getByText('Подпадает под РОП',{exact:true}).waitFor();
   const correctedSelection=correctedRow.getByRole('checkbox');
   assert.equal(await correctedSelection.isChecked(),false);
@@ -373,8 +378,8 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   const box=importBox(first);
   await box.getByRole('button',{name:'Следующие строки'}).click();
   await box.getByText('Строки предпросмотра 51–100 из 500').waitFor();
-  assert.equal(await box.getByRole('cell',{name:'Накладная 0051',exact:true}).count(),1);
-  assert.equal(await box.getByRole('row').count(),51);
+  assert.equal(await box.getByText(/^Накладная 0051 · /).count(),1);
+  assert.equal(await box.locator('.mx-journal-preview-card').count(),50);
   await checkIntakeWidths(first,box.getByLabel('Книга Excel (.xlsx)'));
   await preview(second,batch(500,500));
   await confirmed(second).waitFor();

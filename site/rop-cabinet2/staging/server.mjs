@@ -81,6 +81,12 @@ const dateValue=value=>{
  const date=new Date(value);
  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
 };
+function primaryDocumentRequisites(type,date){
+ if((type!==undefined&&type!==''&&!['invoice','delivery','customs','production','other'].includes(type))||
+    (date!==undefined&&date!==''&&!dateValue(date)))
+  throw blocked('INVALID_PRIMARY_DOCUMENT_REQUISITES',422);
+ return {...(type?{primaryDocumentType:type}:{}),...(date?{primaryDocumentDate:date}:{})};
+}
 function contractSnapshot(input){
  const text=(key,maximum)=>typeof input?.[key]==='string'&&input[key].trim().length>0&&input[key].trim().length<=maximum&&
   !/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(input[key]);
@@ -446,7 +452,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const edit=await body(req,512*1024);
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    if(edit?.version!==state.version)throw blocked('STATE_CONFLICT',409);
-   const actions=['archive','restore','clear'];
+   const actions=['archive','restore','clear','edit-requisites'];
    if(!actions.includes(edit.action)||
       (edit.action==='clear'?edit.ids!==undefined:!Array.isArray(edit.ids)||!edit.ids.length||
        edit.ids.length>journalOperationLimit||!edit.ids.every(id=>typeof id==='string'&&uuid.test(id))))
@@ -455,7 +461,10 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const ids=new Set(edit.ids??[]);
    const affected=period.filter(op=>(edit.action==='clear'||ids.has(op.id))&&Boolean(op.archived)===restoring);
    if(edit.action!=='clear'&&affected.length!==ids.size)throw blocked('STATE_CONFLICT',409);
-   const changes=new Map(affected.map(op=>[op.id,{...op,archived:!restoring}]));
+   const editing=edit.action==='edit-requisites';
+   const requisites=editing?primaryDocumentRequisites(edit.primaryDocumentType,edit.primaryDocumentDate):null;
+   if(editing&&!Object.keys(requisites).length)throw blocked('INVALID_PRIMARY_DOCUMENT_REQUISITES',422);
+   const changes=new Map(affected.map(op=>[op.id,editing?{...op,...requisites}:{...op,archived:!restoring}]));
    const nextPeriod=new Map(period.map(op=>[op.id,changes.get(op.id)??op]));
    for(const entry of nextPeriod.values()){
     const parentId=entry.packagingParentId;
@@ -611,6 +620,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      op.exportKind=expected;
     }else if(kind)op.exportKind=kind;
    }
+   if(edit.archive!==true)Object.assign(op,primaryDocumentRequisites(
+    edit.primaryDocumentType??existing?.primaryDocumentType,edit.primaryDocumentDate??existing?.primaryDocumentDate));
    const snapshot={...op,id};
    if(duplicatesJournalPayment(snapshot,state.operations))throw blocked('DUPLICATE_PAYMENT',422);
    if(!snapshot.archived&&duplicatesWorkingSource(snapshot,period)){
@@ -652,7 +663,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
        materialReference:row.referenceMarking},child)||child.packagingMaterial.name!==material.name)
       throw blocked('PACKAGING_MARKING_CONFLICT',422);
      const linked={...child,id:randomUUID(),packagingParentId:id,
-      ...(snapshot.documentId?{documentId:snapshot.documentId}:{}),...(snapshot.contract?{contract:snapshot.contract}:{})};
+      ...(snapshot.documentId?{documentId:snapshot.documentId}:{}),
+      ...(snapshot.primaryDocumentType?{primaryDocumentType:snapshot.primaryDocumentType}:{}),
+      ...(snapshot.primaryDocumentDate?{primaryDocumentDate:snapshot.primaryDocumentDate}:{}),...(snapshot.contract?{contract:snapshot.contract}:{})};
      if(!validPackagingParent(linked,snapshot))throw blocked('INVALID_PACKAGING_PARENT',422);
      if(guard(linked))throw blocked('DUPLICATE_OPERATION_LINE',422);
      batch.push(linked);

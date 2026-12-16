@@ -58,6 +58,17 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await mass.fill('120,5');
   assert.equal(await mass.evaluate(input=>input.checkValidity()),false);
   await mass.fill(production.quantity);
+  await area.getByText('Календарь · Дата операции',{exact:true}).click();
+  await area.locator('details[open]').getByLabel('Дата в формате ДД.ММ.ГГГГ').fill('31.02.2026');
+  await button('Применить дату').click();
+  await area.getByText('Укажите действительную дату в формате ДД.ММ.ГГГГ.').waitFor();
+  await area.getByRole('button',{name:'04.03.2026',exact:true}).click();
+  assert.equal(await area.locator('input[name=date]').inputValue(),production.date);
+  await area.locator('[name=primaryDocumentType]').selectOption('delivery');
+  await fill({primaryDocumentDate:'2026-03-01'});
+  page.once('dialog',dialog=>dialog.dismiss());
+  await button('Импорт Excel').click();
+  assert.equal(await area.locator('input[name=name]').inputValue(),production.name);
   await snapshot('manual');
   const firstOperation=page.waitForResponse(response=>response.request().method()==='PUT'&&
    new URL(response.url()).pathname==='/api/operation');
@@ -66,6 +77,14 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal(saved.status(),200,await saved.text());
   await button('Журнал (1)').waitFor();
   const firstState=await state();
+  assert.equal(firstState.state.operations[0].primaryDocumentType,'delivery');
+  assert.equal(firstState.state.operations[0].primaryDocumentDate,'2026-03-01');
+  await area.getByLabel('Выбрать видимые операции').check();
+  await button('Редактировать выбранные').click();
+  await area.locator('[name=primaryDocumentType]').selectOption('invoice');
+  await button('Применить к выбранным').click();
+  await page.getByText('Реквизиты обновлены: 1.').waitFor();
+  assert.equal((await state()).state.operations[0].primaryDocumentType,'invoice');
   assert.ok(firstState.nomenclature.some(item=>item.type==='production'&&item.code===production.code&&item.name===production.name),
    'Журнал должен пополнить номенклатуру исходным наименованием и кодом товара');
 
@@ -97,7 +116,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await snapshot('excel');
   const search=area.getByLabel('Поиск по строкам Excel');
   await search.fill('Вторая');
-  assert.equal(await area.getByRole('row').count(),2);
+  assert.equal(await area.locator('.mx-journal-preview-card').count(),1);
   await search.clear();
   await button('Внести в журнал (2)').click();
   await button('Журнал (3)').waitFor();
