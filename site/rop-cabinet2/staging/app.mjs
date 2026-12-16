@@ -2471,23 +2471,41 @@ const specializedModes=new Map(),specializedFilters=new Map();
 let reviewedActTransfer;
 function actWordUpload(){
  const input=node('input');Object.assign(input,{type:'file',accept:'.doc,.docx',multiple:true});
- const results=node('div');
- const upload=button('Распознать и сохранить оригиналы',()=>run([...input.files]));
- upload.disabled=true;
- input.addEventListener('change',()=>{upload.disabled=!input.files.length;});
- const drop=styled('div','mx-card',null,node('label','Перетащите или выберите акты Word',input),upload,results);
+ input.setAttribute('aria-label','Перетащите или выберите акты Word');
+ const results=node('div'),queue=node('ul');
+ let pending=[];
+ const upload=button('Распознать и сохранить оригиналы',()=>run(pending.slice()));
+ const clear=button('Очистить очередь',()=>{pending=[];drawQueue();});
+ function drawQueue(){
+  upload.disabled=running||!pending.length;
+  clear.hidden=!pending.length;
+  clear.disabled=input.disabled=running;
+  queue.replaceChildren(...pending.map((file,index)=>{
+   const remove=button('Удалить '+file.name,()=>{pending.splice(index,1);drawQueue();});
+   remove.disabled=running;
+   return node('li',null,file.name,remove);
+  }));
+ }
+ const picker=styled('label','mx-document-picker',null,'Выбрать акты Word',input);
+ const icon=styled('span','mx-upload-icon','⇧');icon.setAttribute('aria-hidden','true');
+ const drop=styled('div','mx-document-drop mx-journal-drop',null,icon,node('strong','Перетащите акты сюда'),
+  node('small','Документы Word — один или несколько файлов'),picker);
+ function addFiles(files){if(!running){pending.push(...files);drawQueue();}}
+ input.addEventListener('change',()=>{addFiles(input.files);input.value='';});
  drop.addEventListener('dragover',event=>event.preventDefault());
- drop.addEventListener('drop',event=>{event.preventDefault();
-  void run([...event.dataTransfer.files]);});
+ drop.addEventListener('drop',event=>{event.preventDefault();addFiles(event.dataTransfer.files);});
+ const panel=styled('section','mx-card mx-document-upload',null,node('h4','Загрузка актов утилизации'),drop,queue,clear,upload,results);
  let running=false;
+ drawQueue();
  async function run(files){
   if(running||!files.length)return;
-  running=true;upload.disabled=true;results.replaceChildren();
+  running=true;drawQueue();results.replaceChildren();
   const organizationId=current.profile.id,previewUrl=endpoint('act-word-preview'),storeUrl=endpoint('document');
   try{
    for(const file of files){
     const row=node('details',null,node('summary',file.name));row.open=true;results.append(row);
     try{
+     if(!/\.docx?$/i.test(file.name))throw Error('Выберите акт в формате DOC или DOCX.');
      if(file.size>2*1024*1024)throw Error(stateErrors.INPUT_TOO_LARGE);
      const bytes=await readFileAsBase64(file);
      const data=await request(previewUrl,'POST',{name:file.name,file:bytes},organizationId);
@@ -2510,9 +2528,9 @@ function actWordUpload(){
       }));
     }catch(error){row.append(node('p',error.message));}
    }
-  }finally{running=false;upload.disabled=!input.files.length;}
+  }finally{running=false;drawQueue();}
  }
- return drop;
+ return panel;
 }
 function specializedOverview(scope,operations){
  const card=(title,value)=>styled('article','mx-card',null,node('p',title),node('strong',value));
