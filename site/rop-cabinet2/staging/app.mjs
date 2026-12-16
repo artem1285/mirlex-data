@@ -2123,13 +2123,14 @@ function journalDate(label,name,value,required=true){
 }
 function operationEditor(entry,allowed,cancel){
  const journal=['Журнал','Поставки'].includes(accountSection);
+ const journalReference=accountSection==='Журнал';
  const select=selectField('type',allowed.map(key=>[key,operationLabels[key]]),entry?.type??allowed[0]);
  const contract=contractSelector('contract',entry?.contract);
  const journalContractDialog=journal?node('dialog'):null;
  const contractActions=[];
  if(journalContractDialog){
   journalContractDialog.setAttribute('aria-label','Новый договор');
-  const createContract=button('Создать договор',()=>{
+  const createContract=button(journalReference?'＋ Добавить договор':'Создать договор',()=>{
    const scope=current;
    const editor=contractEditor(scope.documents,undefined,saved=>{
     if(!journalContractDialog.isConnected||current!==scope)return;
@@ -2505,6 +2506,17 @@ function operationEditor(entry,allowed,cancel){
  const operationName=field('Наименование','name',entry?.name??'');
  const original=node('label','Сохранённый оригинал',document);
  const contractField=node('label','Договор по операции',contract);
+ if(journalReference){
+  for(const [wrapper,control,caption] of [[original,document,'Выбрать из реестра'],[contractField,contract,'Выбрать договор']]){
+   const label=wrapper.firstChild.textContent;
+   wrapper.firstChild.remove();
+   wrapper.classList.add('mx-journal-compact-choice');
+   control.setAttribute('aria-label',label);
+   control.options[0].textContent=caption;
+  }
+  reference.firstChild.textContent='Номер документа';
+  reference.querySelector('input').placeholder='Укажите номер';
+ }
  const cancelButton=button('Отмена',cancel);
  const form=node('form');
  const operationCard=journal?styled('section','mx-card mx-journal-form-card',null,
@@ -2516,13 +2528,47 @@ function operationEditor(entry,allowed,cancel){
   const [filePicker,upload,result,explanation]=journalDocumentUpload;
   const additional=node('details',null,node('summary','Дополнительные реквизиты'),sourceLine);
   additional.open=Boolean(entry?.sourceLine);
+  let documentControls=[original,styled('div','mx-pills',null,filePicker,upload)];
+  if(journalReference){
+   const file=filePicker.querySelector('input');
+   filePicker.firstChild.textContent='Загрузить документ';
+   file.setAttribute('aria-label','Новый первичный документ');
+   filePicker.classList.add('mx-journal-file-choice');
+   const filename=styled('small','mx-journal-file-name');
+   upload.hidden=true;
+   const updateFile=()=>{upload.hidden=!file.files.length;filename.textContent=file.files[0]?.name??'';};
+   file.addEventListener('change',updateFile);
+   // Existing upload action and validation remain authoritative.
+   const observer=new MutationObserver(updateFile);
+   observer.observe(upload,{attributes:true,attributeFilter:['disabled']});
+   const empty=styled('p','mx-journal-document-empty',current.documents.length?'':'В реестре пока нет сохранённых документов.');
+   document.addEventListener('change',()=>{empty.textContent=document.options.length>1?'':'В реестре пока нет сохранённых документов.';});
+   const optionsObserver=new MutationObserver(()=>{empty.textContent=document.options.length>1?'':'В реестре пока нет сохранённых документов.';});
+   optionsObserver.observe(document,{childList:true});
+   documentControls=[styled('div','mx-journal-compact-actions',null,original,filePicker,upload,filename),empty];
+  }
   const primary=styled('section','mx-card mx-journal-form-card',null,node('h3','Первичный документ'),
-   explanation,node('label','Вид документа',documentType),styled('div','mx-grid',null,reference,documentDate),original,styled('div','mx-pills',null,filePicker,upload),result,additional,securityLabel,actLabel);
+   explanation,node('label','Вид документа',documentType),styled('div','mx-grid',null,reference,documentDate),...documentControls,result,additional,securityLabel,actLabel);
   const [contractExplanation,createContract]=contractActions;
   const agreement=styled('section','mx-card mx-journal-form-card',null,node('h3','Договор'),
-   contractExplanation,contractField,createContract);
+   contractExplanation,...(journalReference?[styled('div','mx-journal-compact-actions',null,contractField,createContract)]:[contractField,createContract]));
   panel.classList.add('mx-card','mx-journal-packaging');
+  if(journalReference){
+   panel.classList.add('mx-journal-reference-packaging');
+   const heading=panel.querySelector('summary');
+   const description=styled('span','mx-journal-packaging-state');
+   const update=()=>{
+    description.textContent=packageStatus.value==='none'?'Без упаковки':
+     (packageGroup.value||draftPackaging?.rows.length||entry?.packagingMaterial||entry?.packagingGroup||entry?.packagingParentId)?'Сведения об упаковке указаны':'Нет сведений об упаковке';
+   };
+   heading.replaceChildren(node('span','Упаковка'),description);
+   panel.addEventListener('change',update);
+   panel.addEventListener('toggle',update);
+   panel.addEventListener('click',()=>queueMicrotask(update));
+   update();
+  }
   form.classList.add('mx-journal-editor');
+  if(journalReference)form.classList.add('mx-journal-reference');
   for(const event of ['input','change'])form.addEventListener(event,()=>{form.dataset.dirty='';});
   submit.classList.add('mx-dark');
   const clear=button('Очистить форму',()=>{

@@ -246,7 +246,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await area.getByText('Причина самостоятельной операции · '+reason,{exact:true}).waitFor();
   const distinctCard=area.locator('article').filter({hasText:'Причина самостоятельной операции · '+reason});
   await distinctCard.getByRole('button',{name:'Изменить',exact:true}).click();
-  await button('Создать договор').click();
+  await button('＋ Добавить договор').click();
   const contract=area.getByRole('dialog',{name:'Новый договор'});
   for(const [name,value] of Object.entries({number:'Д-14',date:'2026-03-01',start:'2026-03-01',end:'2026-12-31',
    partyName:'Испытательный контрагент',partyInn:'0199999992'}))
