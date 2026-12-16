@@ -379,7 +379,7 @@
  outline-offset:2px;
 }
 #mirlex-cabinet2 .mx-accounting-visual [aria-label="Подразделы учёта"] [aria-pressed=true],
-#mirlex-cabinet2 .mx-accounting-visual :is(button.mx-primary,button.mx-dark,.mx-document-upload > button[type=submit]) {
+#mirlex-cabinet2 .mx-accounting-visual :is(button.mx-primary,button.mx-dark,button.mx-nom-add,.mx-document-upload > button[type=submit]) {
  background:var(--mx-accent);
  border-color:var(--mx-accent);
  color:var(--mx-ink);
