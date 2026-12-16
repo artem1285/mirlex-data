@@ -63,7 +63,7 @@ export async function changeNomenclature(pool,organizationId,edit,uuid){
  [organizationId,JSON.stringify(edit.items),action,fields.article,fields.mass,fields.details]);
  return result.rowCount===edit.items.length?{status:200,count:result.rowCount}:{status:409,reason:'STATE_CONFLICT'};
 }
-export async function saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year}){
+export async function saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year,preview=false}){
  if(!edit||!activities.includes(edit.type)||typeof edit.name!=='string'||typeof edit.code!=='string'||
     !edit.name.trim()||edit.name.trim().length>150||/[\p{Cc}\p{Cs}]/u.test(edit.name)||
     !Number.isSafeInteger(edit.version))return {status:422,reason:'INVALID_NOMENCLATURE'};
@@ -82,6 +82,12 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
  if(existing?(!uuid.test(edit.id)||edit.version<1):edit.version!==0)return {status:422,reason:'INVALID_NOMENCLATURE'};
  const id=existing?edit.id:randomUUID();
  const values=[organizationId,id,type,code,name,key(name)];
+ if(preview){
+  const found=await pool.query('select 1 from mirlex2_nomenclature where organization_id=$1 and type=$2 and code=$3 and name_key=$4',
+   [organizationId,type,code,key(name)]);
+  return found.rowCount?{status:409,reason:'DUPLICATE_NOMENCLATURE'}:{status:200};
+ }
+
  try{
   const result=existing?
    await pool.query(`update mirlex2_nomenclature set type=$3,code=$4,name=$5,name_key=$6,version=version+1,

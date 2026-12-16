@@ -1145,7 +1145,7 @@ function filePreview(label,accept,route,onPreview,params={},actionLabel='Пре�
   preview.disabled=!input.files.length;
   output.replaceChildren();
   message.textContent='';
-  if(route==='journal-import'&&(!params.scope||params.scope==='supply')&&input.files.length)preview.click();
+  if((route==='nomenclature-import'||route==='journal-import'&&(!params.scope||params.scope==='supply'))&&input.files.length)preview.click();
  });
  const clear=button('Удалить файл',()=>{input.value='';input.dispatchEvent(new Event('change'));});
  clear.hidden=true;
@@ -1169,7 +1169,7 @@ function filePreview(label,accept,route,onPreview,params={},actionLabel='Пре�
   return styled('div','mx-card',null,drop,preview,clear,message,output);
  }
  return styled('div','mx-card',null,node('label',label,input),
-  preview,...(['journal-import','organization-card'].includes(route)?[clear]:[]),message,output);
+  preview,...(['journal-import','organization-card','nomenclature-import'].includes(route)?[clear]:[]),message,output);
 }
 const ropStatusLabels={listed:'Подпадает под РОП',not_listed:'Не подпадает под РОП',needs_review:'Требуется уточнение'};
 const ropReasons={IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
@@ -1612,6 +1612,45 @@ async function classifyNomenclature(type,name,code){
   code:packaging?'':code,packagingMark:packaging?code:''});
  return ropClassificationView(classification);
 }
+function nomenclatureImport(){
+ const preview=filePreview('Книга номенклатуры (.xlsx)','.xlsx','nomenclature-import',({rows},output,{valid,organizationId})=>{
+  const list=node('div'),message=node('p');message.setAttribute('role','status');
+  const model=rows.map(row=>({...row,selected:!row.reason}));
+  const save=button('Внести выбранные позиции',async()=>{
+   save.disabled=true;
+   let count=0;
+   for(const row of model){
+    if(!row.selected||row.reason||row.saved||!valid())continue;
+    try{
+     await request(endpoint('nomenclature'),'PUT',{...row.candidate,version:0},organizationId);
+     row.saved=true;count++;
+    }catch(error){row.reason=error.reason??'INVALID_NOMENCLATURE';row.selected=false;}
+   }
+   if(!valid())return;
+   if(count){
+    const updated=await request(endpoint('state'));
+    if(valid())current=updated;
+   }
+   if(valid()){message.textContent='Импортировано позиций: '+count+'.';draw();}
+  });
+  const all=button('Выбрать все готовые',()=>{for(const row of model)if(!row.reason&&!row.saved&&!row.removed)row.selected=true;draw();});
+  function draw(){
+   list.replaceChildren(...model.filter(row=>!row.saved&&!row.removed).map(row=>{
+    const check=node('input');check.type='checkbox';check.checked=row.selected;check.disabled=Boolean(row.reason);
+    check.addEventListener('change',()=>{row.selected=check.checked;save.disabled=!model.some(ready);});
+    return styled('article','mx-card',null,node('label',null,check,row.candidate.name||'Позиция без наименования'),
+     node('small',[row.candidate.code,row.candidate.article].filter(Boolean).join(' · ')),
+     ...(row.reason?[node('p',stateErrors[row.reason]??row.reason)]:[ropClassificationView(row.classification)]),
+     button('Удалить строку',()=>{row.removed=true;row.selected=false;draw();}));
+   }));
+   save.disabled=!model.some(ready);
+  }
+  const ready=row=>row.selected&&!row.reason&&!row.saved&&!row.removed;
+  output.append(all,list,save,message);draw();
+ });
+ return styled('section','mx-card',null,node('h4','Импорт Excel'),
+  link('Скачать шаблон XLSX',endpoint('accounting-export',{register:'nomenclature',template:1})),preview);
+}
 function nomenclature(){
  const editor=node('div');
  const typeNames=['production','packaging','eaeu','nonEaeu'].map(type=>[type,operationLabels[type]]);
@@ -1757,6 +1796,7 @@ function nomenclature(){
   node('p','Справочник ваших товаров и упаковки. Добавьте и классифицируйте позицию один раз, чтобы использовать сохранённые сведения при заполнении журнала и поставок.'),
   node('p','Номенклатура автоматически пополняется при добавлении новых позиций в журнал.'),
   summary,styled('div','mx-pills',null,button('Добавить позицию',()=>start()),
+   button('Импорт Excel',()=>editor.replaceChildren(nomenclatureImport())),
    link('Экспорт Excel',endpoint('accounting-export',{register:'nomenclature'}))),
   styled('div','mx-grid',null,node('label','Поиск по наименованию, артикулу и коду',query),node('label','Вид позиции',filters)),
   controls,editor,list,lookup,archive];
