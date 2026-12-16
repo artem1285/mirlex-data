@@ -503,6 +503,13 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      throw blocked(restoring?'INVALID_PACKAGING_PARENT':'PACKAGING_HAS_LINKED_ROWS',422);
    }
    if(restoring){
+    const actIds=[...new Set(affected.filter(op=>op.recyclingAct).map(op=>op.recyclingAct.id))];
+    if(actIds.length){
+     const {rows}=await pool.query(`select distinct on (act_id) act_id,snapshot->>'archived' as archived
+      from mirlex2_act_intake where organization_id=$1 and act_id=any($2::text[])
+       and snapshot#>>'{act,reportingYear}'=$3 order by act_id,version desc`,[organizationId,actIds,String(year)]);
+     if(rows.length!==actIds.length||rows.some(item=>item.archived==='true'))throw blocked('ACT_DRAFT_NOT_FOUND',422);
+    }
     for(const entry of changes.values()){
      if(entry.type!=='export'||!entry.sourceOperationId)continue;
      const source=nextPeriod.get(entry.sourceOperationId);

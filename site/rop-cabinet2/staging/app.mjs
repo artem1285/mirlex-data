@@ -2099,8 +2099,8 @@ function journalDate(label,name,value,required=true){
    days.append(item);
   }
  };
- popup.addEventListener('toggle',()=>{
-  if(!popup.open)return;
+ popup.querySelector('summary').addEventListener('click',()=>{
+  if(popup.open)return;
   manual.value=input.value.split('-').reverse().join('.');message.textContent='';
   month=initial().getUTCMonth();year=initial().getUTCFullYear();draw();
  });
