@@ -2425,8 +2425,7 @@ function specializedOverview(scope,operations){
    card('Требуют проверки',money(active.filter(op=>!approved.has(op.id)))));
  }
  if(scope==='export'){
-  const sources=new Map(current.state.operations.map(op=>[op.id,op]));
-  const kind=op=>op.exportKind??(sources.has(op.sourceOperationId)?packaging(sources.get(op.sourceOperationId))?'packaging':'goods':null);
+  const kind=op=>current.exportCategories?.[op.id]??op.exportKind;
   const cardFor=(label,key)=>{
    const rows=active.filter(op=>kind(op)===key);
    const total=sum(rows);
@@ -2821,22 +2820,24 @@ function workingAccounting({profile,state},children){
    }
    if(hasSeparateArchive&&!entry.archived&&!supplyRegistry){
     const proof=current.verifiedExports?.[entry.id];
-    const verified=paymentRegistry?confirmedPayments.has(entry.id):proof?.kg===entry.quantity;
-    const source=sources.get(entry.sourceOperationId);
-    const kind=entry.exportKind??(source?(source.type==='packaging'||source.packagingMark||source.packagingMaterial||source.code.includes('/')?'packaging':'goods'):null);
+    const partial=exportRegistry&&proof&&BigInt(proof.kg)>0n&&BigInt(proof.kg)<BigInt(entry.quantity);
+    const verified=paymentRegistry?confirmedPayments.has(entry.id):Boolean(proof&&BigInt(proof.kg)===BigInt(entry.quantity));
+    const kind=current.exportCategories?.[entry.id]??entry.exportKind;
     const date=entry.date.split('-').reverse().join('.');
     const summary=node('summary',null,node('strong',paymentRegistry?entry.reference:entry.name),
      node('small',date+(exportRegistry&&entry.destinationCountry?' · '+entry.destinationCountry:'')),
      node('span',paymentRegistry?exactPaymentRubles(paymentKopecks(entry.quantity)):
       (kind==='goods'?'Товары: ':kind==='packaging'?'Упаковка: ':'Масса без категории: ')+kg(entry.quantity)),
      styled('small',verified?'mx-registry-confirmed':'mx-registry-review',
-      verified?(paymentRegistry?'Подтверждён':'Проверено'):'Требуется проверка'));
+      verified?(paymentRegistry?'Подтверждён':'Проверено'):partial?'Проверено '+kg(proof.kg)+' · требует проверки '+
+       kg(String(BigInt(entry.quantity)-BigInt(proof.kg))):'Требуется проверка'));
     const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать'].includes(child.textContent));
     for(const control of controls){
      if(control.tagName!=='BUTTON')continue;
      control.setAttribute('aria-label',control.textContent);
      control.title=control.textContent;
-     control.textContent=control.textContent==='Изменить'?'✎':'⌫';
+     if(control.textContent==='Изменить')control.textContent='✎';
+     else{control.classList.add('mx-registry-delete');control.textContent='';}
     }
     const details=node('details',null,summary,card);
     details.open=openEntries.has(entry.id);
@@ -2857,7 +2858,7 @@ function workingAccounting({profile,state},children){
      if(control.tagName!=='BUTTON')continue;
      control.setAttribute('aria-label',control.textContent);
      control.title=control.textContent;
-     control.classList.add(control.textContent==='Изменить'?'mx-supply-edit':'mx-supply-delete');
+     control.classList.add(control.textContent==='Изменить'?'mx-supply-edit':'mx-registry-delete');
      control.textContent='';
     }
     target.append(styled('article','mx-card mx-registry-entry',null,details,styled('div','mx-pills mx-registry-actions',null,...controls)));

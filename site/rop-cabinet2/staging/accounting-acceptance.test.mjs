@@ -349,6 +349,18 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
  try{
   const {page,area,button,tab,go,state,owner}=await open(browser,'ООО Подтверждённые операции',
    [['production','packaging'],['export','secondary','recycling'],all]);
+  async function capture(name){
+   const directory=process.env.MIRLEX_SCREENSHOTS;
+   if(!directory)return;
+   await mkdir(directory,{recursive:true});
+   const viewport=page.viewportSize();
+   for(const width of [390,1366]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await area.screenshot({path:join(directory,name+'-'+width+'.png')});
+   }
+   await page.setViewportSize(viewport);
+  }
   async function entry(type,code,name,date,reference,quantity,sourceOperationId,id){
    const {state:current}=await state();
    const response=await page.evaluate(async data=>{
@@ -492,8 +504,10 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await page.reload();
   await tab('Экспорт');
   const exportCard=area.locator('.mx-registry-entry').filter({hasText:shipment.reference});
+  await exportCard.getByText(/Проверено 25\s000 кг · требует проверки 5\s000 кг/).waitFor();
   await exportCard.locator('summary').click();
   await exportCard.getByText(/Допустимо к расчёту: 25/).waitFor();
+  await capture('export-partial');
   await exportCard.getByRole('button',{name:'Архивировать',exact:true}).click();
   await button('Подтвердить архивирование').click();
   const exportArchive=area.getByText('Архив удалённых операций (1)',{exact:true}).locator('..');
@@ -514,6 +528,7 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await tab('Платежи');
   const payments=area.locator('.mx-registry-entry');
   await payments.first().waitFor();
+  await capture('payment-registry');
   await area.getByLabel('Выбрать видимые операции').check();
   await area.getByRole('button',{name:'Архивировать выбранные',exact:true}).first().click();
   await button('Подтвердить архивирование').click();
@@ -539,6 +554,8 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
    [gross,restored,packaging,packagingExport]));
   const mixed=await state();
   assert.equal(mixed.record.exportKg,'25400',JSON.stringify(mixed.calculation.issues));
+  assert.equal(mixed.exportCategories[packagingExport.id],'packaging');
+  assert.equal(mixed.exportCategories[shipment.id],'goods');
   assert.deepEqual(mixed.verifiedExports[packagingExport.id],{sourceOperationId:packaging.id,group:packagingRow.group,kg:'400'});
   assert.equal(mixed.verifiedExports[shipment.id].kg,'25000');
 

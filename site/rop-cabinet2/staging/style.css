@@ -272,7 +272,7 @@
 #mirlex-cabinet2 .mx-journal-preview-card .mx-line {flex-wrap:wrap}
 #mirlex-cabinet2 .mx-supply-total {grid-column:1 / -1}
 #mirlex-cabinet2 .mx-supply-edit::before {content:"✎"}
-#mirlex-cabinet2 .mx-supply-delete::after {content:"";display:inline-block;width:.6rem;height:.7rem;border:1.5px solid currentColor;border-top-width:3px;border-radius:0 0 .15rem .15rem}
+#mirlex-cabinet2 .mx-registry-delete::after {content:"";display:inline-block;width:.6rem;height:.7rem;border:1.5px solid currentColor;border-top-width:3px;border-radius:0 0 .15rem .15rem}
 #mirlex-cabinet2 .mx-document-upload {display:grid;gap:.65rem}
 #mirlex-cabinet2 .mx-document-upload h4,#mirlex-cabinet2 .mx-document-contracts h4 {margin:0}
 #mirlex-cabinet2 .mx-document-upload > :is(button[type=submit],.mx-document-drop),

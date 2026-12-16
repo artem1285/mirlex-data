@@ -81,6 +81,11 @@ const dateValue=value=>{
  const date=new Date(value);
  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===value;
 };
+function exportSourceKind(source){
+ if(!source)return null;
+ return source.type==='packaging'||source.packagingGroup||source.packagingMark||source.packagingMaterial||
+  source.code.includes('/')?'packaging':'goods';
+}
 function primaryDocumentRequisites(type,date){
  if((type!==undefined&&type!==''&&!['invoice','delivery','customs','production','other'].includes(type))||
     (date!==undefined&&date!==''&&!dateValue(date)))
@@ -612,7 +617,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(kind&&!['goods','packaging'].includes(kind))throw blocked('INVALID_EXPORT_DETAILS',422);
     const source=period.find(item=>item.id===op.sourceOperationId);
     if(source){
-     const expected=source.type==='packaging'||source.packagingMark||source.code.includes('/')?'packaging':'goods';
+     const expected=exportSourceKind(source);
      if(kind&&kind!==expected)throw blocked('INVALID_EXPORT_DETAILS',422);
      const used=period.filter(item=>item.id!==id&&!item.archived&&item.type==='export'&&item.sourceOperationId===source.id)
       .reduce((sum,item)=>sum+BigInt(item.quantity),0n);
@@ -756,6 +761,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const scope={pool,organizationId,year,operations:workingPeriod(state,year)};
    const [payments,evidence]=await Promise.all([loadWorkingPayments(scope),loadWorkingEvidence(scope)]);
    const context=workContext(organizationId,state,payments,evidence,year);
+   const journalById=new Map(scope.operations.map(operation=>[operation.id,operation]));
+   const exportCategories=Object.fromEntries(scope.operations.filter(operation=>operation.type==='export').map(operation=>
+    [operation.id,exportSourceKind(journalById.get(operation.sourceOperationId))??operation.exportKind??null]));
    const verifiedExports={};
    if(Array.isArray(evidence.evidence?.positions)){
     const evidenceIds=new Set(evidence.evidence.sourceIds);
@@ -781,11 +789,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     }
     for(const [id,links] of linksByOperation)if(links.length===1)verifiedExports[id]=links[0];
    }
-   return {...context,verifiedExports,confirmedPaymentIds:context.calculation.paymentBalance?.status==='RECONCILED'?
+   return {...context,exportCategories,verifiedExports,confirmedPaymentIds:context.calculation.paymentBalance?.status==='RECONCILED'?
     [...new Set(payments.filter(item=>item.verified===true&&item.accountingReconciled===true).map(item=>item.operationId))]:[]};
   };
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&['/api/operation','/api/journal-status'].includes(url.pathname)&&req.method==='PUT')){
-   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind,confirmedPaymentIds,verifiedExports}=await context();
+   const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories}=await context();
    const {rows:history}=await pool.query(`select report_id,version,created_at,
     case when split_part(report_id,':',1) in ('PP741_APP2','PP1990_APP2') then body#>>'{journalSources,0,reference}' end as shipment_reference
     from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc`,[organizationId,year]);
@@ -794,7 +802,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
    const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,confirmedPaymentIds,verifiedExports,
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
