@@ -1597,6 +1597,17 @@
       "ids": [
         "IND-OIL-001"
       ]
+    },
+    {
+      "path": "research/registry/radar-2026-12-17-waterintake001-groundwater-accounting-311-445-letter.json",
+      "cards": 1,
+      "existing_id": "IND-WATERINTAKE-001",
+      "ids": [
+        "IND-WATERINTAKE-001"
+      ],
+      "status": "RESEARCH_ONLY_PRIMARY_LETTER_AND_NPA_VERIFIED_ENGINE_LIVE_PENDING",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT"
     }
   ],
   "permanent_id_policy": {
