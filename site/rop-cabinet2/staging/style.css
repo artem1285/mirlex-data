@@ -776,3 +776,11 @@
  #mirlex-cabinet2 .mx-accounting-visual .mx-nom-card-actions > :is(.mx-supply-edit,.mx-registry-delete) {min-width:26px;padding:4px}
  #mirlex-cabinet2 .mx-accounting-visual .mx-nom-stats > .mx-card {padding:10px}
 }
+
+/* Nomenclature registry: single trash pictogram and trailing disclosure aligned to row. */
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-card-actions > .mx-registry-delete::after {content:none}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details {position:static}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary {position:static}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary::after {position:absolute;inset:auto;right:17px;top:24px;transform:rotate(45deg)}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details[open] > summary::after {transform:rotate(225deg)}
+@media(max-width:480px){#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary::after {right:12px}}

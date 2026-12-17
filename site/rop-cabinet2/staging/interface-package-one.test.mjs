@@ -170,6 +170,17 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await positionChecks.last().check();
   assert.ok(await button('Редактировать выбранные').isVisible());
   assert.ok(await button('Удалить выбранные').isVisible());
+  assert.equal(await area.locator('.mx-nom-card-actions .mx-registry-delete').first().evaluate(el=>getComputedStyle(el,'::after').content),'none');
+  for(const width of [1366,390]){
+   await page.setViewportSize({width,height:900});
+   const geometry=await area.locator('.mx-nomenclature-card').first().evaluate(card=>{
+    const summary=card.querySelector('summary'),action=card.querySelector('.mx-nom-card-actions');
+    const edge=card.getBoundingClientRect().right-parseFloat(getComputedStyle(summary,'::after').right);
+    return {edge,actionRight:action.getBoundingClientRect().right};
+   });
+   assert.ok(geometry.edge>geometry.actionRight,'Disclosure must follow edit/delete actions');
+  }
+  await page.setViewportSize({width:1366,height:900});
   await snapshot('nomenclature-registry');
   await button('Снять выбор').click();
   await area.getByLabel('Поиск по наименованию, артикулу и коду').fill(production.name);
