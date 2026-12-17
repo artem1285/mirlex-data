@@ -2994,6 +2994,7 @@ function operationEditor(entry,allowed,cancel){
  const submit=node('button','Сохранить операцию');
  submit.type='submit';
  const operationType=node('label','Вид операции',select);
+ if(journalReference)operationType.append(node('small','Доступные операции определяются видами деятельности, указанными в разделе «Организация».'));
  const operationName=field('Наименование','name',entry?.name??'');
  const original=node('label','Сохранённый оригинал',document);
  const contractField=node('label','Договор по операции',contract);
@@ -3547,7 +3548,7 @@ function workingAccounting({profile,state},children,supplyImport){
   if(mode==='Контроль обязательств')return [...children,recyclingObligations()];
  }
  const interactive=accountSection==='Журнал'||Boolean(specialized);
- const allowed=[...profile.activities,...profile.flags,'payment'].filter(key=>accountSection==='Журнал'||accountingTypes[accountSection]?.includes(key));
+ const allowed=[...profile.activities,...profile.flags,'payment'].filter(key=>accountSection==='Журнал'||accountingTypes[accountSection]?.includes(key)).filter(key=>accountSection!=='Журнал'||profile.activities.length>0);
  const paymentRegistry=specialized?.scope==='payment';
  const exportRegistry=specialized?.scope==='export';
  const supplyRegistry=specialized?.scope==='supply';
@@ -3704,7 +3705,7 @@ function workingAccounting({profile,state},children,supplyImport){
     label=>{journalTab=panes[label];journalSourceSelection=null;}));
   if(journalTab==='import')return [...children,journalImport()];
   if(journalTab==='manual')return [...children,...(allowed.length?
-   [operationEditor(null,allowed,()=>showJournal())]:[node('p','Сначала выберите вид деятельности в разделе «Организация».')])];
+   [operationEditor(null,allowed,()=>showJournal())]:(()=>{const empty=selectField('type',[['','Выберите виды деятельности']]);empty.disabled=true;return [styled('div','mx-card',null,node('label','Вид операции',empty,node('small','Доступные операции определяются видами деятельности, указанными в разделе «Организация».')))];})())];
  }else if(!hasSeparateArchive)children.push(styled('div','mx-line',null,node('h3',specialized?.scope==='recycling'?'Операции журнала':accountSection),add),
   node('p',{Поставки:'Учитывайте выпуск продукции и поставки товаров и упаковки.',Экспорт:'Учитывайте вывоз и его подтверждающие документы.',
    Вторсырьё:'Ведите записи об использовании вторичного сырья.',Утилизация:'Связывайте операции с документами об утилизации.',
