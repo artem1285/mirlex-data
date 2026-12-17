@@ -2037,8 +2037,9 @@ function catalogSearch(onChoose,readType=()=> 'production',allCodes=false){
   submit.disabled=true;
   try{
    const {items}=await request(endpoint('catalog',{q:term,type:readType()}));
-   output.replaceChildren(items.length?table([allCodes?'Код или маркировка':'ОКПД 2','Наименование','Группа','Норматив',...(onChoose?['Действие']:[])],items.map(item=>
-    [item.code,item.name,item.group+' · '+item.groupName+(item.candidate?' · требуется сверка позиции':''),item.norm+' %',...(onChoose?[button('Выбрать',()=>onChoose(item))]:[])])):
+   const choose=item=>{const check=node('input');check.type='checkbox';check.setAttribute('aria-label','Выбрать '+item.code+' · '+item.name);check.addEventListener('change',()=>{if(!check.checked)return;for(const other of output.querySelectorAll('input[type=checkbox]'))if(other!==check)other.checked=false;onChoose(item);});return check;};
+   output.replaceChildren(items.length?table([...(onChoose?['']:[]),allCodes?'Код или маркировка':'ОКПД 2','Наименование','Группа','Норматив'],items.map(item=>
+    [...(onChoose?[choose(item)]:[]),item.code,item.name,item.group+' · '+item.groupName+(item.candidate?' · требуется сверка позиции':''),item.norm+' %'])):
     node('p','В производственных позициях справочника совпадений нет.'));
   }catch(error){showError(error);}
   finally{submit.disabled=false;}
