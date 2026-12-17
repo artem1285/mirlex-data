@@ -1828,6 +1828,67 @@ function nomenclatureImport(){
  return styled('section','mx-card',null,node('h4','Импорт Excel'),
   link('Скачать шаблон XLSX',endpoint('accounting-export',{register:'nomenclature',template:1})),preview);
 }
+function nomenclaturePackaging(initial=[]){
+ let rows=initial.map(row=>({...row})),materials,loading=false,editing=false;
+ const panel=styled('details','mx-nom-packaging',null,node('summary','Упаковка'));
+ const list=node('div'),draft=node('div'),feedback=node('p');
+ feedback.setAttribute('role','status');
+ function close(){editing=false;draft.replaceChildren();feedback.textContent='';}
+ function draw(){
+  list.replaceChildren(...rows.map((row,index)=>styled('div','mx-card',null,
+   node('strong',row.materialName),node('p',row.referenceMarking+' · '+(row.actualMarking||'Фактическая маркировка не указана')),
+   node('p',row.unitMassKg==null?'Масса на единицу не указана':row.unitMassKg+' кг/ед.'),
+   styled('div','mx-pills',null,button('Редактировать упаковку',()=>start(index)),button('Удалить упаковку',()=>{
+    rows.splice(index,1);close();draw();
+   })))));
+ }
+ async function start(index){
+  if(loading)return;
+  loading=true;
+  try{
+   materials??=(await request(endpoint('packaging-materials'))).materials;
+   if(!panel.isConnected)return;
+   const previous=rows[index];
+   const found=previous?materials.findIndex(item=>item.group===previous.group&&item.name===previous.materialName):-1;
+   const material=selectField('',[['','Выберите материал'],...materials.map((item,key)=>[String(key),item.name+' · группа '+item.group])],found<0?'':String(found));
+   const marking=selectField('',[['','Выберите маркировку']]);
+   const actual=requisite('Фактическая маркировка','',previous?.actualMarking??'',{maxLength:40,required:false});
+   const mass=requisite('Масса упаковки на единицу продукции, кг','',previous?.unitMassKg??'',{maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false});
+   mass.querySelector('input').inputMode='decimal';
+   function sync(preferred=''){
+    const selected=material.value===''?undefined:materials[Number(material.value)];
+    const options=markingOptions(selected);
+    marking.replaceChildren(...[['','Выберите маркировку'],...options.map(value=>[value,value.replace(/^[-]\//,'Код ')])].map(([value,label])=>{
+     const option=node('option',label);option.value=value;return option;
+    }));
+    marking.value=options.includes(preferred)?preferred:'';
+   }
+   material.addEventListener('change',()=>sync());
+   sync(previous?.referenceMarking);
+   editing=true;
+   draft.replaceChildren(node('label','Материал и группа по ПП № 2414',material),node('label','Справочная маркировка',marking),actual,mass,
+    styled('div','mx-pills',null,button('Сохранить упаковку',()=>{
+     const selected=material.value===''?undefined:materials[Number(material.value)];
+     const value=mass.querySelector('input').value.trim();
+     if(!selected||!marking.value||value!==''&&(!mass.querySelector('input').checkValidity()||Number(value.replace(',','.'))<=0)){
+      feedback.textContent='Выберите материал и маркировку; масса должна быть положительной или не указана.';return;
+     }
+     if(rows.some((row,key)=>key!==index&&row.group===selected.group&&row.materialName===selected.name&&row.referenceMarking===marking.value)){
+      feedback.textContent='Такая упаковка уже добавлена. Измените существующую запись.';return;
+     }
+     if(!previous&&rows.length>=41){feedback.textContent='Достигнут предел списка материалов.';return;}
+     rows[index]={group:selected.group,materialName:selected.name,referenceMarking:marking.value,actualMarking:actual.querySelector('input').value,unitMassKg:value||null};
+     close();draw();
+    }),button('Отмена упаковки',close)));
+  }catch(error){feedback.textContent=error.message;}finally{loading=false;}
+ }
+ panel.append(node('p','Справочные сведения об упаковке на единицу продукции. Не создают операцию и не увеличивают учтённую массу.'),
+  list,styled('div','mx-pills',null,button('Добавить упаковку',()=>start(rows.length)),button('Очистить упаковку',()=>{
+   if((rows.length||editing)&&window.confirm('Очистить список упаковки?')){rows=[];close();draw();}
+  })),draft,feedback);
+ draw();
+ return {panel,rows:()=>rows,editing:()=>editing||loading};
+}
 function nomenclature(){
  const editor=styled('div','mx-nom-editor');
  const typeNames=['production','packaging','eaeu','nonEaeu'].map(type=>[type,operationLabels[type]]);
@@ -1841,8 +1902,9 @@ function nomenclature(){
   const mass=requisite('Масса единицы, кг','unitMassKg',item?.unitMassKg?.replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1')??'',
    {maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false});
   const notes=requisite('Характеристики','characteristics',item?.details?.characteristics??'',{maxLength:500,required:false});
+  const packaging=nomenclaturePackaging(item?.details?.packaging??[]);
   const assessment=node('div');assessment.setAttribute('role','status');
-  const form=node('form',null,node('label','Тип позиции',type),name,code,article,mass,notes,assessment,submit,
+  const form=node('form',null,node('label','Тип позиции',type),name,code,article,mass,notes,assessment,packaging.panel,submit,
    button('Отмена',()=>editor.replaceChildren()));
   let timer,revision=0;
   function refreshClassification(){
@@ -1866,9 +1928,10 @@ function nomenclature(){
   },()=>type.value,true);
   form.addEventListener('submit',async event=>{
    event.preventDefault();
+   if(packaging.editing()){status.textContent='Сохраните или отмените редактирование упаковки.';return;}
    submit.disabled=true;
    try{
-    await request(endpoint('nomenclature'),'PUT',{...Object.fromEntries(new FormData(form)),id:item?.id,version:item?.version??0});
+    await request(endpoint('nomenclature'),'PUT',{...Object.fromEntries(new FormData(form)),packaging:packaging.rows(),id:item?.id,version:item?.version??0});
     await load();
     status.textContent='Позиция сохранена.';
    }catch(error){showError(error);}
@@ -1947,7 +2010,8 @@ function nomenclature(){
    const details=node('details',null,summary);
    const data=node('div');
    details.append(node('p','Код: '+item.code+' · '+operationLabels[item.type]),
-    ...(item.details?.characteristics?[node('p',item.details.characteristics)]:[]),data);
+    ...(item.details?.characteristics?[node('p',item.details.characteristics)]:[]),data,
+    ...(item.details?.packaging?.length?[node('section',null,node('h4','Упаковка'),...item.details.packaging.map(row=>node('p',row.materialName+' · '+row.referenceMarking+(row.actualMarking?' · '+row.actualMarking:'')+' · '+(row.unitMassKg==null?'Масса не указана':row.unitMassKg+' кг/ед.'))))]:[]));
    details.addEventListener('toggle',async()=>{
     if(!details.open){opened.delete(item.id);return;}
     opened.add(item.id);

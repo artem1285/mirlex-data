@@ -112,6 +112,16 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await editorForm.locator('[name=code]').fill('13.92.11.110');
   await editorForm.getByText('Подпадает под РОП',{exact:true}).waitFor();
   assert.equal((await state()).nomenclature.length,0);
+  const packagingEditor=positionEditor.locator('.mx-nom-packaging');
+  await packagingEditor.locator('summary').click();
+  for(const [index,mass] of [[0,'0,125'],[1,'']]){
+   await packagingEditor.getByRole('button',{name:'Добавить упаковку',exact:true}).click();
+   await packagingEditor.getByLabel('Материал и группа по ПП № 2414').selectOption(String(index));
+   await packagingEditor.getByLabel('Справочная маркировка').selectOption({index:1});
+   await packagingEditor.getByLabel('Масса упаковки на единицу продукции, кг').fill(mass);
+   await packagingEditor.getByRole('button',{name:'Сохранить упаковку',exact:true}).click();
+  }
+  assert.equal((await state()).nomenclature.length,0);
   if(process.env.MIRLEX_SCREENSHOTS){
    const initialViewport=page.viewportSize();
    await mkdir(process.env.MIRLEX_SCREENSHOTS,{recursive:true});
@@ -125,6 +135,11 @@ test('Organization through all eight accounting tabs, persisted operations and r
 
   await button('Сохранить позицию').click();
   await page.getByText('Позиция сохранена.').waitFor();
+  const savedPackaging=(await state()).nomenclature[0].details.packaging;
+  assert.equal(savedPackaging.length,2);
+  assert.equal(savedPackaging[0].unitMassKg,'0.125');
+  assert.equal(savedPackaging[1].unitMassKg,null);
+  assert.equal((await state()).state.operations.length,0);
   await button('Изменить позицию').click();
   await area.locator('input[name=code]').fill('13.92.11.120');
   await button('Сохранить позицию').click();
@@ -132,6 +147,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.locator('.mx-nomenclature-card summary').getByText(blanket,{exact:true}).click();
   await area.getByText(/Код: 13\.92\.11\.120/).waitFor();
   assert.equal((await state()).nomenclature[0].version,2);
+  assert.deepEqual((await state()).nomenclature[0].details.packaging,savedPackaging);
   await button('Изменить позицию').click();
   await area.locator('input[name=code]').fill('13.92.11.110');
   await button('Сохранить позицию').click();

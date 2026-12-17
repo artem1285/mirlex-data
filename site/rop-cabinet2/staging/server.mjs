@@ -317,7 +317,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    const edit=await body(req,512*1024);
    const {status,...result}=edit?.action?await changeNomenclature(pool,organizationId,edit,uuid):
-    await saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year});
+    await saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year,normalizePackagingDetails});
    return reply(res,status,result);
   }
   if(working&&url.pathname==='/api/organization-card'&&req.method==='POST'){

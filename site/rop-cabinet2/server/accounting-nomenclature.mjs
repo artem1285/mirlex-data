@@ -63,12 +63,38 @@ export async function changeNomenclature(pool,organizationId,edit,uuid){
  [organizationId,JSON.stringify(edit.items),action,fields.article,fields.mass,fields.details]);
  return result.rowCount===edit.items.length?{status:200,count:result.rowCount}:{status:409,reason:'STATE_CONFLICT'};
 }
-export async function saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year,preview=false}){
+// Store packaging characteristics of a catalogue position, never operation quantities.
+export function positionPackaging(rows,year,normalizePackagingDetails){
+ if(!Array.isArray(rows)||rows.length>41||typeof normalizePackagingDetails!=='function')return null;
+ const result=[],seen=new Set();
+ for(const row of rows){
+  if(!row||!Number.isInteger(row.group)||typeof row.referenceMarking!=='string'||
+     !/^[A-Z-]{1,10}\/\d{1,2}$/.test(row.referenceMarking)||
+     row.actualMarking!=null&&typeof row.actualMarking!=='string'||
+     row.unitMassKg!=null&&typeof row.unitMassKg!=='string')return null;
+  const mass=row.unitMassKg??'';
+  if(mass!==''&&(!/^\d{1,8}(?:[.,]\d{1,9})?$/.test(mass)||Number(mass.replace(',','.'))<=0))return null;
+  const material={type:'eaeu',name:'Упаковка',packagingMark:row.referenceMarking,reportYear:year};
+  if(!normalizePackagingDetails({packagingGroup:row.group,actualMarking:row.actualMarking??''},material)||!material.packagingMaterial)return null;
+  const {group,name,reference}=material.packagingMaterial;
+  const identity=JSON.stringify([group,name,reference]);
+  if(seen.has(identity))return null;
+  seen.add(identity);
+  result.push({group,materialName:name,referenceMarking:reference,actualMarking:material.actualMarkingRaw??'',unitMassKg:mass===''?null:mass.replace(',','.')});
+ }
+ return result;
+}
+export async function saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year,preview=false,normalizePackagingDetails}){
  if(!edit||!activities.includes(edit.type)||typeof edit.name!=='string'||typeof edit.code!=='string'||
     !edit.name.trim()||edit.name.trim().length>150||/[\p{Cc}\p{Cs}]/u.test(edit.name)||
     !Number.isSafeInteger(edit.version))return {status:422,reason:'INVALID_NOMENCLATURE'};
  const fields=positionFields(edit);
  if(!fields)return {status:422,reason:'INVALID_NOMENCLATURE'};
+ if(edit.packaging!==undefined){
+  const packaging=positionPackaging(edit.packaging,year,normalizePackagingDetails);
+  if(!packaging)return {status:422,reason:'INVALID_NOMENCLATURE'};
+  fields.details={...fields.details,packaging};
+ }
  const {type}=edit;
  const rawCode=edit.code.trim().toUpperCase();
  const mark=/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/.exec(rawCode);
