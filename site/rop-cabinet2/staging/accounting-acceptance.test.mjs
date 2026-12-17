@@ -787,7 +787,11 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   assert.ok(!saved.documents.some(doc=>doc.id===b.id||doc.id===c.id));
   await area.locator('.mx-doc-archive > summary').click();await shot('documents-archive');
   await area.getByLabel('Выбрать все архивные документы',{exact:true}).check();
-  page.once('dialog',dialog=>dialog.accept());await button('Восстановить выбранные').click();
+  page.once('dialog',dialog=>dialog.accept());
+  const restoreResponse=page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/document-registry');
+  await button('Восстановить выбранные').click();
+  const restored=await restoreResponse;assert.equal(restored.status(),200,await restored.text());
+  await area.locator('.mx-doc-registry-reference').filter({hasText:docs[1].name}).getByRole('button',{name:'Архивировать документ',exact:true}).waitFor();
   await page.getByText('Обработано документов: 2.',{exact:true}).waitFor();
   assert.equal((await state()).documentRegistry.filter(doc=>doc.archived).length,0);
   // A stale metadata revision cannot silently overwrite a later edit.
