@@ -902,3 +902,39 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Supplies refresh after partial XLSX import without losing remaining rows or duplicating mass',{timeout:60000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const {area,button,tab,state}=await open(browser,'ООО Проверка поставок',profiles.mixed);
+  await tab('Поставки');
+  await button('Импорт Excel').click();
+  const panel=area.locator('.mx-journal-import');
+  const cards=area.locator('.mx-supply-entry');
+  const book={name:'Поставки.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+   buffer:draftXlsx([{name:'Данные журнала',rows:[
+    ['Вид операции','Дата','Наименование','Код','Количество','Документ'],
+    ['production','04.03.2026','Одеяла','13.92.11.110','1500','Выпуск XLSX'],
+    ['packaging','2026-03-05','Поддоны деревянные','16.24.11.110','130','Упаковка XLSX']
+   ]}])};
+  const upload=()=>panel.locator('input[type=file]').setInputFiles(book);
+  await upload();
+  await button('Внести в журнал (2)',panel).waitFor();
+  const rows=panel.getByRole('checkbox',{name:/Выбрать строку/});
+  await rows.last().uncheck();
+  await button('Внести в журнал (1)',panel).click();
+  await cards.getByText('Одеяла',{exact:true}).first().waitFor();
+  assert.equal(await rows.count(),1);
+  const totals=area.locator('.mx-supply-overview strong');
+  const values=async()=>(await totals.allTextContents()).map(text=>text.replace(/\s/g,''));
+  assert.deepEqual(await values(),['1','1500кг','Неуказана']);
+  await rows.first().check();
+  await button('Внести в журнал (1)',panel).click();
+  await cards.nth(1).waitFor();
+  assert.deepEqual(await values(),['2','1500кг','130кг']);
+  await button('Импорт Excel').click();
+  await upload();
+  await panel.getByText(/Отклонено строк: 2/).waitFor();
+  assert.equal((await state()).state.operations.length,2);
+ }finally{await browser.close();}
+});

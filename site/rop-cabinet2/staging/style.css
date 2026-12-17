@@ -892,15 +892,14 @@
 #mirlex-cabinet2 .mx-supply-entry > details > summary > span {font-size:12px}
 #mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details > summary::after {top:42px;inset-inline-end:18px}
 #mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions {align-self:start;align-items:center;min-height:60px;gap:0;flex-wrap:nowrap}
-#mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > label {top:32px;inset-inline-start:10px}
+#mirlex-cabinet2 .mx-supply-entry > label {position:absolute;font-size:0;top:32px;inset-inline-start:10px}
 #mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > .mx-jrn-card-icon {display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:32px;padding:5px;border-color:transparent;background:white}
 #mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > .mx-jrn-card-icon svg {width:16px;height:16px}
 #mirlex-cabinet2 .mx-supply-entry > details[open] {grid-column:1/-1}
 #mirlex-cabinet2 .mx-supply-entry:has(> details[open]) > .mx-registry-actions {position:absolute;inset-inline-end:32px;top:12px}
-#mirlex-cabinet2 .mx-supply-entry > details[open] > summary {padding-inline-end:64px}
 @media(max-width:480px){
  #mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry {padding-inline-start:30px;padding-inline-end:24px;gap:2px}
- #mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > label {inset-inline-start:5px}
+ #mirlex-cabinet2 .mx-supply-entry > label {inset-inline-start:5px}
  #mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details > summary::after {inset-inline-end:10px}
  #mirlex-cabinet2 .mx-supply-entry:has(> details[open]) > .mx-registry-actions {inset-inline-end:24px}
 }
@@ -928,4 +927,13 @@
 @media(max-width:480px){
  #mirlex-cabinet2 .mx-utilization-method > .mx-grid {grid-template-columns:minmax(0,1fr)}
  #mirlex-cabinet2 .mx-utilization-overview > .mx-card {padding:9px}
+}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details > summary > :is(small,span) {font-weight:400}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details[open] > summary {padding-inline-end:64px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-options {padding:0;border:0}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-options > summary {font-size:13px;font-weight:400;color:#555}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-options > button {margin-top:12px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-archive > summary::before {
+ width:14px;height:12px;box-sizing:border-box;flex:none;border:1.5px solid currentColor;border-top-width:3px;
+ background:linear-gradient(currentColor,currentColor) center 3px/5px 1.5px no-repeat;
 }
