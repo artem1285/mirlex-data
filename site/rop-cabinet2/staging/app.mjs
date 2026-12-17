@@ -50,6 +50,7 @@ INVALID_WORD_CARD:'Не удалось прочитать карточку Word.
  FILE_TYPE_OR_NAME_REJECTED:'Имя, расширение и содержимое файла не соответствуют поддерживаемому формату.',
  INPUT_TOO_LARGE:'Размер файла превышает 2 МБ.',
  DOCUMENT_NOT_FOUND:'Документ не найден в этой организации.',
+ DUPLICATE_DOCUMENT:'Обнаружен возможный дубликат документа.', INVALID_DOCUMENT_METADATA:'Проверьте реквизиты документа.', DOCUMENT_VERSION_CONFLICT:'Версия документа изменилась. Обновите реестр.', DOCUMENT_HAS_LINKS:'Документ связан с сохранённой операцией или договором. Архивирование не должно скрывать подтверждающие сведения.', DOCUMENT_ARCHIVED:'Восстановите документ из архива перед новой привязкой.', CONTRACT_HAS_LINKS:'Договор связан с сохранёнными операциями или актами.', CONTRACT_ARCHIVED:'Восстановите договор из архива перед использованием.',
  OPERATION_ARCHIVED:'Операция уже архивирована.',
  PACKAGING_MARKING_CONFLICT:'Сверьте материал, группу и маркировку упаковки со справочником.',
  PACKAGING_HAS_LINKED_ROWS:'Сначала скорректируйте или архивируйте связанные строки упаковки.',
@@ -1579,54 +1580,109 @@ function journalImport(scope){
  return styled('section','mx-journal-import',null,styled('div','mx-line mx-import-heading',null,node('strong',scope?'Импорт Excel в журнал':'Импорт Excel'),scope?link('Скачать шаблон XLSX',endpoint('journal-import-template')):node('small','Масса в кг')),...(scope?[]:[node('p','Загрузите сведения о товарах и упаковке. MIRLEX автоматически проверит позиции. Перед внесением в журнал вы сможете уточнить и исправить данные.')]),panel,...(scope?[]:[link('Скачать шаблон XLSX',endpoint('journal-import-template'))]),styled('p','mx-import-note','До 500 строк, 2 МБ. Масса — целые кг, платежи — рубли. Используйте значения без формул и при необходимости сопоставьте столбцы. После предпросмотра подтвердите импорт.'));
 }
 const primaryDocumentFormats='.pdf,.doc,.docx,.xlsx,.png,.jpg,.jpeg';
-async function uploadPrimaryDocument(item,url,organizationId){
+async function uploadPrimaryDocument(item,url,organizationId,extra={}){
  if(item.size>2*1024*1024)throw Error(stateErrors.INPUT_TOO_LARGE);
- return request(url,'POST',{file:await readFileAsBase64(item),fileName:item.name,mimeType:item.type},organizationId);
+ return request(url,'POST',{file:await readFileAsBase64(item),fileName:item.name,mimeType:item.type,...extra},organizationId);
+}
+function documentKindOptions(){
+ return [...journalDocumentTypes,['contract','Договор'],['recycling','Акт утилизации'],['payment','Платёжное поручение'],
+  ['export','Документы о вывозе'],['technical','Техническая документация'],['release','Документ о выпуске продукции'],['packing','Упаковочный лист']];
+}
+function documentKindLabel(kind){return kind?documentKindOptions().find(([value])=>value===kind)?.[1]??kind:'Вид не указан';}
+function registryDocuments(){
+ return current.documentRegistry??current.documents.map(item=>({...item,fileName:item.name,title:item.name,revision:0,kind:'',number:'',date:'',archived:false}));
+}
+function documentRegistryIcon(label,kind,action){
+ const control=button(label,action);control.className='mx-doc-icon-action';
+ control.setAttribute('aria-label',label);control.title=label;
+ control.replaceChildren(journalReferenceIcon(kind),styled('span','mx-jrn-visually-hidden',label));
+ return control;
+}
+function documentMetadataFields(values={},bulk=false){
+ const kind=selectField('kind',bulk?[['','Не изменять вид'],...documentKindOptions().filter(([key])=>key)]:documentKindOptions(),values.kind??'');
+ const date=field('Дата документа','date',values.date??'','date');
+ date.querySelector('input').required=false;
+ const title=requisite('Название документа','title',values.title??'',{maxLength:255,required:false});
+ return [...(bulk?[]:[title]),node('label','Вид документа',kind),requisite('Номер документа','number',values.number??'',{maxLength:80,required:false}),date];
 }
 function primaryDocuments(){
- const file=node('input');
- Object.assign(file,{type:'file',multiple:true,accept:primaryDocumentFormats});
- const pending=[],queue=node('ul'),feedback=node('p');
+ const file=node('input');Object.assign(file,{type:'file',multiple:true,accept:primaryDocumentFormats});
+ const pending=[],queue=node('div'),feedback=node('p'),queueControls=node('div');
  feedback.setAttribute('role','status');
- const submit=node('button','Сохранить документы');
- submit.type='submit';submit.className='mx-primary';
+ const submit=node('button','Сохранить документы');submit.type='submit';submit.className='mx-primary';
+ const bulkKind=selectField('uploadKind',documentKindOptions());
+ let busy=false,sequence=0;
+ const remove=items=>{for(const item of items){const index=pending.indexOf(item);if(index>=0)pending.splice(index,1);}drawQueue();};
+ const clear=button('Очистить очередь',()=>{pending.length=0;feedback.textContent='';drawQueue();});
  function drawQueue(){
-  submit.disabled=clear.hidden=!pending.length;
-  queue.replaceChildren(...pending.map(item=>node('li',null,
-   node('span',item.name+' · '+numbers.format(item.size)+' байт'),
-   button('Удалить '+item.name,()=>{pending.splice(pending.indexOf(item),1);drawQueue();}))));
+  submit.disabled=busy||!pending.length;clear.hidden=!pending.length;
+  const all=node('input');all.type='checkbox';all.checked=pending.length>0&&pending.every(row=>row.selected);all.indeterminate=pending.some(row=>row.selected)&&!all.checked;
+  all.addEventListener('change',()=>{for(const row of pending)row.selected=all.checked;drawQueue();});
+  queueControls.replaceChildren(...(pending.length?[node('label',null,all,'Выбрать все файлы'),
+   button('Назначить вид выбранным',()=>{if(!bulkKind.value){feedback.textContent='Выберите вид документа.';return;}for(const row of pending)if(row.selected)row.metadata.kind=bulkKind.value;drawQueue();}),
+   button('Удалить выбранные файлы',()=>remove(pending.filter(row=>row.selected)))]:[]));
+  queue.replaceChildren(...pending.map(row=>{
+   const item=row.file,check=node('input');check.type='checkbox';check.checked=row.selected;
+   check.setAttribute('aria-label','Выбрать файл '+item.name);
+   check.addEventListener('change',()=>{row.selected=check.checked;all.checked=pending.every(row=>row.selected);all.indeterminate=pending.some(row=>row.selected)&&!all.checked;});
+   const fields=documentMetadataFields(row.metadata);
+   const detail=node('details',null,node('summary','Реквизиты документа'),...fields);
+   detail.open=row.open??false;detail.addEventListener('toggle',()=>{row.open=detail.open;});
+   for(const input of detail.querySelectorAll('input,select'))input.addEventListener('input',()=>{row.metadata[input.name]=input.value;});
+   const entry=styled('article','mx-card mx-doc-upload-row',null,
+    styled('div','mx-doc-upload-head',null,check,node('strong',item.name),button('Удалить '+item.name,()=>remove([row]))),
+    node('small',item.name.split('.').at(-1).toUpperCase()+' · '+numbers.format(item.size)+' байт'),
+    node('p',row.error??(item.size>2*1024*1024?stateErrors.INPUT_TOO_LARGE:'Ожидает проверки содержимого при сохранении')),detail);
+   if(row.duplicates?.length){
+    const choices=registryDocuments().filter(doc=>row.duplicates.includes(doc.id));
+    const existing=selectField('',choices.map(doc=>[doc.id,doc.title+(doc.archived?' · архив':'')]));
+    const reason=requisite('Причина сохранения отдельного документа','',row.separateReason??'',{maxLength:250,required:false});
+    reason.querySelector('input').addEventListener('input',event=>{row.separateReason=event.target.value;});
+    entry.append(node('p','Сверьте с ранее сохранёнными документами. Совпадение имени само по себе не считается дубликатом.'),
+     ...(choices.length?[node('label','Существующий документ',existing),button('Использовать существующий документ',()=>{
+      const doc=choices.find(doc=>doc.id===existing.value);
+      if(!doc)return;
+      if(doc.archived){feedback.textContent='Документ находится в архиве. Восстановите его в реестре.';return;}
+      remove([row]);feedback.textContent='Уже были загружены: 1. Использован существующий документ.';
+     })]:[]),reason,button('Сохранить отдельно',()=>{if(!row.separateReason?.trim()){feedback.textContent='Укажите фактическое различие документов.';return;}row.forceSeparate=true;submit.click();}));
+   }
+   return entry;
+  }));
  }
  function addFiles(files){
-  pending.push(...files);
+  for(const item of files){
+   if(pending.some(row=>row.file.name===item.name&&row.file.size===item.size&&row.file.lastModified===item.lastModified))continue;
+   pending.push({file:item,token:globalThis.crypto?.randomUUID?.()??undefined,metadata:{title:item.name,kind:bulkKind.value,number:'',date:''},selected:false,sequence:++sequence});
+  }
   drawQueue();
  }
- const icon=node('span','⇧');icon.className='mx-upload-icon';icon.setAttribute('aria-hidden','true');
+ const icon=journalReferenceIcon('cloud');icon.classList.add('mx-doc-cloud');
  file.setAttribute('aria-label','Первичный документ');
  const picker=styled('label','mx-document-picker',null,'Выбрать файлы',file);
- const drop=styled('div','mx-document-drop mx-journal-drop',null,icon,node('strong','Перетащите документы сюда'),
+ const drop=styled('div','mx-document-drop mx-journal-drop mx-doc-drop-reference',null,icon,node('strong','Перетащите документы сюда'),
   node('small','Или выберите один или несколько файлов'),picker);
  drop.addEventListener('dragover',event=>event.preventDefault());
  drop.addEventListener('drop',event=>{event.preventDefault();if(!file.disabled)addFiles(event.dataTransfer.files);});
  file.addEventListener('change',()=>{addFiles(file.files);file.value='';});
- const clear=button('Очистить очередь',()=>{pending.length=0;feedback.textContent='';drawQueue();});
  const form=styled('form','mx-card mx-document-upload',null,node('h4','Загрузка документов'),drop,
-  node('small','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ на файл.'),queue,clear,
-  node('p','После загрузки документ будет доступен для привязки к операциям.'),submit,feedback);
+  node('label','Вид документа',bulkKind),node('small','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ на файл.'),
+  queueControls,queue,clear,node('p','После загрузки документ будет доступен для привязки к операциям.'),submit,feedback);
  drawQueue();
  form.addEventListener('submit',async event=>{
   event.preventDefault();
-  if(!pending.length)return;
-  form.inert=true;file.disabled=true;
+  if(busy||!pending.length)return;
+  busy=true;form.inert=true;file.disabled=true;
   const token=loading,url=endpoint('document'),organizationId=current.profile.id,errors=[];
   let saved=0,reused=0;
   try{
-   for(const item of [...pending]){
+   for(const row of [...pending]){
     if(token!==loading||!form.isConnected)break;
+    if(row.duplicates?.length&&!row.forceSeparate)continue;
     try{
-     const result=await uploadPrimaryDocument(item,url,organizationId);
+     const result=await uploadPrimaryDocument(row.file,url,organizationId,{metadata:row.metadata,...(row.token?{uploadToken:row.token}:{}),...(row.forceSeparate?{separateReason:row.separateReason}: {})});
      if(result.reused)reused++;
-     saved++;pending.splice(pending.indexOf(item),1);
-    }catch(error){errors.push(item.name+' — '+error.message);}
+     saved++;pending.splice(pending.indexOf(row),1);
+    }catch(error){row.error=error.message;row.duplicates=error.existingIds??row.duplicates;row.forceSeparate=false;errors.push(row.file.name+' — '+error.message);}
    }
    if(token===loading&&form.isConnected){
     const text='Сохранено документов: '+saved+'.'+(reused?' Уже были загружены: '+reused+'.':'')+(errors.length?' '+errors.join(' · '):'');
@@ -1635,102 +1691,140 @@ function primaryDocuments(){
      feedback.textContent=text;
      if(saved){
       const updated=await request(endpoint('state'));
-      if(token===loading&&form.isConnected)current=updated;
+      if(token===loading&&form.isConnected){current=updated;const count=workspace.querySelector('.mx-doc-count');if(count)count.textContent=' ('+registryDocuments().filter(item=>!item.archived).length+')';}
      }
     }
    }
   }catch(error){if(token===loading)showError(error);}
-  finally{form.inert=false;file.disabled=false;drawQueue();}
+  finally{busy=false;form.inert=false;file.disabled=false;drawQueue();}
  });
- const list=node('div');
+ const list=node('div'),archiveList=node('div'),linking=node('div');
  const operationsByDocument=new Map(),byOperationId=new Map(current.state.operations.map(op=>[op.id,op]));
  for(const op of current.state.operations){
-  for(const id of new Set([op.documentId,op.securityOriginal?.id].filter(Boolean))){
-   const ids=operationsByDocument.get(id)??[];
-   ids.push(op.id);
-   operationsByDocument.set(id,ids);
+  for(const id of new Set([op.documentId,op.securityOriginal?.id,...(op.exportDetails?.transferDocumentRefs??[]).map(ref=>typeof ref==='string'?ref.split(':')[0]:ref?.id)].filter(Boolean))){
+   const ids=operationsByDocument.get(id)??[];ids.push(op.id);operationsByDocument.set(id,ids);
   }
  }
- const docs=current.documents;
- const linking=node('div');
+ const docs=registryDocuments().filter(item=>!item.archived),archived=registryDocuments().filter(item=>item.archived);
  const linkable=current.state.operations.filter(op=>!op.archived);
  function chooseOperation(item,unlink=false){
   const candidates=unlink?linkable.filter(op=>op.documentId===item.id):linkable;
-  const operation=selectField('linkOperation',[['','Выберите операцию'],
-   ...candidates.map(op=>[op.id,op.date+' · '+op.reference+' · '+op.name])]);
+  const operation=selectField('linkOperation',[['','Выберите операцию'],...candidates.map(op=>[op.id,op.date+' · '+op.reference+' · '+op.name])]);
   const edit=button(unlink?'Открыть операцию для снятия привязки':'Открыть операцию для привязки',()=>{
    const selected=candidates.find(op=>op.id===operation.value);
    if(!selected)return;
    linking.replaceChildren(operationEditor({...selected,documentId:unlink?'':item.id},[selected.type],()=>linking.replaceChildren()));
    linking.querySelector('form')?.querySelector('select')?.focus();
   });
-  edit.disabled=true;
-  operation.addEventListener('change',()=>{edit.disabled=!operation.value;});
-  linking.replaceChildren(node('p',(unlink?'Оригинал останется в реестре: ':'Выбранный оригинал: ')+item.name),node('label','Операция для привязки',operation),edit,
-   button('Отмена',()=>linking.replaceChildren()));
+  edit.disabled=true;operation.addEventListener('change',()=>{edit.disabled=!operation.value;});
+  linking.replaceChildren(node('p',(unlink?'Оригинал останется в реестре: ':'Выбранный оригинал: ')+item.title),node('label','Операция для привязки',operation),edit,button('Отмена',()=>linking.replaceChildren()));
   operation.focus();
  }
- const query=node('input');query.type='search';
- const scope=selectField('documentScope',[['','Все документы'],['linked','Связаны с журналом'],['unlinked','Без связи с журналом']]);
+ const query=node('input');query.type='search';query.placeholder='Поиск по названию и реквизитам';query.setAttribute('aria-label','Поиск по имени файла');
+ const scope=selectField('documentScope',[['','Все документы'],['linked','Связаны с журналом'],['unlinked','Без привязки к операциям']]);
+ const kind=selectField('documentKind',[['','Все виды документов'],...documentKindOptions().filter(([key])=>key)]);
  const mime=selectField('documentMime',[['','Все форматы'],...[...new Set(docs.map(item=>item.mime))].sort().map(value=>[value,value])]);
- const selected=new Set();
+ const selected=new Set(),opened=new Set(),archiveSelected=new Set();
  const pickAll=node('input');pickAll.type='checkbox';
- const actions=node('div');
+ const actions=styled('div','mx-pills mx-doc-actions'),archiveActions=styled('div','mx-pills mx-doc-actions');
  let visible=[];
+ const revisionItems=items=>items.map(({id,revision})=>({id,revision}));
+ async function apply(action,items,metadata){
+  if(!items.length)return;
+  try{await request(endpoint('document-registry'),'PUT',{action,items:revisionItems(items),...(metadata?{metadata}:{})});await load();status.textContent='Обработано документов: '+items.length+'.';}catch(error){showError(error);}
+ }
+ function confirmChange(action,items){
+  const count=items.reduce((sum,item)=>sum+(operationsByDocument.get(item.id)?.length??0),0);
+  if(window.confirm((action==='archive'?'Переместить в архив':'Восстановить')+' документов: '+items.length+'. Связанных операций: '+count+'. Оригиналы и история сохраняются.'))void apply(action,items);
+ }
+ function editMetadata(items){
+  const bulk=items.length>1,form=node('form',null,node('h4',bulk?'Редактирование выбранных документов':'Редактирование реквизитов'),...documentMetadataFields(bulk?{}:items[0],bulk));
+  const save=node('button','Сохранить реквизиты');save.type='submit';
+  form.append(save,button('Отмена',()=>linking.replaceChildren()));
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();if(save.disabled)return;
+   const metadata=Object.fromEntries([...new FormData(form)].filter(([,value])=>!bulk||value!==''));
+   if(!Object.keys(metadata).length)return;
+   save.disabled=true;try{await apply('edit',items,metadata);}finally{save.disabled=false;}
+  });
+  linking.replaceChildren(form);
+ }
+ function replaceOriginal(item){
+  const input=node('input');input.type='file';input.accept=primaryDocumentFormats;input.required=true;
+  const save=node('button','Сохранить новую версию');save.type='submit';
+  const form=node('form',null,node('h4','Замена оригинала'),node('p','Предыдущие версии и исторические привязки сохраняются. Журнал использует первоначальный оригинал, пока отдельная версия не согласована.'),node('label','Новый оригинал',input),save,button('Отмена',()=>linking.replaceChildren()));
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();if(save.disabled||!input.files[0])return;
+   save.disabled=true;
+   try{await uploadPrimaryDocument(input.files[0],endpoint('document'),current.profile.id,{documentId:item.id,expectedVersion:item.version,expectedRevision:item.revision,metadata:{}});await load();status.textContent='Новая версия оригинала сохранена.';}
+   catch(error){showError(error);}finally{save.disabled=false;}
+  });
+  linking.replaceChildren(form);
+ }
+ async function versions(item){
+  try{
+   const {originals,history}=await request(endpoint('document-registry',{id:item.id}));
+   linking.replaceChildren(node('h4','История документа'),table(['Версия файла','Имя оригинала','Дата загрузки','Скачать'],originals.map(row=>[String(row.version),row.fileName,String(row.uploadedAt).slice(0,10),link('Скачать версию '+row.version,fileUrl({...row,id:item.id}))])),
+    table(['Редакция реквизитов','Дата','Название','Вид','Номер','Дата документа','Состояние'],history.map(row=>[String(row.revision),String(row.changedAt).slice(0,10),row.snapshot.title??'',documentKindLabel(row.snapshot.kind),row.snapshot.number??'',row.snapshot.date??'',row.snapshot.archived?'Архив':'Действует'])),button('Закрыть историю',()=>linking.replaceChildren()));
+  }catch(error){showError(error);}
+ }
  function sync(){
-  const count=visible.filter(item=>selected.has(item)).length;
-  pickAll.checked=visible.length>0&&count===visible.length;
-  pickAll.indeterminate=count>0&&count<visible.length;
-  pickAll.disabled=!visible.length;
-  actions.replaceChildren(node('p','Выбрано: '+selected.size),...([...selected].map(item=>link('Скачать '+item.name,fileUrl(item)))));
+  const matches=visible.filter(item=>selected.has(item.id));
+  pickAll.checked=visible.length>0&&matches.length===visible.length;pickAll.indeterminate=matches.length>0&&matches.length<visible.length;pickAll.disabled=!visible.length;
+  actions.replaceChildren(node('span','Выбрано: '+matches.length),...(matches.length?[button('Редактировать выбранные',()=>editMetadata(matches)),button('Удалить выбранные',()=>confirmChange('archive',matches)),button('Снять выбор',()=>{selected.clear();draw();}),...matches.map(item=>link('Скачать '+item.title,fileUrl(item)))]:[]));
+  const archivedMatches=archived.filter(item=>archiveSelected.has(item.id)),all=node('input');all.type='checkbox';all.checked=archived.length>0&&archivedMatches.length===archived.length;all.indeterminate=archivedMatches.length>0&&archivedMatches.length<archived.length;
+  all.addEventListener('change',()=>{for(const item of archived)if(all.checked)archiveSelected.add(item.id);else archiveSelected.delete(item.id);draw();});
+  archiveActions.replaceChildren(node('label',null,all,'Выбрать все архивные документы'),node('span','Выбрано: '+archivedMatches.length),...(archivedMatches.length?[button('Восстановить выбранные',()=>confirmChange('restore',archivedMatches)),button('Снять выбор',()=>{archiveSelected.clear();draw();})]:[]));
+ }
+ function card(item){
+  const set=item.archived?archiveSelected:selected,check=node('input');check.type='checkbox';check.checked=set.has(item.id);
+  check.setAttribute('aria-label','Выбрать '+item.title);check.addEventListener('change',()=>{if(check.checked)set.add(item.id);else set.delete(item.id);sync();});
+  const linked=operationsByDocument.get(item.id),sources=(linked??[]).map(id=>byOperationId.get(id)).filter(op=>op?.documentId===item.id);
+  const one=key=>{const values=[...new Set(sources.map(op=>op[key]).filter(Boolean))];return values.length===1?values[0]:null;};
+  const derivedKind=item.kind||one('primaryDocumentType'),derivedDate=item.date||one('primaryDocumentDate');
+  const label=styled('div','mx-doc-card-title',null,journalReferenceIcon('copy'),node('strong',item.title));
+  const summary=node('summary',null,label,styled('small','mx-document-card-meta',[documentKindLabel(derivedKind),derivedDate?.split('-').reverse().join('.')].filter(Boolean).join(' · ')),
+   styled('small',linked?'mx-doc-linked':'mx-doc-unlinked',linked?'Связанных операций: '+linked.length:'Без привязки'));
+  const details=node('details',null,summary,node('p','Имя оригинала: '+item.fileName),node('p','Номер: '+(item.number||'Не указан')),
+   node('p','Дата: '+(derivedDate||'Не указана')),node('p',item.mime+' · '+numbers.format(item.size??0)+' байт · версия '+item.version),
+   node('p','Дата загрузки: '+(item.uploadedAt?String(item.uploadedAt).slice(0,10):'Не указана')),
+   node('p','SHA-256 '+item.sha256),link('Скачать оригинал',fileUrl(item)),button('История версий',()=>versions(item)));
+  details.open=opened.has(item.id);details.addEventListener('toggle',()=>{if(details.open)opened.add(item.id);else opened.delete(item.id);});
+  if(linked)details.append(button('Открыть связанные операции ('+linked.length+')',()=>openJournalSources(linked)));
+  if(!item.archived){
+   if(linkable.length&&item.version===1)details.append(button('Связать с операцией',()=>chooseOperation(item)));
+   if(sources.some(op=>!op.archived))details.append(button('Снять привязку',()=>chooseOperation(item,true)));
+   details.append(button('Редактировать реквизиты',()=>editMetadata([item])),button('Заменить файл',()=>replaceOriginal(item)));
+  }
+  if(['image/png','image/jpeg'].includes(item.mime)){const image=node('img');Object.assign(image,{src:fileUrl(item,true),alt:item.title,loading:'lazy',width:160});details.append(image);}
+  const controls=styled('div','mx-doc-card-actions',null,...(item.archived?[button('Восстановить документ',()=>confirmChange('restore',[item]))]:[
+   documentRegistryIcon('Изменить документ','pencil',()=>editMetadata([item])),documentRegistryIcon('Архивировать документ','trash',()=>confirmChange('archive',[item]))]));
+  return styled('article','mx-card mx-document-register-card mx-doc-registry-reference',null,node('label',null,check),details,controls);
  }
  function draw(){
   const needle=query.value.trim().toLocaleLowerCase('ru');
-  visible=docs.filter(item=>item.name.toLocaleLowerCase('ru').includes(needle)&&
-   (!mime.value||item.mime===mime.value)&&(!scope.value||(scope.value==='linked')===operationsByDocument.has(item.id)));
-  list.replaceChildren(...visible.map(item=>{
-   const check=node('input');check.type='checkbox';check.checked=selected.has(item);
-   check.addEventListener('change',()=>{if(check.checked)selected.add(item);else selected.delete(item);sync();});
-   const details=node('details',null,node('summary',null,node('strong',item.name)),node('p',item.mime+' · SHA-256 '+item.sha256),
-    link('Скачать оригинал',fileUrl(item)));
-   const linked=operationsByDocument.get(item.id);
-   const sources=(linked??[]).map(id=>byOperationId.get(id)).filter(op=>op?.documentId===item.id);
-   const one=key=>{
-    const values=[...new Set(sources.map(op=>op[key]).filter(Boolean))];
-    return values.length===1?values[0]:null;
-   };
-   const docType=journalDocumentTypes.find(([value])=>value===one('primaryDocumentType'))?.[1];
-   const docDate=one('primaryDocumentDate')?.split('-').reverse().join('.');
-   if(docType||docDate)details.querySelector('summary').append(styled('small','mx-document-card-meta',[docType,docDate].filter(Boolean).join(' · ')));
-
-   if(linked)details.append(button('Открыть связанные операции ('+linked.length+')',()=>openJournalSources(linked)));
-   if(linkable.length&&item.version===1)details.append(button('Связать с операцией',()=>chooseOperation(item)));
-   if(sources.some(op=>!op.archived))details.append(button('Снять привязку',()=>chooseOperation(item,true)));
-   if(['image/png','image/jpeg'].includes(item.mime)){
-    const image=node('img');Object.assign(image,{src:fileUrl(item,true),alt:item.name,loading:'lazy',width:160});details.append(image);
-   }
-   const label=node('label',null,check);
-   check.setAttribute('aria-label','Выбрать '+item.name);
-   details.querySelector('summary').append(styled('small','mx-document-card-meta',
-    (linked?'Связанных операций: '+linked.length:'Без привязки')+' · версия '+item.version));
-   return styled('article','mx-card mx-document-register-card',null,label,details);
-  }));
-  if(!visible.length)list.append(node('p','Документы не найдены.'));
+  visible=docs.filter(item=>[item.title,item.fileName,item.number,item.date,documentKindLabel(item.kind)].some(value=>String(value??'').toLocaleLowerCase('ru').includes(needle))&&
+   (!kind.value||item.kind===kind.value)&&(!mime.value||item.mime===mime.value)&&(!scope.value||(scope.value==='linked')===operationsByDocument.has(item.id)));
+  list.replaceChildren(...(visible.length?visible.map(card):[node('p','Документы не найдены.')]));
+  archiveList.replaceChildren(...(archived.length?archived.map(card):[node('p','Архив пуст.')]));
   sync();
  }
- for(const control of [query,scope,mime])control.addEventListener('input',draw);
- pickAll.addEventListener('change',()=>{for(const item of visible)if(pickAll.checked)selected.add(item);else selected.delete(item);draw();});
+ for(const control of [query,scope,kind,mime])control.addEventListener('input',draw);
+ pickAll.addEventListener('change',()=>{for(const item of visible)if(pickAll.checked)selected.add(item.id);else selected.delete(item.id);draw();});
  draw();
+ const archive=styled('details','mx-doc-archive mx-accounting-archive',null,node('summary',null,journalReferenceIcon('archive'),node('span','Архив удалённых документов ('+archived.length+')')),archiveActions,archiveList);
  return {'Загрузка':[form,...(current.training?[styled('div','mx-pills',null,...[
   ['production.pdf','Накладная PDF'],['contract.pdf','Договор PDF'],['act.tsv','Строки акта TSV']
  ].map(([file,label])=>link(label,endpoint('training-file',{file}))))]:[])],
-  'Реестр документов':[styled('div','mx-grid',null,
+  'Реестр документов':[styled('div','mx-grid mx-doc-stats',null,
    styled('div','mx-card',null,node('p','Всего документов'),node('strong',String(docs.length))),
    styled('div','mx-card',null,node('p','Без привязки к операциям'),node('strong',String(docs.filter(item=>!operationsByDocument.has(item.id)).length)))),
    styled('div','mx-document-add',null,button('＋ Добавить документы',()=>{documentTab='Загрузка';render();})),
-   styled('div','mx-grid',null,node('label','Поиск по имени файла',query),node('label','Связь с журналом',scope),node('label','Формат файла',mime)),
-   node('label',null,pickAll,'Выбрать документы по фильтру'),actions,linking,list]};
+   styled('label','mx-doc-search',null,query),node('label','Вид документа',kind),
+   styled('details','mx-doc-filters',null,node('summary','Дополнительные фильтры'),node('label','Связь с журналом',scope),node('label','Формат файла',mime)),
+   styled('div','mx-doc-selection',null,node('label',null,pickAll,'Выбрать документы по фильтру'),actions),linking,list,archive]};
 }
+
 async function saveOperation(data,duplicateNotice,reasonField){
  const token=++loading;
  try{
@@ -3216,11 +3310,11 @@ function workingAccounting({profile,state},children){
  if(accountSection==='Документы'){
   const content=documentTab==='Договоры'?[contractDocuments()]:primaryDocuments()[documentTab];
   const modes=pills('Подразделы документов',['Загрузка','Реестр документов','Договоры'],documentTab,value=>{documentTab=value;});
-  const count=node('span',' ('+current.documents.length+')');
+  const count=styled('span','mx-doc-count',' ('+registryDocuments().filter(item=>!item.archived).length+')');
   count.setAttribute('aria-hidden','true');
   modes.children[1].append(count);
-  return [...children,node('h3','Документы'),
-   node('p','Храните документы, подтверждающие сведения учёта и исполнение обязательств по РОП. Используйте загруженные документы при заполнении журнала и подготовке отчётности.'),
+  return [...children,styled('div','mx-docs-heading',null,node('h3','Документы'),
+   node('p','Единое хранилище документов, подтверждающих сведения учёта и исполнение обязательств по РОП. Загружайте документы один раз и используйте их при заполнении журнала, расчёте и подготовке отчётности.')),
    modes,
    ...content];
  }

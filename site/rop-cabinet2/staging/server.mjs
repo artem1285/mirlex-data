@@ -25,7 +25,7 @@ import {exportAct762Intake} from '../server/act762-intake-export.mjs';
 import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
-import {changeDocumentRegistry,documentMetadata,documentRegistryHistory,listDocumentRegistry} from '../server/document-registry.mjs';
+import {changeDocumentRegistry,documentMetadata,documentRegistryHistory,listDocumentRegistry,documentHead} from '../server/document-registry.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
 import {savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,saveDeclaredProductionStatement,exportSavedReport} from '../server/report-workflow.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
@@ -428,10 +428,10 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(bytes.length>2*1024*1024)throw blocked('INPUT_TOO_LARGE',413);
     const metadata=data.metadata===undefined?undefined:documentMetadata(data.metadata,{partial:Boolean(data.documentId)});
     if(data.metadata!==undefined&&!metadata||data.documentId!==undefined&&(!metadata||!uuid.test(data.documentId)||!Number.isSafeInteger(data.expectedVersion)||data.expectedVersion<1||!Number.isSafeInteger(data.expectedRevision)||data.expectedRevision<0)||
-       data.separateReason!==undefined&&(typeof data.separateReason!=='string'||!data.separateReason.trim()||data.separateReason.length>250))throw blocked('INVALID_DOCUMENT_METADATA',422);
+       data.uploadToken!==undefined&&!uuid.test(data.uploadToken)||data.separateReason!==undefined&&(typeof data.separateReason!=='string'||!data.separateReason.trim()||data.separateReason.length>250))throw blocked('INVALID_DOCUMENT_METADATA',422);
     const result=await storeActOriginal({pool,session,authorize:documentAuth,bytes,
      request:{organizationId,year,fileName:data.fileName,mimeType:data.mimeType,reuseIdentical:true,
-      ...(metadata?{registry:{metadata,expectedRevision:data.expectedRevision,separateReason:data.separateReason?.trim()}}:{}),
+      ...(metadata?{registry:{metadata,expectedRevision:data.expectedRevision,separateReason:data.separateReason?.trim(),uploadToken:data.uploadToken}}:{}),
       ...(data.documentId?{documentId:data.documentId,expectedVersion:data.expectedVersion}:{})}});
     return reply(res,result.status==='BLOCKED'?result.reason==='DUPLICATE_DOCUMENT'||result.reason==='DOCUMENT_VERSION_CONFLICT'?409:422:201,result);
    }
@@ -447,9 +447,9 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     return res.end(result.bytes);
    }
   }
-  const contracts=async()=> (await pool.query(`select distinct on (contract_id)
+  const contracts=async(includeArchived=false)=> (await pool.query(`select distinct on (contract_id)
     contract_id as id,version,snapshot from mirlex2_contract_revision
-    where organization_id=$1 order by contract_id,version desc`,[organizationId])).rows;
+    where organization_id=$1 order by contract_id,version desc`,[organizationId])).rows.filter(row=>includeArchived||!row.snapshot.archived);
   const contractVersion=async (id,version)=> (await pool.query(`select contract_id as id,version,snapshot
     from mirlex2_contract_revision where organization_id=$1 and contract_id=$2 and version=$3`,
    [organizationId,id,version])).rows[0];
@@ -457,7 +457,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    if(req.method==='GET'){
     const id=url.searchParams.get('id');
-    if(!id)return reply(res,200,{contracts:await contracts()});
+    if(!id)return reply(res,200,{contracts:await contracts(url.searchParams.get('includeArchived')==='1')});
     if(!uuid.test(id))throw blocked('CONTRACT_NOT_FOUND',404);
     const result=await pool.query(`select contract_id as id,version,snapshot,created_at
      from mirlex2_contract_revision where organization_id=$1 and contract_id=$2 order by version desc`,[organizationId,id]);
@@ -466,18 +466,34 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    }
    if(req.method==='PUT'){
     const edit=await body(req);
+    if(['archive','restore'].includes(edit?.action)){
+     if(!uuid.test(edit.id??'')||!Number.isSafeInteger(edit.version)||edit.version<1)throw blocked('INVALID_CONTRACT',422);
+     const previous=(await contracts(true)).find(row=>row.id===edit.id);
+     if(!previous||previous.version!==edit.version||Boolean(previous.snapshot.archived)!==(edit.action==='restore'))throw blocked('STATE_CONFLICT',409);
+     if(edit.action==='archive'&&(state.operations.some(op=>!op.archived&&op.contract?.id===edit.id)||
+        (await pool.query(`select 1 from mirlex2_act_intake where organization_id=$1 and snapshot::text like '%'||$2||'%' limit 1`,[organizationId,edit.id])).rowCount))throw blocked('CONTRACT_HAS_LINKS',409);
+     const result=await pool.query(`insert into mirlex2_contract_revision(organization_id,contract_id,version,snapshot)
+      values($1,$2,$3,$4::jsonb) on conflict do nothing returning contract_id as id,version,snapshot`,
+      [organizationId,edit.id,edit.version+1,JSON.stringify({...previous.snapshot,archived:edit.action==='archive'})]);
+     if(!result.rowCount)throw blocked('STATE_CONFLICT',409);
+     return reply(res,200,result.rows[0]);
+    }
     const snapshot=contractSnapshot(edit);
     if(!snapshot||!Number.isSafeInteger(edit.version)||edit.version<0||edit.version>=2147483647||
        (edit.id==null?edit.version!==0:!uuid.test(edit.id)||edit.version===0))throw blocked('INVALID_CONTRACT',422);
     const id=edit.id??randomUUID();
     const previous=edit.id!=null?await contractVersion(id,edit.version):null;
     if(edit.id!=null&&!previous)throw blocked('CONTRACT_NOT_FOUND',404);
+    if(previous?.snapshot.archived)throw blocked('CONTRACT_ARCHIVED',422);
     if(edit.documentId===undefined&&previous?.snapshot.original)snapshot.original=previous.snapshot.original;
     if(edit.documentId){
+     const documentVersion=edit.documentVersion??1;
+     const document=await documentHead(pool,organizationId,year,edit.documentId);
+     if(!document||document.snapshot.archived||!Number.isSafeInteger(documentVersion)||documentVersion<1)throw blocked('DOCUMENT_NOT_FOUND',404);
      const result=await readActOriginal({pool,session,authorize:documentAuth,
-      request:{organizationId,year,documentId:edit.documentId,version:1}});
+      request:{organizationId,year,documentId:edit.documentId,version:documentVersion}});
      if(result.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
-     snapshot.original={id:result.original.documentId,version:1,year,sha256:result.original.sha256};
+     snapshot.original={id:result.original.documentId,version:documentVersion,year,sha256:result.original.sha256};
     }
     snapshot.reviewStatus=snapshot.original?'TECHNICAL_CHECK_PASSED':'ORIGINAL_REQUIRED';
     const result=await pool.query(`insert into mirlex2_contract_revision(organization_id,contract_id,version,snapshot)
@@ -595,6 +611,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     }
    }
    if(edit.archive!==true&&edit.documentId){
+    const registryHead=await documentHead(pool,organizationId,year,edit.documentId);
+    if(registryHead?.snapshot.archived&&existing?.documentId!==edit.documentId)throw blocked('DOCUMENT_ARCHIVED',422);
     const doc=await readActOriginal({pool,session,authorize:documentAuth,
      request:{organizationId,year,documentId:edit.documentId,version:1}});
     if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
@@ -642,6 +660,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      throw blocked('CONTRACT_NOT_FOUND',404);
     const contract=await contractVersion(edit.contractId,edit.contractVersion);
     if(!contract)throw blocked('CONTRACT_NOT_FOUND',404);
+    if(!(existing?.contract?.id===contract.id&&existing.contract.version===contract.version)&&
+       !(await contracts()).some(row=>row.id===contract.id))throw blocked('CONTRACT_ARCHIVED',422);
     if(op.date<contract.snapshot.start||op.date>contract.snapshot.end)throw blocked('CONTRACT_PERIOD_CONFLICT',422);
     op.contract={id:contract.id,version:contract.version};
    }
@@ -864,7 +884,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
    return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
-    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],contractRegistry:working?await contracts(true):[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
   }

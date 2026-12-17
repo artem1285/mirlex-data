@@ -38,6 +38,15 @@ export async function storeActOriginal({pool,session,request,bytes,authorize}={}
   const registry=request.registry;
   if(registry&&request.documentId===undefined){
    await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify([s.organizationId,s.year,'document-registry'])]);
+   if(registry.uploadToken){
+    const same=await c.query(`select o.organization_id,o.report_year,o.document_id,o.version,o.file_name,o.mime_type,o.sha256
+     from mirlex2_document_registry d join mirlex2_act_original o on (o.organization_id,o.report_year,o.document_id,o.version)=(d.organization_id,d.report_year,d.document_id,d.original_version)
+     where d.organization_id=$1 and d.report_year=$2 and d.snapshot->>'uploadToken'=$3 order by d.revision limit 1`,[s.organizationId,s.year,registry.uploadToken]);
+    if(same.rowCount){
+     if(same.rows[0].sha256!==digest)return deny('DOCUMENT_VERSION_CONFLICT');
+     return {status:'STAGING_ORIGINAL_STORED',original:metadata(same.rows[0]),reused:true,officialReportAllowed:false,canFileWithAuthority:false};
+    }
+   }
    const duplicates=await registryDuplicate(c,s.organizationId,s.year,digest,registry.metadata);
    if(duplicates.length&&!registry.separateReason)return {...deny('DUPLICATE_DOCUMENT'),existingIds:duplicates};
   }
@@ -59,7 +68,7 @@ export async function storeActOriginal({pool,session,request,bytes,authorize}={}
   if(registry&&request.documentId!==undefined&&(!previous||previous.snapshot.archived||previous.revision!==registry.expectedRevision))return deny('DOCUMENT_VERSION_CONFLICT');
   if(await authorize(c,s)!==true)return deny('FORBIDDEN');
   const q=await c.query('insert into mirlex2_act_original(organization_id,report_year,document_id,version,file_name,mime_type,sha256,content,created_by) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning organization_id,report_year,document_id,version,file_name,mime_type,sha256',[s.organizationId,s.year,documentId,current+1,fileName,mime,digest,content,s.subjectId]);
-  if(registry)await appendDocumentMetadata(c,s.organizationId,s.year,documentId,current+1,(previous?.revision??0)+1,{...previous?.snapshot,...registry.metadata,...(registry.separateReason?{separateReason:registry.separateReason}:{})});
+  if(registry)await appendDocumentMetadata(c,s.organizationId,s.year,documentId,current+1,(previous?.revision??0)+1,{...previous?.snapshot,...registry.metadata,...(registry.separateReason?{separateReason:registry.separateReason}:{}),...(registry.uploadToken?{uploadToken:registry.uploadToken}:{})});
   return {status:'STAGING_ORIGINAL_STORED',original:metadata(q.rows[0]),officialReportAllowed:false,canFileWithAuthority:false};
  });}catch{return deny('DOCUMENT_STORAGE_FAILED');}
 }
