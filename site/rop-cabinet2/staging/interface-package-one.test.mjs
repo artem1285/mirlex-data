@@ -268,9 +268,14 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
    await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({sourceLine:'1'});
+  const lineSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&
+   new URL(response.url()).pathname==='/api/operation');
   await button('Сохранить операцию').click();
-  await page.getByText('Операция сохранена.').waitFor();
+  assert.equal((await lineSaved).status(),200);
+  await area.locator('.mx-journal-editor').waitFor({state:'detached'});
+  assert.equal((await state()).state.operations.find(op=>op.id===operation.id).sourceLine,'1');
   await button('Ручной ввод').click();
+  await area.locator('input[name=code]').waitFor();
   if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
    await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({...production,sourceLine:'1'});
