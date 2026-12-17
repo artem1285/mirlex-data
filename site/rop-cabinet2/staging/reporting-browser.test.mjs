@@ -1,3 +1,4 @@
+import {checkSupply} from './check-supply.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFile} from 'node:fs/promises';
@@ -50,7 +51,7 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
  const cookie=(await page.context().cookies()).find(item=>item.name==='mirlex_demo');
  assert.ok(cookie?.value);
- async function entry(type,{date='2026-03-04',quantity='1200',reference='Источник '+type,original}={}){
+ async function entry(type,{date='2026-03-04',quantity='1200',reference='Источник '+type,original,supply=false}={}){
   const add=area.getByRole('button',{name:/^＋ Добавить(?: платёж| операцию)?$/});
   await (await add.count()?add:button('Ручной ввод')).click();
   await area.locator('select[name=type]').selectOption(type);
@@ -62,6 +63,7 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
   const response=await waiting;
   assert.equal(response.status(),200,await response.text());
   if(['payment','export'].includes(type))await area.locator('.mx-registry-entry').filter({hasText:reference}).waitFor();
+  else if(supply)await checkSupply(area,type,date,reference);
   else await area.getByText(date+' · '+reference,{exact:true}).waitFor();
   return (await response.json()).state.operations.find(op=>op.reference===reference);
  }
@@ -256,11 +258,11 @@ test('Mixed browser organization exports reviewed applications, release security
   await app.page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
   const doc=(await app.state()).documents[0];
   await tab('Поставки');
-  const production=await app.entry('production',{original:doc.id});
-  await app.entry('packaging');
-  await app.entry('eaeu');
-  const imported=await app.entry('nonEaeu');
-  const release=await app.entry('nonEaeu',{date:'2026-12-29',reference:'Довыпускная ДТ 29',quantity:'1200'});
+  const production=await app.entry('production',{supply:true,original:doc.id});
+  await app.entry('packaging',{supply:true});
+  await app.entry('eaeu',{supply:true});
+  const imported=await app.entry('nonEaeu',{supply:true});
+  const release=await app.entry('nonEaeu',{supply:true,date:'2026-12-29',reference:'Довыпускная ДТ 29',quantity:'1200'});
   await tab('Экспорт');
   const exported=await app.entry('export',{quantity:'100',original:doc.id});
   await tab('Вторсырьё');
