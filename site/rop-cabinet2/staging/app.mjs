@@ -328,7 +328,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
  syncPartyType();
  const searchMode=button('Поиск организации',()=>setMode('search'));
  const manualMode=button('Ручной ввод',()=>setMode('manual'));
- const cardMode=button('Карточка Word',()=>setMode('word'));
+ const cardMode=button('Карточка Word',()=>{if(mode==='manual'&&visible.word)drafts.word=snapshot();setMode('word');});
  const manualNotice=styled('div','mx-org-word-notice');
  heading.after(manualNotice);
  const card=filePreview('Карточка предприятия Word','.doc,.docx','organization-card',({fields:values,warnings},output)=>{
