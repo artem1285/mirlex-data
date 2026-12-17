@@ -108,7 +108,7 @@ const labels={
  inn:'инн налогоплательщика|идентификационный номер налогоплательщика(?: \\(инн\\))?|инн',kpp:'код причины постановки на уч[её]т(?: \\(кпп\\))?|кпп',ogrn:'огрн\\s*/\\s*огрнип|основной государственный регистрационный номер(?: \\(огрн\\))?|огрнип|огрн',address:'адрес \\(место нахождения\\)|адрес места жительства|юридический адрес(?: организации)?|адрес места нахождения|юр\\.?\\s*адрес',
  preparerName:'ответственный за отч[её]тность',legalForm:'организационно-правовая форма',
  registrationDocument:'регистрационный документ',okved:'основной оквэд|код оквэд|оквэд',okpo:'окпо',okato:'окато',oktmo:'октмо',
- phone:'номер контактного телефона|номер телефона|контактный телефон|телефон(?: / факс)?|тел\\.?',email:'адрес электронной почты|электронная почта|e-mail|email|эл\\. почта',preparerPosition:'должность составителя'
+ phone:'конт\\.?\\s*лицо\\s*:\\s*тел\\.?|номер контактного телефона|номер телефона|контактный телефон|телефон(?: / факс)?|тел\\.?',email:'адрес электронной почты|электронная почта|e-mail|email|эл\\. почта',preparerPosition:'должность составителя'
 };
 const labelPattern=new RegExp('^('+Object.values(labels).join('|')+')(?:\\s*[:=–—]\\s*|\\s+|$)(.*)$','iu');
 const fieldsByLabel=Object.entries(labels).map(([key,pattern])=>[key,new RegExp('^(?:'+pattern+')$','iu')]);
@@ -130,13 +130,18 @@ export function recognizeOrganizationText(text){
    warnings[key]='В документе указаны разные значения.';
   }else fields[key]=value;
  }
- let inBank=false;
+ let inBank=false,inferredLegalForm;
  for(const [rowIndex,row] of rows.entries()){
   for(const [index,cell] of row.entries()){
    if(partyHeading.test(cell)){inBank=false;continue;}
    if(bankHeading.test(cell)){inBank=true;break;}
    // Unlabelled identities in a bank block remain bank data. An explicit
    // organization-only label can still be recovered without opening the block.
+   if(inBank){
+    const own=/^(ИНН|КПП|ОГРН|ОГРНИП)\s*[:=–—]\s*(\w+)$/iu.exec(cell);
+    const key=own&&({инн:'inn',кпп:'kpp',огрн:'ogrn',огрнип:'ogrn'}[own[1].toLowerCase()]);
+    if(key&&fields[key]===own[2]){inBank=false;continue;}
+   }
    if(inBank&&!/^(?:основной оквэд|код оквэд|оквэд|ответственный за отч[её]тность|должность составителя)(?:\s|[:=–—]|$)/iu.test(cell))continue;
    const pair=/^ИНН\s*[/\\]\s*КПП(?:\s*[:=–—]\s*|\s+|$)/iu.exec(cell);
    if(pair){
@@ -152,13 +157,20 @@ export function recognizeOrganizationText(text){
    let value=match[2].trim();
    if(!value&&next&&!labelPattern.test(next)&&!bankHeading.test(next)&&!partyHeading.test(next)&&!shortName.test(next))value=next;
    if(key==='name'){
+    value=value.replace(/^\(в соответствии с учредительными документами\)\s*[:=–—]?\s*/iu,'');
     const [full,short]=value.split(shortName,2);
     value=full.replace(/[;,]\s*$/u,'').trim();
-    if(short)add('shortName',short.trim());
+    const combined=/\s+\(((?:ООО|АО|ПАО|НАО|ЗАО|ОАО|ГУП|МУП)\s+[^\n]+)\)$/iu.exec(value);
+    const tidyName=name=>name.replace(/"\s+([^"]*?)\s*"/gu,'"$1"').replace(/\s+"/gu,' "').trim();
+    if(combined){value=value.slice(0,combined.index).trim();add('shortName',tidyName(combined[1]));}
+    if(short)add('shortName',tidyName(short));
+    const form=/^(Общество с ограниченной ответственностью|Публичное акционерное общество|Непубличное акционерное общество|Акционерное общество)(?=\s|$)/iu.exec(value);
+    if(form)inferredLegalForm=form[1];
    }
    add(key,value);
   }
  }
+ if(!fields.legalForm&&!conflicts.has('legalForm')&&inferredLegalForm)add('legalForm',inferredLegalForm);
  const validation={...fields};
  // Validate an isolated ОГРНИП even when the document omits ИНН.
  if(!validation.inn&&validation.ogrn?.length===15)validation.inn='000000000000';
