@@ -74,7 +74,9 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   };
   await uploadWord();
   assert.equal(await field('name').inputValue(),'ООО Двоичный Word');
+  assert.equal(await button('Ручной ввод').getAttribute('aria-pressed'),'true');
   await field('name').fill('ООО Введённое вручную');
+  await button('Карточка Word').click();
   await word.setInputFiles(organizationDocx('0199AB002'));
   await checkIntakeWidths(page,word);
   const conflict=page.waitForEvent('dialog');
@@ -596,6 +598,7 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   await button('Карточка Word').click();
   const file=area.getByLabel('Карточка предприятия Word');
   const importCard=async document=>{
+   await button('Карточка Word').click();
    await file.setInputFiles(document);
    await button('Загрузить карточку').click();
    await area.getByText('Реквизиты подставлены.',{exact:false}).waitFor();
@@ -607,6 +610,8 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   assert.equal(await field('preparerName').getAttribute('aria-invalid'),'true');
   await area.locator('#organization-error-preparerName').getByText(/Заполните поле/).waitFor();
   assert.equal((await readState()).state.visited,false);
+  assert.equal(await button('Ручной ввод').getAttribute('aria-pressed'),'true');
+  await button('Карточка Word').click();
   await button('Удалить файл').click();
   assert.equal(await file.inputValue(),'');
   assert.equal(await field('name').inputValue(),'ООО Карточка Word');
@@ -618,7 +623,6 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   await button('Очистить поля').click();
   assert.equal(await field('name').inputValue(),'');
   assert.equal(await field('inn').inputValue(),'');
-  assert.equal(await file.inputValue(),'');
   await importCard(docx);
   assert.equal(await field('name').inputValue(),'ООО Карточка Word');
   assert.equal(await field('address').inputValue(),'Испытательный адрес');
@@ -652,9 +656,13 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   await importCard(docx);
   assert.equal(await field('preparerName').inputValue(),'Эколог');
   await area.locator('#organization-error-name').getByText(/отличается/).waitFor();
+  await button('Карточка Word').click();
   await file.setInputFiles(organizationDocx('0199AB002'));
   await button('Загрузить карточку').click();
   await area.getByText('Карточка не подставлена.',{exact:false}).waitFor();
+  const discrepancy=area.getByRole('table');
+  await discrepancy.getByText('0199AB001',{exact:true}).waitFor();
+  await discrepancy.getByText('0199AB002',{exact:true}).waitFor();
   assert.equal(await field('name').inputValue(),'ООО Карточка Word');
   assert.deepEqual((await readState()).state,persisted.state);
   const linked=await page.evaluate(async()=>{
