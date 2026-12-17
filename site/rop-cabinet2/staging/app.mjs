@@ -3233,13 +3233,16 @@ function specializedOverview(scope,operations){
  const card=(title,value)=>styled('article','mx-card',null,node('p',title),node('strong',value));
  const grid=(...cards)=>styled('div','mx-grid',null,...cards);
  const active=operations.filter(op=>!op.archived);
- const packaging=op=>op.type==='packaging'||Boolean(op.packagingMark||op.code.includes('/'));
+ const packaging=op=>op.type==='packaging'||Boolean(op.packagingGroup||op.packagingMaterial||op.packagingMark||op.code.includes('/'));
  const sum=rows=>rows.reduce((total,row)=>total+Number(row.quantity),0);
  if(scope==='supply'){
   const total=card('Всего операций',String(active.filter(op=>!op.packagingParentId).length));
   total.classList.add('mx-supply-total');
-  return grid(total,card('Масса товаров',kg(sum(active.filter(op=>!packaging(op))))),
+  const overview=grid(total,card('Масса товаров',kg(sum(active.filter(op=>!packaging(op))))),
    card('Масса упаковки',kg(sum(active.filter(packaging)))));
+  overview.classList.add('mx-supply-overview');
+  if(active.some(op=>!packaging(op)&&op.packagingStatus!=='none'&&!active.some(child=>child.packagingParentId===op.id)))overview.lastElementChild.append(node('small','По части операций сведения об упаковке отсутствуют.'));
+  return overview;
  }
  if(scope==='payment'){
   const approved=new Set(current.confirmedPaymentIds??[]);
@@ -3605,7 +3608,7 @@ function workingAccounting({profile,state},children){
    for(const op of entries)if(selectVisible.checked)selection.add(op.id);else selection.delete(op.id);
    draw();
   });
-  target.replaceChildren(node('label',null,selectVisible,target===archiveBulk?'Выбрать все архивные записи':'Выбрать видимые операции'),
+  target.replaceChildren(node('label',null,selectVisible,target===archiveBulk?'Выбрать все архивные записи':supplyRegistry?'Выбрать все':'Выбрать видимые операции'),
    node('span','Выбрано: '+selected.length),
    ...((hasSeparateArchive||!specialized)&&selected.length?[button('Снять выбор',()=>{for(const entry of entries)selection.delete(entry.id);draw();})]:[]),
    ...((!specialized||supplyRegistry)&&active.length?[button('Редактировать выбранные',()=>editSelectedRequisites(active))]:[]),
@@ -3847,9 +3850,11 @@ function workingAccounting({profile,state},children){
    }else if(supplyRegistry&&!entry.archived){
     const packaging=entry.type==='packaging'||entry.packagingGroup||entry.packagingMaterial||entry.packagingMark||entry.code.includes('/');
     const linkedMass=childIds.reduce((mass,id)=>mass+BigInt(sources.get(id).quantity),0n);
-    const summary=node('summary',null,node('strong',entry.name),node('small',operationLabels[entry.type]),
-     node('small',entry.date+' · '+entry.reference),
-     node('span','Товары: '+kg(packaging?0:entry.quantity)+' · Упаковка: '+kg(packaging?entry.quantity:String(linkedMass))));
+    const packageLabel=packaging?kg(entry.quantity):childIds.length?kg(String(linkedMass)):entry.packagingStatus==='none'?'Без упаковки':'Не указана';
+    const summary=node('summary',null,node('strong',entry.name),
+     node('small',entry.date.split('-').reverse().join('.')+' · '+operationLabels[entry.type]),
+     node('span','Товары: '+kg(packaging?0:entry.quantity)+' · Упаковка: '+packageLabel));
+    card.append(node('p','Код продукции: '+entry.code),node('p','Первичный документ: '+entry.reference));
     const details=node('details',null,summary,card);
     details.open=openEntries.has(entry.id);
     details.addEventListener('toggle',()=>{if(details.open)openEntries.add(entry.id);else openEntries.delete(entry.id);});
@@ -3858,10 +3863,11 @@ function workingAccounting({profile,state},children){
      if(control.tagName!=='BUTTON')continue;
      control.setAttribute('aria-label',control.textContent);
      control.title=control.textContent;
-     control.classList.add(control.textContent==='Изменить'?'mx-supply-edit':'mx-registry-delete');
-     control.textContent='';
+     const caption=control.textContent;
+     control.classList.add('mx-jrn-card-icon');
+     control.replaceChildren(journalReferenceIcon(caption==='Изменить'?'pencil':'archive'),styled('span','mx-jrn-visually-hidden',caption));
     }
-    target.append(styled('article','mx-card mx-registry-entry',null,details,styled('div','mx-pills mx-registry-actions',null,...controls)));
+    target.append(styled('article','mx-card mx-registry-entry mx-supply-entry',null,details,styled('div','mx-pills mx-registry-actions',null,...controls)));
    }else target.append(card);
   }
  };
@@ -3878,8 +3884,8 @@ function workingAccounting({profile,state},children){
    ['','Все платежи'],['confirmed','Подтверждённые платежи'],['unconfirmed','Требуют проверки']
   ],filters.paymentStatus??''):null;
   if(paymentStatus)paymentStatus.addEventListener('change',()=>{filters.paymentStatus=paymentStatus.value;draw();});
-  const fromField=!specialized?journalDate('Дата с','journal-from',filters.from,false,accountSection==='Журнал'):null;
-  const toField=!specialized?journalDate('Дата по','journal-to',filters.to,false,accountSection==='Журнал'):null;
+  const fromField=!specialized||supplyRegistry?journalDate('Дата с','journal-from',filters.from,false,true):null;
+  const toField=!specialized||supplyRegistry?journalDate('Дата по','journal-to',filters.to,false,true):null;
   const from=fromField?.querySelector('input')??node('input');
   const to=toField?.querySelector('input')??node('input');
   const archived=node('input');
@@ -3905,9 +3911,9 @@ function workingAccounting({profile,state},children){
      importControl.setAttribute('aria-expanded',String(!paymentImport.hidden));
     });
     if(paymentImport){paymentImport.hidden=true;importControl.setAttribute('aria-expanded','false');}
-    children.push(styled('div','mx-pills',null,add,importControl,download),...(paymentImport?[paymentImport]:[]));
+    children.push(styled('div',supplyRegistry?'mx-pills mx-supply-toolbar':'mx-pills',null,add,importControl,download),...(paymentImport?[paymentImport]:[]));
     children.push(node('details',null,node('summary','Дополнительные фильтры'),node('label','Сортировка',order),
-     styled('div','mx-grid',null,node('label','Дата с',from),node('label','Дата по',to))));
+     styled('div',supplyRegistry?'mx-grid mx-journal-reference':'mx-grid',null,fromField??node('label','Дата с',from),toField??node('label','Дата по',to))));
    }else children.push(node('label','Сортировка',order),download);
   }
   const searchLabel=paymentRegistry?'Поиск по номеру платёжного поручения':
@@ -3920,7 +3926,7 @@ function workingAccounting({profile,state},children){
    paymentStatus?paymentStatus:exportRegistry||supplyRegistry?type:node('label','Вид операции',type),...(!hasSeparateArchive?[styled('div','mx-grid',null,fromField??node('label','Дата с',from),toField??node('label','Дата по',to)),
     node('label',null,archived,'Показать архивные операции')]:[])));
   if(!specialized&&accountSection==='Журнал')children.at(-1).classList.add('mx-jrn-saved-filters');
-  if(hasSeparateArchive)children.push(bulk);
+  if(hasSeparateArchive){if(supplyRegistry)bulk.classList.add('mx-supply-selection');children.push(bulk);}
  }
  draw();
  children.push(editor,list,...(archive?[archive]:[]));
