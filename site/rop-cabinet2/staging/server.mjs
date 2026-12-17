@@ -25,6 +25,7 @@ import {exportAct762Intake} from '../server/act762-intake-export.mjs';
 import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
+import {changeDocumentRegistry,documentMetadata,documentRegistryHistory,listDocumentRegistry} from '../server/document-registry.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
 import {savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,saveDeclaredProductionStatement,exportSavedReport} from '../server/report-workflow.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
@@ -48,6 +49,7 @@ if((await pool.query('select current_database() as name')).rows[0].name!=='mirle
 await pool.query(await readFile(new URL('../server/report-revisions.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('../server/act-originals.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('./work-schema.sql',import.meta.url),'utf8'));
+await pool.query(await readFile(new URL('./document-registry.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('./accounting-nomenclature.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('./accounting-nomenclature-details.sql',import.meta.url),'utf8'));
 await pool.query(await readFile(new URL('../server/pp1990-750-accounting.sql',import.meta.url),'utf8'));
@@ -407,6 +409,15 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(count!==rows.length)throw blocked('STATE_CONFLICT',409);
    return reply(res,200,{count});
   }
+  if(working&&url.pathname==='/api/document-registry'){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   if(req.method==='GET'){
+    if(await documentAuth(null,{organizationId,year,subjectId:session.subjectId,permission:'rop:document:read'})!==true)throw blocked('FORBIDDEN',403);
+    const id=url.searchParams.get('id');
+    return reply(res,200,id?await documentRegistryHistory(pool,organizationId,year,id):{documents:await listDocumentRegistry(pool,organizationId,year)});
+   }
+   if(req.method==='PUT')return reply(res,200,await changeDocumentRegistry({pool,organizationId,year,edit:await body(req,512*1024),authorize:documentAuth,session}));
+  }
   if(working&&url.pathname==='/api/document'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    if(req.method==='POST'){
@@ -415,9 +426,14 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
        !/^[A-Za-z0-9+/]+={0,2}$/.test(data.file))throw blocked('INVALID_INPUT');
     const bytes=Buffer.from(data.file,'base64');
     if(bytes.length>2*1024*1024)throw blocked('INPUT_TOO_LARGE',413);
+    const metadata=data.metadata===undefined?undefined:documentMetadata(data.metadata,{partial:Boolean(data.documentId)});
+    if(data.metadata!==undefined&&!metadata||data.documentId!==undefined&&(!metadata||!uuid.test(data.documentId)||!Number.isSafeInteger(data.expectedVersion)||data.expectedVersion<1||!Number.isSafeInteger(data.expectedRevision)||data.expectedRevision<0)||
+       data.separateReason!==undefined&&(typeof data.separateReason!=='string'||!data.separateReason.trim()||data.separateReason.length>250))throw blocked('INVALID_DOCUMENT_METADATA',422);
     const result=await storeActOriginal({pool,session,authorize:documentAuth,bytes,
-     request:{organizationId,year,fileName:data.fileName,mimeType:data.mimeType,reuseIdentical:true}});
-    return reply(res,result.status==='BLOCKED'?422:201,result);
+     request:{organizationId,year,fileName:data.fileName,mimeType:data.mimeType,reuseIdentical:true,
+      ...(metadata?{registry:{metadata,expectedRevision:data.expectedRevision,separateReason:data.separateReason?.trim()}}:{}),
+      ...(data.documentId?{documentId:data.documentId,expectedVersion:data.expectedVersion}:{})}});
+    return reply(res,result.status==='BLOCKED'?result.reason==='DUPLICATE_DOCUMENT'||result.reason==='DOCUMENT_VERSION_CONFLICT'?409:422:201,result);
    }
    if(req.method==='GET'){
     const result=await readActOriginal({pool,session,authorize:documentAuth,
@@ -839,12 +855,14 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const {rows:history}=await pool.query(`select report_id,version,created_at,
     case when split_part(report_id,':',1) in ('PP741_APP2','PP1990_APP2') then body#>>'{journalSources,0,reference}' end as shipment_reference
     from mirlex2_report_revision where organization_id=$1 and report_year=$2 order by created_at desc,version desc`,[organizationId,year]);
+   const documentRegistry=working?await listDocumentRegistry(pool,organizationId,year):[];
+   const archivedDocuments=new Set(documentRegistry.filter(item=>item.archived).map(item=>item.id));
    const documents=working?(await pool.query(`select document_id as id,file_name as name,mime_type as mime,version,sha256
-    from mirlex2_act_original where organization_id=$1 and report_year=$2 order by created_at desc`,[organizationId,year])).rows:[];
+    from mirlex2_act_original where organization_id=$1 and report_year=$2 order by (version=1) desc,created_at desc`,[organizationId,year])).rows.filter(item=>!archivedDocuments.has(item.id)):[];
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
    const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
+   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
