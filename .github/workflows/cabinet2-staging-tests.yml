@@ -28,6 +28,19 @@ jobs:
       - name: Verify the isolated cabinet HTTPS route renderer
         run: python3 site/rop-cabinet2/staging/configure-https-route.test.py
 
+  updater-integration:
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test server updater in disposable PostgreSQL container
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" node:24-bookworm bash -ec '
+            apt-get update -qq
+            apt-get install -y -qq postgresql postgresql-client iproute2 util-linux git curl >/dev/null
+            bash /src/site/rop-cabinet2/staging/update-adminvps.test.sh
+          '
+
   postgres-integration:
     if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
