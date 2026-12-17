@@ -7,6 +7,8 @@ source_repo=$(cd "$(dirname "$0")/../../.." && pwd -P)
 stage=site/rop-cabinet2/staging
 migration=$stage/accounting-nomenclature.sql
 details_migration=$stage/accounting-nomenclature-details.sql
+registry_migration=$stage/document-registry.sql
+audit=$stage/acceptance/AUDIT-PP2414-GROUP40.sql
 test_root=$(mktemp -d)
 chmod 755 "$test_root"
 export TEST_ROOT="$test_root" TEST_PORT=3116
@@ -51,10 +53,13 @@ git config user.name Tester
 git config user.email test@example.invalid
 cp "$migration" "$test_root/migration.sql"
 cp "$details_migration" "$test_root/details-migration.sql"
+cp "$registry_migration" "$test_root/registry-migration.sql"
+cp "$audit" "$test_root/audit.sql"
 cp "$stage/server.mjs" "$test_root/server.mjs"
 sed -i "/readFile(new URL('.\/accounting-nomenclature.sql'/d" "$stage/server.mjs"
 sed -i "/accounting-nomenclature-details.sql/d" "$stage/server.mjs"
-git rm -q "$migration" "$details_migration"
+sed -i "/readFile(new URL('.\/document-registry.sql'/d" "$stage/server.mjs"
+git rm -q "$migration" "$details_migration" "$registry_migration" "$audit"
 git commit -qam 'Earlier staging version'
 branch=codex/cabinet2-browser-integration
 git branch -f "$branch" HEAD
@@ -66,6 +71,8 @@ git -C "$TEST_CHECKOUT" remote set-url origin https://github.com/artem1285/mirle
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.file://$test_root/upstream.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/artem1285/mirlex-data.git
 cp "$test_root/migration.sql" "$migration"
 cp "$test_root/details-migration.sql" "$details_migration"
+cp "$test_root/registry-migration.sql" "$registry_migration"
+cp "$test_root/audit.sql" "$audit"
 cp "$test_root/server.mjs" "$stage/server.mjs"
 printf '\n' >> "$stage/package-lock.json"
 printf 'export {};\n' > "$stage/new-release.mjs"
@@ -132,6 +139,7 @@ data_before=$(snapshot mirlex_cabinet2_test)
 baseline=$(git rev-parse HEAD)
 umask 077
 bash "$test_root/updater" --check "$target"
+[[ $(stage_sql -c "select to_regclass('cabinet2_staging.mirlex2_document_registry') is null") == t ]]
 [[ $(git rev-parse HEAD) == "$baseline" && ! -s $test_root/actions ]]
 if git cat-file -e "$target^{commit}" 2>/dev/null; then exit 34; fi
 touch dirty
@@ -158,6 +166,7 @@ lock=$(git rev-parse --absolute-git-dir)/mirlex-cab2-update.lock
 operator "$target" "$target"
 [[ $(git rev-parse HEAD) == "$target" && $(cat "$test_root/actions") == restart ]]
 runuser -u mirlex_cab2_stage -- test -r "$stage/new-release.mjs"
+[[ $(stage_sql -c "select to_regclass('cabinet2_staging.mirlex2_document_registry') is not null") == t ]]
 backup=$(find "$test_root" -name staging.dump -print -quit)
 [[ -s $backup && $(stat -c '%a' "$backup") == 600 ]]
 if grep -qw public < <(pg_restore --list "$backup"); then exit 35; fi
