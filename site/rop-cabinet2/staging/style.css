@@ -904,3 +904,28 @@
  #mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details > summary::after {inset-inline-end:10px}
  #mirlex-cabinet2 .mx-supply-entry:has(> details[open]) > .mx-registry-actions {inset-inline-end:24px}
 }
+
+/* Utilization — reference 16, 25–27; no shared journal styling changes. */
+#mirlex-cabinet2 .mx-utilization-method {border:1px solid #dedede;border-radius:8px;padding:12px;margin:0;min-width:0}
+#mirlex-cabinet2 .mx-utilization-method > legend {font-weight:600;font-size:15px}
+#mirlex-cabinet2 .mx-utilization-method > p {font-size:13px;color:#666;margin:0 0 12px}
+#mirlex-cabinet2 .mx-utilization-method > .mx-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#mirlex-cabinet2 .mx-utilization-method .mx-act-method {min-width:0;gap:10px;align-items:flex-start}
+#mirlex-cabinet2 .mx-utilization-method .mx-act-method > span {min-width:0;display:grid;gap:5px}
+#mirlex-cabinet2 .mx-utilization-method .mx-act-method strong {font-size:14px;line-height:1.5}
+#mirlex-cabinet2 .mx-utilization-method .mx-act-method small {font-size:13px;color:#666}
+#mirlex-cabinet2 .mx-utilization-method > small {display:block;color:#666;margin-top:12px}
+#mirlex-cabinet2 .mx-utilization-drop {display:grid;justify-items:center;gap:10px;min-width:0}
+#mirlex-cabinet2 .mx-utilization-drop > svg {width:30px;height:30px;color:var(--mx-accent,#3cb371);margin-bottom:6px}
+#mirlex-cabinet2 .mx-utilization-drop > small {color:#666}
+#mirlex-cabinet2 .mx-utilization-overview {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#mirlex-cabinet2 .mx-utilization-overview > .mx-card {padding:12px;margin:0;min-width:0;border-radius:8px}
+#mirlex-cabinet2 .mx-utilization-overview > .mx-card > p {color:#666;font-size:13px;margin:0 0 8px}
+#mirlex-cabinet2 .mx-utilization-overview > .mx-card > strong {font-size:18px;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-utilization-empty {display:grid;justify-items:center;gap:7px;padding:24px 8px;text-align:center}
+#mirlex-cabinet2 .mx-utilization-empty > svg {width:24px;height:24px;color:#666}
+#mirlex-cabinet2 .mx-utilization-empty > small {color:#666}
+@media(max-width:480px){
+ #mirlex-cabinet2 .mx-utilization-method > .mx-grid {grid-template-columns:minmax(0,1fr)}
+ #mirlex-cabinet2 .mx-utilization-overview > .mx-card {padding:9px}
+}
