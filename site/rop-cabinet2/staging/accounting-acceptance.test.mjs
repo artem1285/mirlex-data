@@ -816,6 +816,60 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   },a.id);
   assert.equal(denied,404);await foreign.page.close();
   assert.equal((await state()).state.operations.length,2);
+  // Reuse and unlink a restored contract through its own card.
+  const contractCard=area.locator('.mx-doc-contract-card').filter({hasText:'Д-2026'});
+  await contractCard.locator('summary').click();
+  await button('Связать договор с операцией',contractCard).click();
+  await area.locator('select[name=contractOperation]').selectOption(historical.id);
+  await button('Открыть операцию для привязки договора').click();
+  const linkSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/operation');
+  await button('Сохранить операцию').click();assert.equal((await linkSaved).status(),200);
+  await area.locator('.mx-journal-editor').waitFor({state:'detached'});
+  assert.equal((await state()).state.operations.find(op=>op.id===historical.id).contract.id,agreement.id);
+  await contractCard.locator('summary').click();
+  await button('Снять привязку договора',contractCard).click();
+  await area.locator('select[name=contractOperation]').selectOption(historical.id);
+  await button('Открыть операцию для снятия договора').click();
+  const unlinkSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/operation');
+  await button('Сохранить операцию').click();assert.equal((await unlinkSaved).status(),200);
+  await area.locator('.mx-journal-editor').waitFor({state:'detached'});
+  assert.equal((await state()).state.operations.find(op=>op.id===historical.id).contract,undefined);
+  await button('Реестр документов').click();
+  await area.getByLabel('Выбрать '+docs[1].name,{exact:true}).check();
+  await area.getByLabel('Выбрать '+docs[2].name,{exact:true}).check();
+  await button('Редактировать выбранные').click();
+  await area.locator('form').filter({hasText:'Редактирование выбранных документов'}).locator('input[name=date]').fill('2026-03-10');
+  await button('Сохранить реквизиты').click();
+  await page.getByText('Обработано документов: 2.',{exact:true}).waitFor();
+  saved=await state();
+  assert.equal(saved.documentRegistry.find(doc=>doc.id===b.id).date,'2026-03-10');
+  assert.equal(saved.documentRegistry.find(doc=>doc.id===c.id).date,'2026-03-10');
+  assert.equal(saved.documentRegistry.find(doc=>doc.id===a.id).date,'2026-03-01');
+  page.once('dialog',dialog=>dialog.accept());await card(docs[2].name).getByRole('button',{name:'Архивировать документ',exact:true}).click();
+  await page.getByText('Обработано документов: 1.',{exact:true}).waitFor();
+  assert.equal((await state()).documentRegistry.find(doc=>doc.id===c.id).archived,true);
+  await area.locator('.mx-doc-archive > summary').click();
+  page.once('dialog',dialog=>dialog.accept());await card(docs[2].name).getByRole('button',{name:'Восстановить документ',exact:true}).click();
+  await page.getByText('Обработано документов: 1.',{exact:true}).waitFor();
+  assert.equal((await state()).documentRegistry.find(doc=>doc.id===c.id).archived,false);
+  // Retry the same upload token, then explicitly register a distinct document.
+  const payload={file:pdf('Повтор.pdf','retry').buffer.toString('base64'),fileName:'Повтор.pdf',mimeType:'application/pdf',
+   metadata:{title:'Повтор',kind:'other',number:'П-1',date:'2026-03-10'},uploadToken:'cafe0000-0000-4000-8000-000000000001'};
+  const first=await api('document','POST',payload),retry=await api('document','POST',payload);
+  assert.equal(first.status,201,JSON.stringify(first.body));assert.equal(retry.status,201,JSON.stringify(retry.body));
+  assert.equal(retry.body.reused,true);assert.equal(retry.body.original.documentId,first.body.original.documentId);
+  const duplicate=await api('document','POST',{...payload,uploadToken:'cafe0000-0000-4000-8000-000000000002'});
+  assert.equal(duplicate.status,409);assert.equal(duplicate.body.reason,'DUPLICATE_DOCUMENT');
+  const separate=await api('document','POST',{...payload,uploadToken:'cafe0000-0000-4000-8000-000000000002',separateReason:'Отдельный экземпляр по подтверждённому основанию'});
+  assert.equal(separate.status,201,JSON.stringify(separate.body));assert.notEqual(separate.body.original.documentId,first.body.original.documentId);
+  const image=await api('document','POST',{file:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',fileName:'Контрольный образ.png',mimeType:'image/png',metadata:{title:'Контрольный образ',kind:'other'}});
+  assert.equal(image.status,201,JSON.stringify(image.body));
+  const preview=await page.evaluate(async id=>{
+   const response=await fetch('/api/document?scenario=training&year=2026&id='+id+'&version=1&preview=1');
+   return {status:response.status,disposition:response.headers.get('content-disposition'),mime:response.headers.get('content-type')};
+  },image.body.original.documentId);
+  assert.equal(preview.status,200);assert.match(preview.disposition,/^inline;/);assert.equal(preview.mime,'image/png');
+  assert.equal((await state()).state.operations.length,2);
   await page.close();
  }finally{await browser.close();}
 });
