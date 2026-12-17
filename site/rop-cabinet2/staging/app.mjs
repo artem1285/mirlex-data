@@ -1879,10 +1879,10 @@ function nomenclature(){
  };
  const saved=current.nomenclature??[];
  const active=saved.filter(item=>!item.archived), archived=saved.filter(item=>item.archived);
- const selected=new Set();
+ const selected=new Set(),opened=new Set();
  const controls=styled('div','mx-pills mx-nom-selection'), archiveControls=styled('div','mx-pills mx-nom-selection');
  const archiveList=node('div');
- const archive=styled('details','mx-nom-archive mx-accounting-archive',null,node('summary','Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveList);
+ const archive=styled('details','mx-nom-archive mx-accounting-archive',null,node('summary',null,journalReferenceIcon('archive'),node('span','Архив удалённых позиций ('+archived.length+')')),archiveControls,archiveList);
  async function apply(action,items,fields={}){
   if(action==='edit'&&!Object.keys(fields).length)return;
   try{
@@ -1916,14 +1916,16 @@ function nomenclature(){
   all.checked=rows.length>0&&matches.length===rows.length;
   all.indeterminate=matches.length>0&&matches.length<rows.length;
   all.addEventListener('change',()=>{for(const item of rows)if(all.checked)selected.add(item.id);else selected.delete(item.id);draw();});
+  const archiveAction=button(isArchive?'Восстановить выбранные':'Удалить выбранные',()=>confirm(isArchive?'restore':'archive',matches));
+  archiveAction.classList.add(isArchive?'mx-nom-restore':'mx-nom-remove');
   target.replaceChildren(node('label',null,all,isArchive?'Выбрать все архивные позиции':'Выбрать все'),
    node('span','Выбрано: '+matches.length),...(matches.length?[
     ...(!isArchive?[button('Редактировать выбранные',()=>bulkEdit(matches))]:[]),
-    button(isArchive?'Восстановить выбранные':'Удалить выбранные',()=>confirm(isArchive?'restore':'archive',matches)),
+    archiveAction,
     button('Снять выбор',()=>{for(const item of rows)selected.delete(item.id);draw();})
    ]:[]));
  }
- const query=node('input');query.type='search';query.placeholder='Поиск по наименованию или артикулу';
+ const query=node('input');query.type='search';query.placeholder='Поиск по наименованию, артикулу или коду';
  const filters=selectField('positionType',[['','Все виды'],...typeNames]);
  const list=node('div');
  const summary=styled('div','mx-grid mx-nom-stats',null,styled('div','mx-card',null,node('p','Всего позиций'),node('strong',String(active.length))),
@@ -1947,7 +1949,8 @@ function nomenclature(){
    details.append(node('p','Код: '+item.code+' · '+operationLabels[item.type]),
     ...(item.details?.characteristics?[node('p',item.details.characteristics)]:[]),data);
    details.addEventListener('toggle',async()=>{
-    if(!details.open)return;
+    if(!details.open){opened.delete(item.id);return;}
+    opened.add(item.id);
     data.replaceChildren(node('p','Проверяем классификацию для '+current.year+' года…'));
     try{
      const result=await classifyNomenclature(item.type,item.name,item.code);
@@ -1958,11 +1961,13 @@ function nomenclature(){
     const control=button(label,action);
     control.className=style;
     control.title=label;
-    control.replaceChildren(styled('span','mx-accounting-action-label',label));
+    control.setAttribute('aria-label',label);
+    control.replaceChildren(journalReferenceIcon(style==='mx-supply-edit'?'pencil':'trash'),styled('span','mx-accounting-action-label',label));
     return control;
    };
    const actions=item.archived?[button('Восстановить позицию',()=>confirm('restore',[item]))]:
     [iconAction('Изменить позицию',()=>start(item),'mx-supply-edit'),iconAction('Архивировать позицию',()=>confirm('archive',[item]),'mx-registry-delete')];
+   if(opened.has(item.id))details.open=true;
    return styled('article','mx-card mx-nomenclature-card',null,check,details,styled('div','mx-pills mx-nom-card-actions',null,...actions));
   };
   list.replaceChildren(...visible.map(card));
@@ -1986,7 +1991,7 @@ function nomenclature(){
    button('Импорт Excel',()=>editor.replaceChildren(nomenclatureImport())),
    link('Экспорт Excel',endpoint('accounting-export',{register:'nomenclature'}))),
   styled('label','mx-nom-search',null,styled('span','mx-nom-sr','Поиск по наименованию, артикулу и коду'),query),
-  controls,editor,list,archive,extra];
+  extra,controls,editor,list,archive];
 }
 function markingOptions(material){
  if(!material)return [];
@@ -2069,6 +2074,7 @@ const journalDocumentTypes=[
 ];
 function journalReferenceIcon(kind){
  const paths={
+  trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
   archive:'M3 4h18v4H3zM5 8v12h14V8M9 12h6',
   cloud:'M7 17a5 5 0 1 1-1-9 7 7 0 0 1 13 3 3.5 3.5 0 0 1 0 7M12 21V13m-4 4 4-4 4 4',
   calendar:'M7 3v4M17 3v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',

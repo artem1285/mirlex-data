@@ -151,5 +151,6 @@ jobs:
             ${{ runner.temp }}/cabinet2-screenshots/manual-*.png
             ${{ runner.temp }}/cabinet2-screenshots/excel-*.png
             ${{ runner.temp }}/cabinet2-screenshots/journal-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/nomenclature-*.png
           if-no-files-found: warn
           retention-days: 7

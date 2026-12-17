@@ -743,3 +743,36 @@
  #mirlex-cabinet2 .mx-jrn-saved-heading > strong {grid-column:2}
  #mirlex-cabinet2 .mx-jrn-preview-heading > div {min-width:0;flex-wrap:wrap}
 }
+
+/* Nomenclature only: approved registry references 05–06. */
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) {gap:12px}
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] {gap:4px;padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin:0 0 8px}
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] > button {min-height:34px;border:1px solid #dedede;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff;box-shadow:none}
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] > button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent)}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-heading h3 {font-weight:600;line-height:1.35}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-heading p {margin:0;line-height:1.45}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-heading .mx-nom-note {margin-top:10px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-stats {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-stats > .mx-card {min-height:84px;padding:12px;border:1px solid #dedede}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-selection > button.mx-nom-remove {color:#e33;border-color:#e33}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-selection > button.mx-nom-restore {color:#28764d;border-color:#28764d}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-extra {border:0;margin:0;padding:0}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-extra > summary {padding:2px 24px 2px 0}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card {grid-template-columns:20px minmax(0,1fr) auto;align-items:start;padding:12px 34px 12px 10px;gap:8px;min-height:62px;border:1px solid #dedede;margin:0 0 12px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details {min-width:0}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary {padding:0;overflow-wrap:anywhere;line-height:1.4;font-weight:600}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary::after {right:17px;top:24px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > input {margin-top:8px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-card-actions {padding:0;gap:2px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-card-actions > :is(.mx-supply-edit,.mx-registry-delete) {display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:32px;padding:5px;border-color:transparent;background:white}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-card-actions > :is(.mx-supply-edit,.mx-registry-delete)::before {content:none}
+#mirlex-cabinet2 .mx-nom-card-actions .mx-jrn-svg-icon,#mirlex-cabinet2 .mx-nom-archive > summary > .mx-jrn-svg-icon {width:16px;height:16px;color:#171717;flex:none}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-archive > summary::before {content:none}
+#mirlex-cabinet2 .mx-accounting-visual .mx-nom-archive > summary {padding-left:8px}
+#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) :is(button,input,select,summary,a):focus-visible {outline:2px solid #28764d;outline-offset:2px;box-shadow:none}
+@media(max-width:480px){
+ #mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card {padding-right:28px;gap:5px}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary::after {right:12px}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-nom-card-actions > :is(.mx-supply-edit,.mx-registry-delete) {min-width:26px;padding:4px}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-nom-stats > .mx-card {padding:10px}
+}

@@ -162,6 +162,16 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await page.locator('#period').selectOption('2026');
   await button('Журнал (3)').waitFor();
   await button('Номенклатура').click();
+  assert.equal(await area.locator('.mx-nomenclature-card').count(),2);
+  assert.equal(await area.locator('.mx-nom-card-actions .mx-jrn-icon-pencil').count(),2);
+  assert.equal(await area.locator('.mx-nom-card-actions .mx-jrn-icon-trash').count(),2);
+  const positionChecks=area.locator('.mx-nomenclature-card input[type=checkbox]');
+  await positionChecks.first().check();
+  await positionChecks.last().check();
+  assert.ok(await button('Редактировать выбранные').isVisible());
+  assert.ok(await button('Удалить выбранные').isVisible());
+  await snapshot('nomenclature-registry');
+  await button('Снять выбор').click();
   await area.getByLabel('Поиск по наименованию, артикулу и коду').fill(production.name);
   await area.locator('summary').getByText(production.name,{exact:true}).click();
   await area.getByText('Подпадает под РОП',{exact:true}).waitFor();
