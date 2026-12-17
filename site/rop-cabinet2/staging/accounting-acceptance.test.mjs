@@ -704,6 +704,8 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   // Same bytes under a different name must not create another registry identity.
   await input.setInputFiles({...docs[0],name:'Переименованный оригинал.pdf'});
   await button('Сохранить документы').click();await button('Использовать существующий документ').click();
+  await page.getByText(/Уже были загружены: 1/).waitFor();
+  assert.equal(await area.locator('.mx-doc-upload-row').count(),0);
   assert.equal((await state()).documentRegistry.length,3);
   await button('Реестр документов').click();
   await shot('documents-register-full');

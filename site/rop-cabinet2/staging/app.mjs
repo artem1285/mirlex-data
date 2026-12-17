@@ -1746,7 +1746,7 @@ function primaryDocuments(){
     node('p',row.error??(item.size>2*1024*1024?stateErrors.INPUT_TOO_LARGE:'Ожидает проверки содержимого при сохранении')),detail);
    if(row.duplicates?.length){
     const choices=registryDocuments().filter(doc=>row.duplicates.includes(doc.id));
-    const existing=selectField('',choices.map(doc=>[doc.id,doc.title+(doc.archived?' · архив':'')]));
+    const existing=selectField('',choices.map(doc=>[doc.id,doc.title+(doc.archived?' · архив':'')]),choices.find(doc=>!doc.archived)?.id??choices[0]?.id??'');
     const reason=requisite('Причина сохранения отдельного документа','',row.separateReason??'',{maxLength:250,required:false});
     reason.querySelector('input').addEventListener('input',event=>{row.separateReason=event.target.value;});
     entry.append(node('p','Сверьте с ранее сохранёнными документами. Совпадение имени само по себе не считается дубликатом.'),
