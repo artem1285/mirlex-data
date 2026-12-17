@@ -129,6 +129,8 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   const summaries=area.locator('.mx-intake-stats article');
   assert.equal(await summaries.count(),4);
   assert.deepEqual(await summaries.locator('strong').allTextContents(),['2','2','0','0']);
+  assert.ok(await area.locator('.mx-jrn-cloud-icon').isVisible());
+  assert.equal(await area.locator('.mx-jrn-preview-heading').count(),2);
   await snapshot('excel');
   const search=area.getByLabel('Поиск по строкам Excel');
   await search.fill('Вторая');
@@ -138,6 +140,9 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Журнал (3)').waitFor();
   assert.equal((await state()).nomenclature.length,2);
   assert.equal((await state()).state.operations.find(op=>op.reference==='Запись 2').code,production.code);
+  assert.equal(await area.locator('.mx-jrn-saved-card').count(),3);
+  assert.equal(await area.locator('.mx-jrn-card-icon[aria-label="Изменить"]').count(),3);
+  assert.equal(await area.locator('.mx-jrn-saved-filters .mx-jrn-date-value').count(),2);
   await snapshot('journal');
   const journal=await area.getByRole('link',{name:'Экспорт Excel'}).getAttribute('href');
   const exported=await readInSession(journal,'bytes');

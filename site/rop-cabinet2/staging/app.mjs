@@ -1315,6 +1315,12 @@ function filePreview(label,accept,route,onPreview,params={},actionLabel='Пре�
   input.setAttribute('aria-label',label);
   const drop=styled('div','mx-document-drop mx-journal-drop',null,
    node('strong','Перетащите файл Excel сюда'),node('small','Формат XLSX'),picker);
+  if(!params.scope){
+   drop.classList.add('mx-jrn-upload-reference');
+   const cloud=journalReferenceIcon('cloud');
+   cloud.classList.add('mx-jrn-cloud-icon');
+   drop.prepend(cloud);
+  }
   drop.addEventListener('dragover',event=>event.preventDefault());
   drop.addEventListener('drop',event=>{
    event.preventDefault();
@@ -1513,7 +1519,7 @@ function journalImport(scope){
     if(scope)results.replaceChildren(table(['Выбор','Лист','Строка','Операция','Дата','Наименование','Код','Количество','Документ','Строка документа','Маркировка упаковки','Результат','Проверка РОП','Действия'],visible));
     else results.replaceChildren(...visible.map(([check,sheet,row,operation,date,name,code,mass,reference,line,marking,outcome,classification,actions])=>
      styled('article','mx-card mx-journal-preview-card',null,
-      styled('div','mx-line',null,styled('div','mx-pills',null,check,node('strong',name||'Строка '+row)),actions),
+      styled('div','mx-line mx-jrn-preview-heading',null,styled('div','mx-pills',null,check,node('strong',name||'Строка '+row)),actions),
       node('small',[operation,code||'Код не указан',date].filter(Boolean).join(' · ')),
       node('strong',mass?mass+(operation===operationLabels.payment?' руб.':' кг'):''),
       node('p',outcome),classification,
@@ -2063,6 +2069,8 @@ const journalDocumentTypes=[
 ];
 function journalReferenceIcon(kind){
  const paths={
+  archive:'M3 4h18v4H3zM5 8v12h14V8M9 12h6',
+  cloud:'M7 17a5 5 0 1 1-1-9 7 7 0 0 1 13 3 3.5 3.5 0 0 1 0 7M12 21V13m-4 4 4-4 4 4',
   calendar:'M7 3v4M17 3v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
   copy:'M9 3h10a2 2 0 0 1 2 2v10M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z',
   upload:'M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4',
@@ -3352,6 +3360,26 @@ function workingAccounting({profile,state},children){
     ...(exportRegistry&&entry.destinationCountry?[node('small','Страна назначения: '+entry.destinationCountry)]:[]),
     ...(paymentRegistry&&!entry.archived?[node('small',confirmedPayments.has(entry.id)?'Подтверждён':'Требуется проверка')]:[]),
     ...(entry.archived?[node('small','Архивная операция')]:[]),actions);
+   if(!specialized&&accountSection==='Журнал'){
+    card.classList.add('mx-jrn-saved-card');
+    actions.classList.add('mx-jrn-saved-actions');
+    const heading=card.firstElementChild;
+    heading.classList.add('mx-jrn-saved-heading');
+    const selectionLabel=[...actions.children].find(child=>child.tagName==='LABEL');
+    if(selectionLabel){
+     selectionLabel.classList.add('mx-jrn-saved-select');
+     heading.prepend(selectionLabel);
+    }
+    for(const control of actions.children){
+     if(control.tagName!=='BUTTON'||!['Изменить','Архивировать'].includes(control.textContent))continue;
+     const caption=control.textContent;
+     control.setAttribute('aria-label',caption);
+     control.title=caption;
+     control.classList.add('mx-jrn-card-icon');
+     const label=styled('span','mx-jrn-visually-hidden',caption);
+     control.replaceChildren(journalReferenceIcon(caption==='Изменить'?'pencil':'archive'),label);
+    }
+   }
    if((!specialized||supplyRegistry)&&entry.ropStatus){
     const detail=node('details',null,node('summary','Подробнее о проверке'));
     const output=node('div');
@@ -3366,7 +3394,7 @@ function workingAccounting({profile,state},children){
       output.replaceChildren(ropClassificationView(classification));
      }catch(error){output.textContent=error.message;}
     });
-    card.append(node('small',ropStatusLabels[entry.ropStatus]??''),detail);
+    card.append(styled('small',!specialized&&accountSection==='Журнал'?'mx-jrn-rop-state mx-jrn-rop-'+entry.ropStatus:'',ropStatusLabels[entry.ropStatus]??''),detail);
    }
    if(hasSeparateArchive&&!entry.archived&&!supplyRegistry){
     const proof=current.verifiedExports?.[entry.id];
@@ -3428,8 +3456,8 @@ function workingAccounting({profile,state},children){
    ['','Все платежи'],['confirmed','Подтверждённые платежи'],['unconfirmed','Требуют проверки']
   ],filters.paymentStatus??''):null;
   if(paymentStatus)paymentStatus.addEventListener('change',()=>{filters.paymentStatus=paymentStatus.value;draw();});
-  const fromField=!specialized?journalDate('Дата с','journal-from',filters.from,false):null;
-  const toField=!specialized?journalDate('Дата по','journal-to',filters.to,false):null;
+  const fromField=!specialized?journalDate('Дата с','journal-from',filters.from,false,accountSection==='Журнал'):null;
+  const toField=!specialized?journalDate('Дата по','journal-to',filters.to,false,accountSection==='Журнал'):null;
   const from=fromField?.querySelector('input')??node('input');
   const to=toField?.querySelector('input')??node('input');
   const archived=node('input');
@@ -3469,6 +3497,7 @@ function workingAccounting({profile,state},children){
   children.push(styled('div',hasSeparateArchive?'mx-registry-filters':'mx-card',null,hasSeparateArchive?query:node('label',searchLabel,query),
    paymentStatus?paymentStatus:exportRegistry||supplyRegistry?type:node('label','Вид операции',type),...(!hasSeparateArchive?[styled('div','mx-grid',null,fromField??node('label','Дата с',from),toField??node('label','Дата по',to)),
     node('label',null,archived,'Показать архивные операции')]:[])));
+  if(!specialized&&accountSection==='Журнал')children.at(-1).classList.add('mx-jrn-saved-filters');
   if(hasSeparateArchive)children.push(bulk);
  }
  draw();
