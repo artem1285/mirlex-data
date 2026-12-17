@@ -333,7 +333,7 @@ if(selected.includes('chromium')){
     if(section==='Поставки'){
      const card=area.locator('.mx-supply-entry').filter({has:page.getByText('Испытание Поставки',{exact:true})});
      await card.locator('summary').getByText('04.03.2026 · Импорт из ЕАЭС',{exact:true}).waitFor();
-     assert.match(await card.locator('summary').innerText(),/Товары: 20 кг · Упаковка: Не указана/);
+     assert.match(await card.locator(':scope > details > summary').innerText(),/Товары: 20 кг · Упаковка: Не указана/);
      if(captures){
       await mkdir(captures,{recursive:true});
       const originalViewport=page.viewportSize();
