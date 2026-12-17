@@ -169,10 +169,11 @@ function journalDraftIsDirty(){
  return Boolean(workspace.querySelector('.mx-journal-editor[data-dirty]'));
 }
 function discardJournalDraft(){
- return !journalDraftIsDirty()||window.confirm('В журнале есть несохранённые изменения. Закрыть форму?');
+ return (!journalDraftIsDirty()||window.confirm('В журнале есть несохранённые изменения. Закрыть форму?'))&&
+  (!workspace.querySelector('.mx-nom-editor[data-dirty]')||window.confirm('В номенклатуре есть несохранённые изменения. Закрыть форму?'));
 }
 window.addEventListener('beforeunload',event=>{
- if(!journalDraftIsDirty())return;
+ if(!journalDraftIsDirty()&&!workspace.querySelector('.mx-nom-editor[data-dirty]'))return;
  event.preventDefault();
  event.returnValue='';
 });
@@ -1815,7 +1816,7 @@ function nomenclatureImport(onSaved){
   const ready=row=>selection.has(row.row)&&!row.reason&&!completed.has(row.row)&&!removed.has(row.row);
   const save=button('Внести выбранные позиции',async()=>{
    if(busy)return;
-   busy=true;output.inert=true;let count=0;
+   busy=true;output.inert=true;message.textContent='Сохраняем позиции…';let count=0;
    try{
     for(const row of model){
      if(!ready(row)||!valid())continue;
@@ -1834,7 +1835,7 @@ function nomenclatureImport(onSaved){
    finally{busy=false;output.inert=false;save.disabled=!model.some(ready);}
   });
   function editRows(rows,bulk=false){
-   const form=node('form',null,node('h4',bulk?'Редактирование выбранных строк':'Редактирование строки '+rows[0].row));
+   const form=styled('form','mx-nom-import-edit',null,node('h4',bulk?'Редактирование выбранных строк':'Редактирование строки '+rows[0].row));
    for(const [field,label] of Object.entries(fields)){
     const value=bulk?'':rows[0].candidate[field]??'';
     form.append(requisite(label,field,value,{required:false,maxLength:field==='characteristics'?500:150}));
@@ -1853,15 +1854,15 @@ function nomenclatureImport(onSaved){
   function draw(){
    controls.replaceChildren();
    if(layout){
-    const details=node('details',null,node('summary','Сопоставить столбцы Excel'));
+    const details=styled('details','mx-nom-import-mapping',null,node('summary','Сопоставить столбцы Excel'));
     details.open=Boolean(issue);
-    const header=selectField('',layout.headers.map((row,index)=>[String(index),'Строка '+(index+1)+': '+row.join(' · ').slice(0,120)]),String(layout.header));
+    const header=selectField('header',layout.headers.map((row,index)=>[String(index),'Строка '+(index+1)+': '+row.join(' · ').slice(0,120)]),String(layout.header));
     const selectors=node('div'),inputs={};
     const renderColumns=()=>{
      selectors.replaceChildren();
      for(const [field,label] of Object.entries(fields)){
       const choices=[['-1','Не сопоставлено'],...Array.from({length:layout.width},(_,index)=>[String(index),'Столбец '+(index+1)+' · '+(layout.headers[Number(header.value)]?.[index]??'')])];
-      const input=selectField('',choices,String(layout.indexes[field]??-1));inputs[field]=input;
+      const input=selectField(field,choices,String(layout.indexes[field]??-1));input.setAttribute('aria-label',label);inputs[field]=input;
       selectors.append(node('label',label,input));
      }
     };
@@ -1884,7 +1885,7 @@ function nomenclatureImport(onSaved){
    list.replaceChildren(...visible().map(row=>{
     const check=node('input');check.type='checkbox';check.checked=selection.has(row.row);
     check.addEventListener('change',()=>{if(check.checked)selection.add(row.row);else selection.delete(row.row);save.disabled=!model.some(ready);});
-    return styled('article','mx-card',null,node('label',null,check,row.candidate.name||'Позиция без наименования'),
+    return styled('article','mx-card mx-nom-import-row',null,node('label',null,check,row.candidate.name||'Позиция без наименования'),
      node('small','Строка '+row.row+' · '+[row.candidate.code,row.candidate.article].filter(Boolean).join(' · ')),
      ...(row.reason?[node('p',stateErrors[row.reason]??row.reason)]:[ropClassificationView(row.classification)]),
      styled('div','mx-pills',null,button('Редактировать строку',()=>editRows([row])),
@@ -1897,7 +1898,7 @@ function nomenclatureImport(onSaved){
  return styled('section','mx-card',null,node('h4','Импорт Excel'),
   link('Скачать шаблон XLSX',endpoint('accounting-export',{register:'nomenclature',template:1})),preview);
 }
-function nomenclaturePackaging(initial=[]){
+function nomenclaturePackaging(initial=[],onChange=()=>{}){
  let rows=initial.map(row=>({...row})),materials,loading=false,editing=false;
  const panel=styled('details','mx-nom-packaging',null,node('summary','Упаковка'));
  const list=node('div'),draft=node('div'),feedback=node('p');
@@ -1908,7 +1909,7 @@ function nomenclaturePackaging(initial=[]){
    node('strong',row.materialName),node('p',row.referenceMarking+' · '+(row.actualMarking||'Фактическая маркировка не указана')),
    node('p',row.unitMassKg==null?'Масса на единицу не указана':row.unitMassKg+' кг/ед.'),
    styled('div','mx-pills',null,button('Редактировать упаковку',()=>start(index)),button('Удалить упаковку',()=>{
-    rows.splice(index,1);close();draw();
+    rows.splice(index,1);close();draw();onChange();
    })))));
  }
  async function start(index){
@@ -1947,21 +1948,25 @@ function nomenclaturePackaging(initial=[]){
      }
      if(!previous&&rows.length>=41){feedback.textContent='Достигнут предел списка материалов.';return;}
      rows[index]={group:selected.group,materialName:selected.name,referenceMarking:marking.value,actualMarking:actual.querySelector('input').value,unitMassKg:value||null};
-     close();draw();
+     close();draw();onChange();
     }),button('Отмена упаковки',close)));
   }catch(error){feedback.textContent=error.message;}finally{loading=false;}
  }
  panel.append(node('p','Справочные сведения об упаковке на единицу продукции. Не создают операцию и не увеличивают учтённую массу.'),
   list,styled('div','mx-pills',null,button('Добавить упаковку',()=>start(rows.length)),button('Очистить упаковку',()=>{
-   if((rows.length||editing)&&window.confirm('Очистить список упаковки?')){rows=[];close();draw();}
+   if((rows.length||editing)&&window.confirm('Очистить список упаковки?')){rows=[];close();draw();onChange();}
   })),draft,feedback);
  draw();
- return {panel,rows:()=>rows,editing:()=>editing||loading};
+ return {panel,rows:()=>rows,editing:()=>editing||loading,clear:()=>{rows=[];close();draw();onChange();}};
 }
 function nomenclature(){
  const editor=styled('div','mx-nom-editor');
+ const discard=()=>!editor.hasAttribute('data-dirty')||window.confirm('В номенклатуре есть несохранённые изменения. Закрыть форму?');
+ const close=()=>{editor.removeAttribute('data-dirty');editor.replaceChildren();};
  const typeNames=['production','packaging','eaeu','nonEaeu'].map(type=>[type,operationLabels[type]]);
  const start=item=>{
+  if(!discard())return;
+  close();
   const type=selectField('type',typeNames,item?.type??'production');
   const code=field('Код позиции','code',item?.code??'');
   const name=field('Наименование позиции','name',item?.name??'');
@@ -1971,10 +1976,25 @@ function nomenclature(){
   const mass=requisite('Масса единицы, кг','unitMassKg',item?.unitMassKg?.replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1')??'',
    {maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false});
   const notes=requisite('Характеристики','characteristics',item?.details?.characteristics??'',{maxLength:500,required:false});
-  const packaging=nomenclaturePackaging(item?.details?.packaging??[]);
+  const packaging=nomenclaturePackaging(item?.details?.packaging??[],()=>editor.setAttribute('data-dirty',''));
   const assessment=node('div');assessment.setAttribute('role','status');
   const form=node('form',null,node('label','Тип позиции',type),name,code,article,mass,notes,assessment,packaging.panel,submit,
-   button('Отмена',()=>editor.replaceChildren()));
+   button('Очистить форму',()=>{
+    if(!window.confirm('Очистить сведения о позиции?'))return;
+    for(const input of [name,code,article,mass,notes])input.querySelector('input').value='';
+    packaging.clear();editor.setAttribute('data-dirty','');refreshClassification();
+   }),button('Отмена',()=>{if(discard())close();}));
+  mass.querySelector('input').inputMode='decimal';
+  const codeInput=code.querySelector('input');
+  function syncCodeLabel(){codeInput.inputMode=['production','packaging'].includes(type.value)?'numeric':'text';}
+  syncCodeLabel();type.addEventListener('change',syncCodeLabel);
+  codeInput.addEventListener('input',()=>{
+   const domestic=['production','packaging'].includes(type.value);
+   const raw=codeInput.value.toUpperCase();
+   if(!domestic&&/^[A-Z-]/.test(raw)){codeInput.value=raw.replace(/[^A-Z0-9/-]/g,'').slice(0,13);return;}
+   const digits=raw.replace(/\D/g,'').slice(0,domestic?9:10);
+   codeInput.value=domestic?[digits.slice(0,2),digits.slice(2,4),digits.slice(4,6),digits.slice(6)].filter(Boolean).join('.'):digits;
+  });
   let timer,revision=0;
   function refreshClassification(){
    clearTimeout(timer);
@@ -1989,18 +2009,22 @@ function nomenclature(){
     }catch(error){if(form.isConnected&&requestId===revision)assessment.textContent=error.message;}
    },180);
   }
-  form.addEventListener('input',refreshClassification);
+  form.addEventListener('input',()=>{editor.setAttribute('data-dirty','');refreshClassification();});
   const search=catalogSearch(candidate=>{
    form.elements.code.value=candidate.code;
+   editor.setAttribute('data-dirty','');
    if(!form.elements.name.value.trim())form.elements.name.value=candidate.name;
    refreshClassification();
   },()=>type.value,true);
   form.addEventListener('submit',async event=>{
    event.preventDefault();
+   if(submit.disabled)return;
    if(packaging.editing()){status.textContent='Сохраните или отмените редактирование упаковки.';return;}
+   if(form.elements.unitMassKg.value&&Number(form.elements.unitMassKg.value.replace(',','.'))<=0){status.textContent='Масса единицы должна быть положительной.';return;}
    submit.disabled=true;
    try{
     await request(endpoint('nomenclature'),'PUT',{...Object.fromEntries(new FormData(form)),packaging:packaging.rows(),id:item?.id,version:item?.version??0});
+    editor.removeAttribute('data-dirty');
     await load();
     status.textContent='Позиция сохранена.';
    }catch(error){showError(error);}
@@ -2028,11 +2052,14 @@ function nomenclature(){
    void apply(action,items);
  }
  function bulkEdit(items){
+  if(!discard())return;
+  close();
   const form=node('form',null,node('h4','Редактирование выбранных позиций'),
    requisite('Характеристики','characteristics','',{maxLength:500,required:false}),
    requisite('Масса единицы, кг','unitMassKg','',{maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false}));
   const submit=node('button','Применить к выбранным');submit.type='submit';
-  form.append(submit,button('Отмена',()=>editor.replaceChildren()));
+  form.append(submit,button('Отмена',()=>{if(discard())close();}));
+  form.addEventListener('input',()=>editor.setAttribute('data-dirty',''));
   form.addEventListener('submit',async event=>{
    event.preventDefault();
    const fields=Object.fromEntries([...new FormData(form)].filter(([,value])=>value.trim()));
@@ -2121,12 +2148,12 @@ function nomenclature(){
   node('p','Справочник ваших товаров и упаковки. Добавьте и классифицируйте позицию один раз, чтобы использовать сохранённые сведения при заполнении журнала и поставок.'),
   styled('p','mx-nom-note','Номенклатура автоматически пополняется при добавлении новых позиций в журнал.')),
   summary,styled('div','mx-pills mx-nom-toolbar',null,add,
-   button('Импорт Excel',()=>editor.replaceChildren(nomenclatureImport(()=>{
+   button('Импорт Excel',()=>{if(!discard())return;close();editor.replaceChildren(nomenclatureImport(()=>{
     saved=current.nomenclature??[];active=saved.filter(item=>!item.archived);archived=saved.filter(item=>item.archived);
     const counts=summary.querySelectorAll('strong');counts[0].textContent=String(active.length);counts[1].textContent=String(archived.length);
     archive.querySelector('summary span').textContent='Архив удалённых позиций ('+archived.length+')';
     draw();
-   }))),
+   }));}),
    link('Экспорт Excel',endpoint('accounting-export',{register:'nomenclature'}))),
   styled('label','mx-nom-search',null,styled('span','mx-nom-sr','Поиск по наименованию, артикулу и коду'),query),
   extra,controls,editor,list,archive];

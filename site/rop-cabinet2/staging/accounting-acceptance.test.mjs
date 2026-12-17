@@ -165,19 +165,20 @@ test('Organization through all eight accounting tabs, persisted operations and r
    await button('Найти в справочнике').first().click();
    await area.getByRole('cell',{name:code,exact:true}).first().waitFor();
   }
+  page.once('dialog',dialog=>dialog.accept());
   await button('Отмена').click();
   await button('Импорт Excel').click();
   const importedNames=['Импорт справочника А','Импорт справочника Б'];
   const workbook=draftXlsx([{name:'Справочник',rows:[['Товар','Код товара','Вид'],[importedNames[0],'13.92.11.110','production'],[importedNames[1],'13','production']]}]);
   await area.getByLabel('Книга номенклатуры (.xlsx)').setInputFiles({name:'mapping.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook});
-  const mappingPanel=area.locator('details').filter({has:area.getByText('Сопоставить столбцы Excel',{exact:true})});
-  await mappingPanel.getByLabel('Наименование',{exact:true}).selectOption('0');
-  await mappingPanel.getByLabel('Код',{exact:true}).selectOption('1');
-  await mappingPanel.getByLabel('Тип',{exact:true}).selectOption('2');
+  const mappingPanel=area.locator('.mx-nom-import-mapping');
+  await mappingPanel.locator('select[name=name]').selectOption('0');
+  await mappingPanel.locator('select[name=code]').selectOption('1');
+  await mappingPanel.locator('select[name=type]').selectOption('2');
   await button('Применить сопоставление').click();
-  const second=area.locator('article').filter({has:area.getByText(importedNames[1],{exact:true})});
+  const second=area.locator('.mx-nom-import-row').filter({hasText:importedNames[1]});
   await second.getByRole('button',{name:'Редактировать строку',exact:true}).click();
-  const edit=area.locator('form').filter({has:area.getByRole('button',{name:'Проверить изменения',exact:true})});
+  const edit=area.locator('.mx-nom-import-edit');
   await edit.getByLabel('Код',{exact:true}).fill('13.92.11.110');
   await button('Проверить изменения').click();
   await edit.waitFor({state:'detached'});
@@ -185,6 +186,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.getByText('Импортировано позиций: 1.',{exact:true}).waitFor();
   await second.getByRole('checkbox').check();
   await button('Внести выбранные позиции').click();
+  await second.waitFor({state:'detached'});
   await area.getByText('Импортировано позиций: 1.',{exact:true}).waitFor();
   assert.equal((await state()).nomenclature.filter(row=>importedNames.includes(row.name)).length,2);
   assert.equal((await state()).state.operations.length,0);
