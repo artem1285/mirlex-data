@@ -105,7 +105,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   const search=positionEditor.getByLabel('ОКПД 2, ТН ВЭД, маркировка или название по ПП № 2414');
   await search.fill('13.92.11.110');
   await positionEditor.getByRole('button',{name:'Найти в справочнике',exact:true}).click();
-  await positionEditor.getByRole('button',{name:'Выбрать',exact:true}).first().click();
+  await positionEditor.getByRole('checkbox',{name:/^Выбрать 13\.92\.11\.110 ·/}).first().check();
   const editorForm=area.locator('form').filter({has:page.getByRole('button',{name:'Сохранить позицию',exact:true})});
   await editorForm.getByText('Подпадает под РОП',{exact:true}).waitFor();
   await editorForm.locator('[name=code]').fill('13');
