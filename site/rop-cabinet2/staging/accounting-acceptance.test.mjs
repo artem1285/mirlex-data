@@ -359,7 +359,12 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await button('Загрузка').click();
   const replacement=file('Накладная уточнённая.pdf','application/pdf',Buffer.concat([bytes,Buffer.from('\n% уточнение')]));
   await area.getByLabel('Первичный документ').setInputFiles(replacement);
+  const replacementSaved=page.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname==='/api/document');
   await button('Сохранить документы').click();
+  const replacementResponse=await replacementSaved;assert.ok(replacementResponse.ok(),await replacementResponse.text());
+  await page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
+  await area.locator('.mx-doc-upload-row').waitFor({state:'detached'});
+  assert.ok((await state()).documents.some(document=>document.name===replacement.name));
   await button('Реестр документов').click();
   await area.locator('summary').getByText(replacement.name,{exact:true}).waitFor();
   const replacementId=(await state()).documents.find(item=>item.name===replacement.name).id;
