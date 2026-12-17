@@ -857,3 +857,17 @@
 #mirlex-cabinet2 .mx-doc-add-contract::before {content:'+ ';font-weight:550}
 #mirlex-cabinet2 .mx-docs-heading ~ .mx-document-contracts > p {margin:0;color:#666;font-size:14px}
 #mirlex-cabinet2 .mx-docs-heading ~ .mx-document-contracts > div > p {margin:0;color:#666}
+
+/* Measured against references 08–12: full-width type fields, large counts, single archive icon. */
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-stats > .mx-card > strong {font-size:24px;line-height:1.2;font-weight:600}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-stats > .mx-card > p {margin:0 0 10px;color:#666;font-size:13px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-kind-filter,#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-kind {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-kind-filter > select,#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-kind > select {display:block;width:100%;max-width:100%;margin:0;border-radius:22px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-drop-reference > .mx-document-picker {border-radius:8px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference > label {margin:0;align-self:start;padding-top:12px;min-width:0;display:flex;align-items:center}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-archive > summary::before {content:none}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-card-actions > button.mx-doc-icon-action,#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-head > button.mx-doc-icon-action {border:1px solid transparent;box-shadow:none;background:white;min-width:28px;min-height:32px;padding:5px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-head {grid-template-columns:auto minmax(0,1fr) auto}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-head > button.mx-doc-icon-action {grid-column:auto;justify-self:end}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference > details > :is(button,a) {margin:3px 4px 3px 0;max-width:100%;white-space:normal}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference > details > p {overflow-wrap:anywhere}

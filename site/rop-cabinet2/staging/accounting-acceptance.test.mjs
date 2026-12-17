@@ -709,6 +709,7 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   assert.equal((await state()).documentRegistry.length,3);
   await button('Реестр документов').click();
   await shot('documents-register-full');
+  assert.equal(await area.locator('.mx-doc-archive > summary').evaluate(el=>getComputedStyle(el,'::before').content),'none');
   await area.locator('select[name=documentKind]').selectOption('contract');
   assert.equal(await area.locator('.mx-doc-registry-reference').count(),1);
   await area.locator('select[name=documentKind]').selectOption('');
@@ -755,9 +756,12 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await shot('documents-history-register');
   await tab('Журнал');await button('Ручной ввод').click();
   await area.locator('select[name=documentId]').selectOption(a.id+':2');
-  for(const [key,value] of Object.entries({name:blanket,code:'13.92.11.110',date:'2026-03-02',quantity:'50'}))
+  // A second classified line of the same original, not a duplicate of the first line.
+  for(const [key,value] of Object.entries({name:'Другая товарная позиция',code:'13.92.11.120',date:'2026-03-02',quantity:'50'}))
    await area.locator('input[name="'+key+'"]').fill(value);
-  await button('Сохранить операцию').click();await page.getByText('Операция сохранена.').waitFor();
+  const secondSave=page.waitForResponse(response=>response.url().includes('/api/operation?')&&response.request().method()==='PUT');
+  await button('Сохранить операцию').click();const secondResult=await secondSave;assert.equal(secondResult.status(),200,await secondResult.text());
+  await page.getByText('Операция сохранена.').waitFor();
   saved=await state();assert.equal(saved.state.operations.length,2);
   assert.deepEqual(saved.state.operations[0],historical);
   assert.equal(saved.state.operations[1].documentVersion,2);
