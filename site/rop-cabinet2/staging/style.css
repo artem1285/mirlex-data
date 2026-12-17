@@ -953,3 +953,7 @@
  #mirlex-cabinet2 .mx-scenario select option {background:#fff;color:var(--mx-ink)}
  #mirlex-cabinet2 .mx-scenario select option:is(:checked,:hover,:focus-visible) {background:var(--mx-accent);color:var(--mx-ink)}
 }
+
+#mirlex-cabinet2 .mx-org-word-actions > button:not(:disabled):is(:hover,:focus-visible) {background:var(--mx-accent);color:var(--mx-ink);border-color:var(--mx-ink)}
+#mirlex-cabinet2 .mx-org-word-notice:empty {display:none}
+#mirlex-cabinet2 .mx-org-word-notice {color:var(--mx-muted);font-size:var(--mx-secondary)}
