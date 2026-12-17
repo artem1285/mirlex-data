@@ -208,6 +208,14 @@ function organizationFormValidation(form){
   if(['inn','ogrn','okpo','okato','oktmo','okved','phone'].includes(key))input.inputMode=key==='okved'?'decimal':key==='phone'?'tel':'numeric';
   if(key==='kpp'){input.inputMode='text';input.autocapitalize='characters';}
   input.after(message);
+  const hints={registrationDocument:'Укажите реквизиты листа записи ЕГРЮЛ / ЕГРИП либо ранее выданного свидетельства о государственной регистрации. Используется при формировании отчётности по РОП.',preparerPosition:'Должность лица, которое заполняет отчётность по РОП. Например, инженер-эколог.'};
+  if(hints[key]){
+   const hint=styled('small','mx-requisite-hint',hints[key]);
+   hint.id='organization-hint-'+key;
+   input.placeholder=key==='registrationDocument'?'Лист записи ЕГРЮЛ от ДД.ММ.ГГГГ':'Например, инженер-эколог';
+   input.after(hint);
+   input.setAttribute('aria-describedby',hint.id+' '+message.id);
+  }
   targets.set(key,{input,message});
   const clean=value=>value.includes('\uFFFD')?value:
    (rule.uppercase?value.toUpperCase():value).replace(rule.chars??/[\p{C}]/gu,'');
@@ -675,8 +683,8 @@ function syncSecondaryFlag(scope){
 }
 function organization({profile}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
- const extra=isWorking()?[['shortName','Сокращённое наименование'],['legalForm','Организационно-правовая форма'],['registrationDocument','Регистрационный документ'],
-  ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['email','Электронная почта'],['preparerPosition','Должность составителя']]
+ const extra=isWorking()?[['shortName','Сокращённое наименование'],['legalForm','Организационно-правовая форма'],['registrationDocument','Документ о внесении записи в ЕГРЮЛ / ЕГРИП'],
+  ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['email','Электронная почта'],['preparerPosition','Должность ответственного за отчётность']]
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
  return [
@@ -1383,8 +1391,9 @@ function filePreview(label,accept,route,onPreview,params={},actionLabel='Пре�
   });
   return styled('div','mx-card',null,drop,preview,clear,message,output);
  }
+ if(route==='organization-card')return styled('div','mx-card',null,node('label',label,input),styled('div','mx-org-word-actions',null,preview,clear),message,output);
  return styled('div','mx-card',null,node('label',label,input),
-  preview,...(['journal-import','organization-card','nomenclature-import'].includes(route)?[clear]:[]),message,output);
+  preview,...(['journal-import','nomenclature-import'].includes(route)?[clear]:[]),message,output);
 }
 const ropStatusLabels={listed:'Подпадает под РОП',not_listed:'Не подпадает под РОП',needs_review:'Требуется уточнение'};
 const ropReasons={IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
@@ -2597,7 +2606,7 @@ function journalDate(label,name,value,required=true,reference=false){
 function operationEditor(entry,allowed,cancel){
  const journal=['Журнал','Поставки'].includes(accountSection);
  const journalReference=accountSection==='Журнал';
- const select=selectField('type',allowed.map(key=>[key,accountSection==='Поставки'?supplyOperationLabel(key):operationLabels[key]]),entry?.type??allowed[0]);
+ const select=selectField('type',allowed.map(key=>[key,key==='payment'?'Уплата экологического сбора':supplyOperationLabel(key)]),entry?.type??allowed[0]);
  const contract=contractSelector('contract',entry?.contract);
  const journalContractDialog=journal?node('dialog'):null;
  const contractActions=[];
