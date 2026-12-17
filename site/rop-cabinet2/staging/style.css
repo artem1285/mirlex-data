@@ -871,3 +871,36 @@
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-head > button.mx-doc-icon-action {grid-column:auto;justify-self:end}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference > details > :is(button,a) {margin:3px 4px 3px 0;max-width:100%;white-space:normal}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference > details > p {overflow-wrap:anywhere}
+
+/* Supplies registry — approved references 14–15. Scoped to supplies only. */
+#mirlex-cabinet2 .mx-supply-overview {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#mirlex-cabinet2 .mx-supply-overview > .mx-card {margin:0;padding:12px;min-width:0;border-radius:8px}
+#mirlex-cabinet2 .mx-supply-overview > .mx-card > p {margin:0 0 8px;color:#666;font-size:13px}
+#mirlex-cabinet2 .mx-supply-overview > .mx-card > strong {font-size:20px;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-supply-overview > .mx-supply-total > strong {font-size:24px}
+#mirlex-cabinet2 .mx-supply-overview > .mx-card > small {display:block;margin-top:5px;color:#666;font-size:12px}
+#mirlex-cabinet2 .mx-supply-toolbar {gap:4px;flex-wrap:wrap}
+#mirlex-cabinet2 .mx-supply-toolbar > button {min-height:38px;border-radius:8px;padding:8px}
+#mirlex-cabinet2 .mx-supply-toolbar > .mx-dark {background:var(--mx-accent,#3cb371);border-color:var(--mx-accent,#3cb371);color:#171717}
+#mirlex-cabinet2 .mx-supply-selection {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#mirlex-cabinet2 .mx-supply-selection > span {margin-inline-start:auto;color:#666;font-size:13px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry {grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px;margin:0 0 12px;padding:12px 32px 12px 38px;border-radius:8px;position:relative}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details {border:0;padding:0;position:static}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details > summary {position:static;padding:0;min-height:60px;display:grid;gap:4px;align-content:center}
+#mirlex-cabinet2 .mx-supply-entry > details > summary > strong {font-size:15px;font-weight:600}
+#mirlex-cabinet2 .mx-supply-entry > details > summary > small {font-size:13px;color:#666}
+#mirlex-cabinet2 .mx-supply-entry > details > summary > span {font-size:12px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details > summary::after {top:42px;inset-inline-end:18px}
+#mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions {align-self:start;align-items:center;min-height:60px;gap:0;flex-wrap:nowrap}
+#mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > label {top:32px;inset-inline-start:10px}
+#mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > .mx-jrn-card-icon {display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:32px;padding:5px;border-color:transparent;background:white}
+#mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > .mx-jrn-card-icon svg {width:16px;height:16px}
+#mirlex-cabinet2 .mx-supply-entry > details[open] {grid-column:1/-1}
+#mirlex-cabinet2 .mx-supply-entry:has(> details[open]) > .mx-registry-actions {position:absolute;inset-inline-end:32px;top:12px}
+#mirlex-cabinet2 .mx-supply-entry > details[open] > summary {padding-inline-end:64px}
+@media(max-width:480px){
+ #mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry {padding-inline-start:30px;padding-inline-end:24px;gap:2px}
+ #mirlex-cabinet2 .mx-supply-entry > .mx-registry-actions > label {inset-inline-start:5px}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-supply-entry > details > summary::after {inset-inline-end:10px}
+ #mirlex-cabinet2 .mx-supply-entry:has(> details[open]) > .mx-registry-actions {inset-inline-end:24px}
+}
