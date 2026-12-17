@@ -659,7 +659,9 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   await button('Карточка Word').click();
   await file.setInputFiles(organizationDocx('0199AB002'));
   await button('Загрузить карточку').click();
-  await area.getByText('Карточка не подставлена.',{exact:false}).waitFor();
+  await area.getByText('Реквизиты подставлены.',{exact:false}).waitFor();
+  assert.equal(await button('Ручной ввод').getAttribute('aria-pressed'),'true');
+  assert.equal(await field('kpp').inputValue(),'0199AB002');
   const discrepancy=area.getByRole('table');
   await discrepancy.getByText('0199AB001',{exact:true}).waitFor();
   await discrepancy.getByText('0199AB002',{exact:true}).waitFor();
