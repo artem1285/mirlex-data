@@ -122,6 +122,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
    await packagingEditor.getByRole('button',{name:'Сохранить упаковку',exact:true}).click();
   }
   assert.equal((await state()).nomenclature.length,0);
+  assert.equal(await packagingEditor.getByText(/^Группа № /).count(),2);
   if(process.env.MIRLEX_SCREENSHOTS){
    const initialViewport=page.viewportSize();
    await mkdir(process.env.MIRLEX_SCREENSHOTS,{recursive:true});
@@ -176,6 +177,15 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await mappingPanel.locator('select[name=code]').selectOption('1');
   await mappingPanel.locator('select[name=type]').selectOption('2');
   await button('Применить сопоставление').click();
+  await area.locator('.mx-nom-import-row').first().waitFor();
+  if(process.env.MIRLEX_SCREENSHOTS){
+   const initialViewport=page.viewportSize();
+   for(const width of [390,1366]){
+    await page.setViewportSize({width,height:900});
+    await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'nomenclature-import-'+width+'.png'),fullPage:true});
+   }
+   await page.setViewportSize(initialViewport);
+  }
   const second=area.locator('.mx-nom-import-row').filter({hasText:importedNames[1]});
   await second.getByRole('button',{name:'Редактировать строку',exact:true}).click();
   const edit=area.locator('.mx-nom-import-edit');

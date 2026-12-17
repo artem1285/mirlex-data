@@ -1784,11 +1784,35 @@ function catalogSearch(onChoose,readType=()=> 'production',allCodes=false){
  });
  return form;
 }
+function nomenclatureClassificationView(classification,type){
+ if(!classification)return '';
+ const {status:kind,reason,positions,year,resolution,source}=classification;
+ const result=styled('div','mx-nom-classification',null,styled('strong','mx-nom-rop-'+kind,ropStatusLabels[kind]));
+ const details=node('details',null,node('summary','Основание по ПП № 2414'));
+ const imported=['eaeu','nonEaeu'].includes(type);
+ if(ropReasons[reason])details.append(node('p',ropReasons[reason]));
+ else if(kind==='listed')details.append(node('p','Позиция найдена в применимом разделе перечня.'));
+ const pair=(label,value)=>styled('div','mx-nom-legal-field',null,node('small',label),node('p',String(value)));
+ for(const item of positions){
+  const block=styled('section','mx-nom-legal-position',null,
+   pair('Наименование по перечню',item.name),pair('Группа','№ '+item.group+' — '+item.groupName),
+   pair('Раздел перечня',item.section));
+  if(imported&&item.section!==3&&item.listCode)block.append(pair('ТН ВЭД ЕАЭС по перечню',item.listCode));
+  if(item.okpd)block.append(pair('ОКПД 2 по перечню',item.okpd));
+  if(item.packagingCodeText)block.append(pair('Буквенное обозначение',item.packagingMarkingText??'Не указано'),pair('Цифровой код',item.packagingCodeText));
+  if(item.norm!=null)block.append(pair('Норматив утилизации за '+year+' год',item.norm+' % · '+item.normBasis));
+  for(const note of item.notes??[])block.append(pair('Примечание '+note.number,note.text));
+  details.append(block);
+ }
+ details.append(link(resolution,source));
+ result.append(details);
+ return result;
+}
 async function classifyNomenclature(type,name,code){
  const packaging=['eaeu','nonEaeu'].includes(type)&&code.includes('/');
  const {classification}=await request(endpoint('rop-classification'),'POST',{type,name,
   code:packaging?'':code,packagingMark:packaging?code:''});
- return ropClassificationView(classification);
+ return nomenclatureClassificationView(classification,type);
 }
 function nomenclatureImport(onSaved){
  const fields={name:'Наименование',code:'Код',type:'Тип',article:'Артикул',unitMassKg:'Масса единицы, кг',characteristics:'Характеристики'};
@@ -1887,7 +1911,7 @@ function nomenclatureImport(onSaved){
     check.addEventListener('change',()=>{if(check.checked)selection.add(row.row);else selection.delete(row.row);save.disabled=!model.some(ready);});
     return styled('article','mx-card mx-nom-import-row',null,node('label',null,check,row.candidate.name||'Позиция без наименования'),
      node('small','Строка '+row.row+' · '+[row.candidate.code,row.candidate.article].filter(Boolean).join(' · ')),
-     ...(row.reason?[node('p',stateErrors[row.reason]??row.reason)]:[ropClassificationView(row.classification)]),
+     ...(row.reason?[node('p',stateErrors[row.reason]??row.reason)]:[nomenclatureClassificationView(row.classification,row.candidate.type)]),
      styled('div','mx-pills',null,button('Редактировать строку',()=>editRows([row])),
      button('Удалить строку',()=>{removed.add(row.row);selection.delete(row.row);draw();})));
    }));
@@ -1906,7 +1930,7 @@ function nomenclaturePackaging(initial=[],onChange=()=>{}){
  function close(){editing=false;draft.replaceChildren();feedback.textContent='';}
  function draw(){
   list.replaceChildren(...rows.map((row,index)=>styled('div','mx-card',null,
-   node('strong',row.materialName),node('p',row.referenceMarking+' · '+(row.actualMarking||'Фактическая маркировка не указана')),
+   node('strong',row.materialName),node('p','Группа № '+row.group+' · '+row.referenceMarking),node('p',row.actualMarking||'Фактическая маркировка не указана'),
    node('p',row.unitMassKg==null?'Масса на единицу не указана':row.unitMassKg+' кг/ед.'),
    styled('div','mx-pills',null,button('Редактировать упаковку',()=>start(index)),button('Удалить упаковку',()=>{
     rows.splice(index,1);close();draw();onChange();
@@ -2107,7 +2131,7 @@ function nomenclature(){
    const data=node('div');
    details.append(node('p','Код: '+item.code+' · '+operationLabels[item.type]),
     ...(item.details?.characteristics?[node('p',item.details.characteristics)]:[]),data,
-    ...(item.details?.packaging?.length?[node('section',null,node('h4','Упаковка'),...item.details.packaging.map(row=>node('p',row.materialName+' · '+row.referenceMarking+(row.actualMarking?' · '+row.actualMarking:'')+' · '+(row.unitMassKg==null?'Масса не указана':row.unitMassKg+' кг/ед.'))))]:[]));
+    ...(item.details?.packaging?.length?[node('section',null,node('h4','Упаковка'),...item.details.packaging.map(row=>node('p',row.materialName+' · группа № '+row.group+' · '+row.referenceMarking+(row.actualMarking?' · '+row.actualMarking:'')+' · '+(row.unitMassKg==null?'Масса не указана':row.unitMassKg+' кг/ед.'))))]:[]));
    details.addEventListener('toggle',async()=>{
     if(!details.open){opened.delete(item.id);return;}
     opened.add(item.id);

@@ -784,3 +784,22 @@
 #mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary::after {position:absolute;inset:auto;right:17px;top:24px;transform:rotate(45deg)}
 #mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details[open] > summary::after {transform:rotate(225deg)}
 @media(max-width:480px){#mirlex-cabinet2 .mx-accounting-visual .mx-nomenclature-card > details > summary::after {right:12px}}
+
+/* Nomenclature: readable material identities and reference 07 details. */
+#mirlex-cabinet2 .mx-nom-editor,#mirlex-cabinet2 .mx-nom-editor form,#mirlex-cabinet2 .mx-nom-editor .mx-scroll {min-width:0;max-width:100%}
+#mirlex-cabinet2 .mx-nom-editor .mx-nom-packaging {margin:8px 0;padding:10px;border:1px solid #dedede;border-radius:8px}
+#mirlex-cabinet2 .mx-nom-packaging > div > .mx-card {margin-bottom:8px;gap:4px}
+#mirlex-cabinet2 .mx-nom-packaging > div > .mx-card p {margin:0;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-nom-classification > .mx-nom-rop-listed {color:#28764d;font-weight:550}
+#mirlex-cabinet2 .mx-nom-classification > .mx-nom-rop-needs_review {color:#986127;font-weight:550}
+#mirlex-cabinet2 .mx-nom-classification > .mx-nom-rop-not_listed {color:#666}
+#mirlex-cabinet2 .mx-nom-classification details > summary {font-weight:550;padding-block:6px}
+#mirlex-cabinet2 .mx-nom-legal-position {border-top:1px solid #dedede;padding:10px 0;display:grid;gap:7px;min-width:0}
+#mirlex-cabinet2 .mx-nom-legal-field > small {display:block;color:#666}
+#mirlex-cabinet2 .mx-nom-legal-field > p {margin:2px 0 0;overflow-wrap:anywhere}
+@media(max-width:600px){
+ #mirlex-cabinet2 .mx-nom-editor .mx-scroll {overflow-x:auto}
+ #mirlex-cabinet2 .mx-nom-editor .mx-scroll > table {min-width:550px;table-layout:auto}
+ #mirlex-cabinet2 .mx-nom-editor .mx-scroll > table :is(th,td) {word-break:normal;overflow-wrap:normal}
+ #mirlex-cabinet2 .mx-nom-editor select {max-width:100%}
+}
