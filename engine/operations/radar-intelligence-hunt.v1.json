@@ -1281,5 +1281,44 @@
         "text": "Перекрытие почвенного покрова древесными остатками может быть повторяющимся незамеченным риском на крупных лесопромышленных площадках"
       }
     ]
+  },
+  "professional_experience_forums": {
+    "established": "2026-12-17",
+    "status": "ACTIVE_DISCOVERY_RESEARCH_ONLY_UNTIL_VERIFIED",
+    "purpose": "Кормить ECO_EXPERT и ROP_EXPERT проверенным практическим опытом экологов, превращая обсуждения проблем в диагностические сценарии и превентивные алгоритмы",
+    "sources": [
+      {
+        "url": "https://forum.integral.ru/",
+        "name": "Форум Интеграл",
+        "priority": "high"
+      },
+      {
+        "url": "https://www.ecoindustry.ru/phorum",
+        "name": "Экология производства",
+        "priority": "high"
+      },
+      {
+        "url": "https://www.ecokom.ru/forum/index.php",
+        "name": "Экология и безопасность в техномире",
+        "priority": "medium"
+      }
+    ],
+    "every_cycle": [
+      "Check publicly accessible new and recently updated discussions, plus indexed site searches when direct pages fail",
+      "Identify original practical question, facts, disagreement, suggested solution and dated context",
+      "Prioritize recurring issues and emerging failure modes across all 58 industries, ROP, waste, air, water, NVOS, inspections and reporting",
+      "Verify independently with current primary legal sources, full judicial acts and official clarifications; separate opinion from fact",
+      "Deduplicate against existing master-index and permanent IDs; no new parallel radar",
+      "Create exactly three diagnostic questions, preventive checks, evidence requests, limits and hypothesis labels",
+      "GitHub write/readback then master-index readback then full live Engine retrieval then independent expert application test"
+    ],
+    "safety": [
+      "Do not treat forum advice as law or verified answer",
+      "Do not publish to forums or access private discussions without authorization",
+      "Do not retain personal details of forum participants unnecessarily",
+      "Respect access restrictions and website terms",
+      "Do not claim expert feeding without live retrieval and application evidence",
+      "No new automation, no schedule changes, preserve silence policy"
+    ]
   }
 }
