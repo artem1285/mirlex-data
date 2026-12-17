@@ -833,10 +833,7 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
     node('p',kind==='experiment'?'Эксперимент № 750 · отдельный порядок':'До 15 апреля '+(year+1)+' г. · общий порядок')),
     button('Открыть',()=>{reportSection='Формы';navigate('reports');})),
    styled('div','mx-line mx-row',null,node('div',null,node('strong','Требования и уведомления'),node('p','Ответы ведомствам и контроль сроков')),
-    button('Открыть',()=>{reportSection='Требования';navigate('reports');}))),
-  styled('div','mx-line',null,node('div',null,node('strong','Нормативная база MIRLEX'),
-   node('p','Ставки и нормативы предоставляет система')),
-   button('Подробнее',()=>{calcSection='Нормативная база';navigate('calculation');}))
+    button('Открыть',()=>{reportSection='Требования';navigate('reports');})))
  ];
 }
 const operationLabels={production:'Производство товаров',packaging:'Производство упаковки',eaeu:'Поставка из ЕАЭС',
