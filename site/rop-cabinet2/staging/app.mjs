@@ -345,15 +345,9 @@ function organizationSearch(form,fields,partyType,syncPartyType){
    setMode('manual');
   };
   const mismatch=identity.filter(key=>savedIdentity[key]&&(warnings[key]||values[key]&&values[key]!==savedIdentity[key]));
-  if(mismatch.length){
-   output.append(node('p','Карточка не подставлена. Идентификаторы требуют проверки. Сохранённые реквизиты не изменены.'),
-    table(['Реквизит','Сохранено','Из Word'],mismatch.map(key=>[organizationFields[key].label,savedIdentity[key],values[key]??warnings[key]??'Не распознано'])),
-    button('Перейти к ручному вводу',()=>setMode('manual')));
-   return;
-  }
   const draftMismatch=identity.some(key=>values[key]&&form.elements.namedItem(key).value.trim()&&
    values[key]!==form.elements.namedItem(key).value.trim());
-  if(draftMismatch){
+  if(draftMismatch&&!mismatch.length){
    if(!window.confirm('Идентификаторы в документе отличаются от введённых. Заменить реквизиты в форме?'))return;
    restore({...blank(),type:partyType.value,values:controls.map(input=>input.type==='checkbox'?input.checked:'')});
   }
@@ -376,6 +370,8 @@ function organizationSearch(form,fields,partyType,syncPartyType){
    'Реквизиты подставлены. Проверьте поля и сохраните карточку.':
    'Реквизиты не найдены. Заполните поля вручную.';
   manualNotice.replaceChildren(wordNote);
+  if(mismatch.length)manualNotice.append(node('p','Реквизиты из Word отличаются от сохранённых. Проверьте значения перед сохранением. В базе данных ничего не изменено.'),
+   table(['Реквизит','Сохранено','Из Word'],mismatch.map(key=>[organizationFields[key].label,savedIdentity[key],values[key]??warnings[key]??'Не распознано'])));
   if(missing.length)manualNotice.append(node('p','Не найдены в документе: '+missing.map(key=>organizationFields[key].label).join(', ')+'. Проверьте и заполните при необходимости.'));
  },{},'Загрузить карточку');
  const modes=styled('div','mx-pills mx-entry-modes',null,searchMode,manualMode,cardMode);
