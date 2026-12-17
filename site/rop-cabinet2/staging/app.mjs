@@ -878,8 +878,8 @@ function contractEditor(documents,entry,onSaved,{registryMode=false}={}){
   ],retained?'keep':snapshot.original?.id??'');
   const feedback=node('p');feedback.setAttribute('role','status');
   const form=node('form',null,requisite('Номер договора','number',snapshot.number??'',{maxLength:80}),
-   field('Дата договора','date',snapshot.date??'','date'),
-   field('Действует с','start',snapshot.start??'','date'),field('Действует по','end',snapshot.end??'','date'),
+   (registryMode?documentDate('Дата договора','date',snapshot.date??''):field('Дата договора','date',snapshot.date??'','date')),
+   (registryMode?documentDate('Действует с','start',snapshot.start??''):field('Действует с','start',snapshot.start??'','date')),(registryMode?documentDate('Действует по','end',snapshot.end??''):field('Действует по','end',snapshot.end??'','date')),
    field('Контрагент','partyName',snapshot.partyName??''),requisite('ИНН контрагента','partyInn',snapshot.partyInn??'',{maxLength:12,pattern:'[0-9]{10}|[0-9]{12}'}),
    node('label','Оригинал договора',original),submit,feedback);
   const sourceVersions=new Map(documents.map(item=>[item.id,item.version]));
@@ -896,14 +896,14 @@ function contractEditor(documents,entry,onSaved,{registryMode=false}={}){
      const updated=await request(endpoint('state'));
      if(form.isConnected)current=updated;
      feedback.textContent='Оригинал сохранён в общем реестре и выбран для договора.';
-     file.value='';
+     file.value='';file.dispatchEvent(new Event('change'));
     }catch(error){
      const existing=documents.find(doc=>error.existingIds?.includes(doc.id));
      if(existing){original.value=existing.id;feedback.textContent='Обнаружен существующий оригинал. Проверьте выбранный документ перед сохранением договора.';}
      else feedback.textContent=error.message;
     }finally{upload.disabled=false;submit.disabled=false;}
    });
-   form.insertBefore(node('label','Новый оригинал договора',file),submit);
+   form.insertBefore(documentFilePicker('Новый оригинал договора',file),submit);
    form.insertBefore(upload,submit);
    form.insertBefore(button('Отмена',()=>form.remove()),submit);
   }
@@ -1646,10 +1646,19 @@ function documentRegistryIcon(label,kind,action){
  control.replaceChildren(journalReferenceIcon(kind),styled('span','mx-jrn-visually-hidden',label));
  return control;
 }
+function documentDate(label,name,value,required=true){
+ return styled('div','mx-journal-reference',null,journalDate(label,name,value,required,true));
+}
+function documentFilePicker(label,input){
+ input.hidden=true;input.setAttribute('aria-label',label);
+ const selected=node('small','Файл не выбран');selected.setAttribute('role','status');
+ const choose=button('Выбрать файл',()=>input.click());choose.setAttribute('aria-label','Выбрать файл: '+label);
+ input.addEventListener('change',()=>{selected.textContent=input.files[0]?.name??'Файл не выбран';});
+ return node('div',null,node('span',label),node('div',null,choose,selected),input);
+}
 function documentMetadataFields(values={},bulk=false){
  const kind=selectField('kind',bulk?[['','Не изменять вид'],...documentKindOptions().filter(([key])=>key)]:documentKindOptions(),values.kind??'');
- const date=field('Дата документа','date',values.date??'','date');
- date.querySelector('input').required=false;
+ const date=documentDate('Дата документа','date',values.date??'',false);
  const title=requisite('Название документа','title',values.title??'',{maxLength:255,required:false});
  return [...(bulk?[]:[title]),node('label','Вид документа',kind),requisite('Номер документа','number',values.number??'',{maxLength:80,required:false}),date];
 }
@@ -1740,7 +1749,7 @@ function primaryDocuments(){
    const detail=node('details',null,node('summary','Реквизиты документа'),...fields);
    detail.open=row.open??false;detail.addEventListener('toggle',()=>{row.open=detail.open;});
    const kindText=node('small','Вид документа: '+documentKindLabel(row.metadata.kind));
-   for(const input of detail.querySelectorAll('input,select'))input.addEventListener('input',()=>{row.metadata[input.name]=input.value;kindText.textContent='Вид документа: '+documentKindLabel(row.metadata.kind);});
+   for(const input of detail.querySelectorAll('input[name],select[name]'))input.addEventListener('input',()=>{row.metadata[input.name]=input.value;kindText.textContent='Вид документа: '+documentKindLabel(row.metadata.kind);});
    const entry=styled('article','mx-card mx-doc-upload-row',null,
     styled('div','mx-doc-upload-head',null,check,node('strong',item.name),documentRegistryIcon('Удалить '+item.name,'trash',()=>remove([row]))),
     node('small',item.name.split('.').at(-1).toUpperCase()+' · '+numbers.format(item.size)+' байт'),kindText,
@@ -1861,9 +1870,9 @@ function primaryDocuments(){
   linking.replaceChildren(form);
  }
  function replaceOriginal(item){
-  const input=node('input');input.type='file';input.accept=primaryDocumentFormats;input.required=true;
+  const input=node('input');input.type='file';input.accept=primaryDocumentFormats;
   const save=node('button','Сохранить новую версию');save.type='submit';
-  const form=node('form',null,node('h4','Замена оригинала'),node('p','Предыдущие версии и исторические привязки сохраняются. Новую версию можно явно выбрать для новой или редактируемой операции.'),node('label','Новый оригинал',input),save,button('Отмена',()=>linking.replaceChildren()));
+  const form=node('form',null,node('h4','Замена оригинала'),node('p','Предыдущие версии и исторические привязки сохраняются. Новую версию можно явно выбрать для новой или редактируемой операции.'),documentFilePicker('Новый оригинал',input),save,button('Отмена',()=>linking.replaceChildren()));
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(save.disabled||!input.files[0])return;
    save.disabled=true;
