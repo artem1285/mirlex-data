@@ -228,6 +228,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   }
   await area.getByLabel('Первичный документ').setInputFiles(originals[0]);
   await button('Сохранить документы').click();
+  await button('Использовать существующий документ').click();
   await page.getByText(/Уже были загружены: 1/).waitFor();
   assert.equal((await state()).documents.length,6);
   const doc=docs.find(item=>item.name==='Накладная.pdf');

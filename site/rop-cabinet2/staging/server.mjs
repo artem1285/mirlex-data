@@ -488,6 +488,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(edit.documentId===undefined&&previous?.snapshot.original)snapshot.original=previous.snapshot.original;
     if(edit.documentId){
      const documentVersion=edit.documentVersion??1;
+     if(!uuid.test(edit.documentId))throw blocked('DOCUMENT_NOT_FOUND',404);
      const document=await documentHead(pool,organizationId,year,edit.documentId);
      if(!document||document.snapshot.archived||!Number.isSafeInteger(documentVersion)||documentVersion<1)throw blocked('DOCUMENT_NOT_FOUND',404);
      const result=await readActOriginal({pool,session,authorize:documentAuth,
@@ -611,6 +612,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     }
    }
    if(edit.archive!==true&&edit.documentId){
+    if(!uuid.test(edit.documentId))throw blocked('DOCUMENT_NOT_FOUND',404);
     const registryHead=await documentHead(pool,organizationId,year,edit.documentId);
     if(registryHead?.snapshot.archived&&existing?.documentId!==edit.documentId)throw blocked('DOCUMENT_ARCHIVED',422);
     const doc=await readActOriginal({pool,session,authorize:documentAuth,

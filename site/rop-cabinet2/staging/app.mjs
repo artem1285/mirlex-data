@@ -867,11 +867,11 @@ function parseContract(value){
  const [id,version]=value.split(':');
  return {id,version:Number(version)};
 }
-function contractEditor(documents,entry,onSaved){
+function contractEditor(documents,entry,onSaved,{registryMode=false}={}){
   const snapshot=entry?.snapshot??{};
   const submit=node('button','Сохранить договор');
   submit.type='submit';
-  const retained=snapshot.original&&!documents.some(item=>item.id===snapshot.original.id);
+  const retained=snapshot.original&&!documents.some(item=>item.id===snapshot.original.id&&(!registryMode||item.version===snapshot.original.version&&snapshot.original.year===current.year));
   const original=selectField('documentId',[
    ['', 'Оригинал не выбран'],...(retained?[['keep','Сохранить привязанный оригинал']]:[]),
    ...documents.map(item=>[item.id,item.name])
@@ -882,13 +882,40 @@ function contractEditor(documents,entry,onSaved){
    field('Действует с','start',snapshot.start??'','date'),field('Действует по','end',snapshot.end??'','date'),
    field('Контрагент','partyName',snapshot.partyName??''),requisite('ИНН контрагента','partyInn',snapshot.partyInn??'',{maxLength:12,pattern:'[0-9]{10}|[0-9]{12}'}),
    node('label','Оригинал договора',original),submit,feedback);
+  const sourceVersions=new Map(documents.map(item=>[item.id,item.version]));
+  if(registryMode){
+   const file=node('input');file.type='file';file.accept=primaryDocumentFormats;
+   const upload=button('Загрузить оригинал договора',async()=>{
+    if(!file.files[0]||upload.disabled)return;
+    upload.disabled=true;submit.disabled=true;
+    try{
+     const item=file.files[0],scope=current.profile.id;
+     const result=await uploadPrimaryDocument(item,endpoint('document'),scope,{metadata:{title:item.name,kind:'contract',number:form.elements.number.value,date:form.elements.date.value},...(globalThis.crypto?.randomUUID?{uploadToken:globalThis.crypto.randomUUID()}: {})});
+     const {documentId,version,fileName}=result.original;
+     const option=node('option',fileName);option.value=documentId;original.append(option);original.value=documentId;sourceVersions.set(documentId,Number(version));
+     const updated=await request(endpoint('state'));
+     if(form.isConnected)current=updated;
+     feedback.textContent='Оригинал сохранён в общем реестре и выбран для договора.';
+     file.value='';
+    }catch(error){
+     const existing=documents.find(doc=>error.existingIds?.includes(doc.id));
+     if(existing){original.value=existing.id;feedback.textContent='Обнаружен существующий оригинал. Проверьте выбранный документ перед сохранением договора.';}
+     else feedback.textContent=error.message;
+    }finally{upload.disabled=false;submit.disabled=false;}
+   });
+   form.insertBefore(node('label','Новый оригинал договора',file),submit);
+   form.insertBefore(upload,submit);
+   form.insertBefore(button('Отмена',()=>form.remove()),submit);
+  }
   form.addEventListener('submit',async event=>{
    event.preventDefault();
+   if(submit.disabled)return;
    submit.disabled=true;
    feedback.textContent='';
    try{
     const data=Object.fromEntries(new FormData(form));
     if(data.documentId==='keep')delete data.documentId;
+    else if(registryMode&&data.documentId)data.documentVersion=sourceVersions.get(data.documentId)??1;
     const saved=await request(endpoint('contract',{}),'PUT',{...data,id:entry?.id,version:entry?.version??0});
     await onSaved(saved);
    }catch(error){feedback.textContent=error.message;}
@@ -897,19 +924,20 @@ function contractEditor(documents,entry,onSaved){
   return form;
 }
 function contractDocuments(){
- const {contracts,documents}=current;
- const editor=node('div');
+ const contracts=current.contractRegistry??current.contracts,active=contracts.filter(row=>!row.snapshot.archived),archived=contracts.filter(row=>row.snapshot.archived);
+ const documents=registryDocuments().filter(row=>!row.archived).map(row=>({...row,name:row.title}));
+ const editor=node('div'),opened=new Set();
  const originalLink=original=>{
   if(!original)return '—';
-  const file=documents.find(item=>item.id===original.id&&item.version===original.version);
+  const file=current.documents.find(item=>item.id===original.id&&item.version===original.version&&original.year===current.year);
   if(file)return link(file.name,fileUrl(file));
   return original.year?link('Скачать оригинал',endpoint('document',{id:original.id,version:original.version,year:original.year})):
    'Оригинал привязан в другом периоде';
  };
  const formFor=entry=>contractEditor(documents,entry,async()=>{
   if(isWorking()){await load();status.textContent='Версия договора сохранена.';}
- });
- const list=node('div');
+ },{registryMode:true});
+ const list=node('div'),archiveList=node('div');
  const query=node('input');query.type='search';query.placeholder='Поиск по номеру договора, контрагенту или ИНН';
  query.setAttribute('aria-label',query.placeholder);
  const draftYears=new Map();
@@ -918,40 +946,58 @@ function contractDocuments(){
   const ids=draftYears.get(entry.contract.id)??[];
   ids.push(entry.id);draftYears.set(entry.contract.id,ids);
  }
+ async function archiveContract(entry,restore=false){
+  if(!window.confirm((restore?'Восстановить':'Переместить в архив')+' договор '+entry.snapshot.number+'? История и оригиналы сохраняются.'))return;
+  try{await request(endpoint('contract'),'PUT',{id:entry.id,version:entry.version,action:restore?'restore':'archive'});await load();status.textContent=restore?'Договор восстановлен.':'Договор перемещён в архив.';}
+  catch(error){showError(error);}
+ }
+ function chooseOperation(entry,unlink=false){
+  const candidates=current.state.operations.filter(op=>!op.archived&&(!unlink||op.contract?.id===entry.id));
+  const select=selectField('contractOperation',[['','Выберите операцию'],...candidates.map(op=>[op.id,op.date+' · '+op.reference+' · '+op.name])]);
+  const open=button(unlink?'Открыть операцию для снятия договора':'Открыть операцию для привязки договора',()=>{
+   const op=candidates.find(row=>row.id===select.value);if(!op)return;
+   editor.replaceChildren(operationEditor({...op,contract:unlink?undefined:{id:entry.id,version:entry.version}},[op.type],()=>editor.replaceChildren()));
+  });
+  open.disabled=true;select.addEventListener('change',()=>{open.disabled=!select.value;});
+  editor.replaceChildren(node('label','Операция по договору',select),open,button('Отмена',()=>editor.replaceChildren()));
+ }
  function card(entry){
-  const {snapshot,version,id}=entry;
-  const original=snapshot.original;
-  return styled('article','mx-card',null,node('h3',snapshot.number+' · '+snapshot.partyName),
-   node('p','ИНН '+snapshot.partyInn+' · '+snapshot.start+' — '+snapshot.end+' · версия '+version),
-   node('p',original?'Оригинал и реквизиты прошли техническую проверку. Юридическое подтверждение не выполнено.':'Требуется оригинал.'),
-   ...(original?[node('p',null,originalLink(original))]:[]),styled('div','mx-pills',null,
-    ...(draftYears.has(id)?[button('Открыть операции по договору ('+draftYears.get(id).length+')',()=>openJournalSources(draftYears.get(id)))]:[]),
-    button('Изменить договор',()=>editor.replaceChildren(formFor(entry))),
-    button('Версии договора',async()=>{
-     try{
-      const {history}=await request(endpoint('contract',{id}));
-      editor.replaceChildren(table(['Версия','Договор','Контрагент','ИНН','Действует с','Действует по','Статус','Оригинал'],
-       history.map(row=>{
-        return [String(row.version),row.snapshot.number,row.snapshot.partyName,row.snapshot.partyInn,
-         row.snapshot.start,row.snapshot.end,row.snapshot.original?'Техническая проверка':'Без оригинала',
-         originalLink(row.snapshot.original)];
-       })));
-     }catch(error){showError(error);}
-    })));
+  const {snapshot,version,id}=entry,original=snapshot.original;
+  const details=node('details',null,node('summary',null,node('strong',snapshot.number+' · '+snapshot.partyName),
+   node('small','ИНН '+snapshot.partyInn+' · '+snapshot.start+' — '+snapshot.end+' · версия '+version)),
+   node('p','Дата договора: '+snapshot.date),node('p',original?'Оригинал и реквизиты прошли техническую проверку. Юридическое подтверждение не выполнено.':'Требуется оригинал.'),
+   ...(original?[node('p',null,originalLink(original))]:[]));
+  details.open=opened.has(id);details.addEventListener('toggle',()=>{if(details.open)opened.add(id);else opened.delete(id);});
+  details.append(styled('div','mx-pills',null,
+   ...(draftYears.has(id)?[button('Открыть операции по договору ('+draftYears.get(id).length+')',()=>openJournalSources(draftYears.get(id)))]:[]),
+   ...(!snapshot.archived&&current.state.operations.some(op=>!op.archived)?[button('Связать договор с операцией',()=>chooseOperation(entry))]:[]),
+   ...(!snapshot.archived&&draftYears.has(id)?[button('Снять привязку договора',()=>chooseOperation(entry,true))]:[]),
+   button('Версии договора',async()=>{
+    try{
+     const {history}=await request(endpoint('contract',{id}));
+     editor.replaceChildren(node('h4','История договора'),table(['Версия','Договор','Контрагент','ИНН','Действует с','Действует по','Статус','Оригинал'],
+      history.map(row=>[String(row.version),row.snapshot.number,row.snapshot.partyName,row.snapshot.partyInn,row.snapshot.start,row.snapshot.end,
+       row.snapshot.archived?'Архив':row.snapshot.original?'Техническая проверка':'Без оригинала',originalLink(row.snapshot.original)])),button('Закрыть историю',()=>editor.replaceChildren()));
+    }catch(error){showError(error);}
+   })));
+  const controls=snapshot.archived?[button('Восстановить договор',()=>archiveContract(entry,true))]:[
+   documentRegistryIcon('Изменить договор','pencil',()=>editor.replaceChildren(formFor(entry))),documentRegistryIcon('Архивировать договор','trash',()=>archiveContract(entry))];
+  return styled('article','mx-card mx-doc-contract-card',null,details,styled('div','mx-doc-card-actions',null,...controls));
  }
  function draw(){
   const needle=query.value.trim().toLocaleLowerCase('ru');
-  const matches=contracts.filter(({snapshot})=>[snapshot.number,snapshot.partyName,snapshot.partyInn].some(value=>
+  const matches=active.filter(({snapshot})=>[snapshot.number,snapshot.partyName,snapshot.partyInn].some(value=>
    String(value??'').toLocaleLowerCase('ru').includes(needle)));
-  list.replaceChildren(...(matches.length?matches.map(card):[node('p',contracts.length?'Договоры по заданным условиям не найдены.':'Нет добавленных договоров.')]));
+  list.replaceChildren(...(matches.length?matches.map(card):[node('p',active.length?'Договоры по заданным условиям не найдены.':'Нет добавленных договоров.')]));
+  archiveList.replaceChildren(...archived.map(card));
  }
- query.addEventListener('input',draw);
- draw();
+ query.addEventListener('input',draw);draw();
+ const add=button('Добавить договор',()=>editor.replaceChildren(formFor()));add.className='mx-doc-add-contract';
  return styled('section','mx-card mx-document-contracts',null,node('h4','Договоры'),
   node('p','Ведите сведения о заключённых договорах и используйте их при заполнении связанных операций.'),
-  button('Добавить договор',()=>editor.replaceChildren(formFor())),...(contracts.length?[query]:[]),editor,list);
-
+  add,...(active.length?[query]:[]),editor,list,...(archived.length?[styled('details','mx-doc-archive',null,node('summary','Архив договоров ('+archived.length+')'),archiveList)]:[]));
 }
+
 function actMassMicros(text){
  const match=/^(\d{1,15})(?:[,.](\d{1,6}))?$/.exec(String(text??'').trim());
  return match?BigInt(match[1])*1000000n+BigInt((match[2]??'').padEnd(6,'0')):0n;
@@ -1604,6 +1650,69 @@ function documentMetadataFields(values={},bulk=false){
  date.querySelector('input').required=false;
  const title=requisite('Название документа','title',values.title??'',{maxLength:255,required:false});
  return [...(bulk?[]:[title]),node('label','Вид документа',kind),requisite('Номер документа','number',values.number??'',{maxLength:80,required:false}),date];
+}
+function specializedPrimaryUpload(){
+ const file=node('input');
+ Object.assign(file,{type:'file',multiple:true,accept:primaryDocumentFormats});
+ const pending=[],queue=node('ul'),feedback=node('p');
+ feedback.setAttribute('role','status');
+ const submit=node('button','Сохранить документы');
+ submit.type='submit';submit.className='mx-primary';
+ function drawQueue(){
+  submit.disabled=clear.hidden=!pending.length;
+  queue.replaceChildren(...pending.map(item=>node('li',null,
+   node('span',item.name+' · '+numbers.format(item.size)+' байт'),
+   button('Удалить '+item.name,()=>{pending.splice(pending.indexOf(item),1);drawQueue();}))));
+ }
+ function addFiles(files){
+  pending.push(...files);
+  drawQueue();
+ }
+ const icon=node('span','⇧');icon.className='mx-upload-icon';icon.setAttribute('aria-hidden','true');
+ file.setAttribute('aria-label','Первичный документ');
+ const picker=styled('label','mx-document-picker',null,'Выбрать файлы',file);
+ const drop=styled('div','mx-document-drop mx-journal-drop',null,icon,node('strong','Перетащите документы сюда'),
+  node('small','Или выберите один или несколько файлов'),picker);
+ drop.addEventListener('dragover',event=>event.preventDefault());
+ drop.addEventListener('drop',event=>{event.preventDefault();if(!file.disabled)addFiles(event.dataTransfer.files);});
+ file.addEventListener('change',()=>{addFiles(file.files);file.value='';});
+ const clear=button('Очистить очередь',()=>{pending.length=0;feedback.textContent='';drawQueue();});
+ const form=styled('form','mx-card mx-document-upload',null,node('h4','Загрузка документов'),drop,
+  node('small','PDF, DOC, DOCX, XLSX, PNG или JPEG до 2 МБ на файл.'),queue,clear,
+  node('p','После загрузки документ будет доступен для привязки к операциям.'),submit,feedback);
+ drawQueue();
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(!pending.length)return;
+  form.inert=true;file.disabled=true;
+  const token=loading,url=endpoint('document'),organizationId=current.profile.id,errors=[];
+  let saved=0,reused=0;
+  try{
+   for(const item of [...pending]){
+    if(token!==loading||!form.isConnected)break;
+    try{
+     const result=await uploadPrimaryDocument(item,url,organizationId);
+     if(result.reused)reused++;
+     saved++;pending.splice(pending.indexOf(item),1);
+    }catch(error){errors.push(item.name+' — '+error.message);}
+   }
+   if(token===loading&&form.isConnected){
+    const text='Сохранено документов: '+saved+'.'+(reused?' Уже были загружены: '+reused+'.':'')+(errors.length?' '+errors.join(' · '):'');
+    if(saved&&!pending.length){await load();status.textContent=text;}
+    else{
+     feedback.textContent=text;
+     if(saved){
+      const updated=await request(endpoint('state'));
+      if(token===loading&&form.isConnected)current=updated;
+     }
+    }
+   }
+  }catch(error){if(token===loading)showError(error);}
+  finally{form.inert=false;file.disabled=false;drawQueue();}
+ });
+ return [form,...(current.training?[styled('div','mx-pills',null,...[
+  ['production.pdf','Накладная PDF'],['contract.pdf','Договор PDF'],['act.tsv','Строки акта TSV']
+ ].map(([file,label])=>link(label,endpoint('training-file',{file}))))]:[])];
 }
 function primaryDocuments(){
  const file=node('input');Object.assign(file,{type:'file',multiple:true,accept:primaryDocumentFormats});
@@ -3347,7 +3456,7 @@ function workingAccounting({profile,state},children){
   if(specialized.scope==='recycling'&&mode===specialized.modes[0])children.push(actRegistry());
 
   if(mode==='Загрузка актов')return [...children,actWordUpload()];
-  if(mode==='Загрузка документов')return [...children,...primaryDocuments()['Загрузка']];
+  if(mode==='Загрузка документов')return [...children,...specializedPrimaryUpload()];
   if(mode==='Импорт Excel')return [...children,journalImport(specialized.scope)];
   if(mode==='Контроль обязательств')return [...children,recyclingObligations()];
  }

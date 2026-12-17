@@ -39,11 +39,11 @@ export async function storeActOriginal({pool,session,request,bytes,authorize}={}
   if(registry&&request.documentId===undefined){
    await c.query('select pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify([s.organizationId,s.year,'document-registry'])]);
    if(registry.uploadToken){
-    const same=await c.query(`select o.organization_id,o.report_year,o.document_id,o.version,o.file_name,o.mime_type,o.sha256
+    const same=await c.query(`select o.organization_id,o.report_year,o.document_id,o.version,o.file_name,o.mime_type,o.sha256,d.snapshot
      from mirlex2_document_registry d join mirlex2_act_original o on (o.organization_id,o.report_year,o.document_id,o.version)=(d.organization_id,d.report_year,d.document_id,d.original_version)
      where d.organization_id=$1 and d.report_year=$2 and d.snapshot->>'uploadToken'=$3 order by d.revision limit 1`,[s.organizationId,s.year,registry.uploadToken]);
     if(same.rowCount){
-     if(same.rows[0].sha256!==digest)return deny('DOCUMENT_VERSION_CONFLICT');
+     if(same.rows[0].sha256!==digest||Object.entries(registry.metadata).some(([key,value])=>same.rows[0].snapshot[key]!==value))return deny('DOCUMENT_VERSION_CONFLICT');
      return {status:'STAGING_ORIGINAL_STORED',original:metadata(same.rows[0]),reused:true,officialReportAllowed:false,canFileWithAuthority:false};
     }
    }
