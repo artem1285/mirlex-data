@@ -331,7 +331,7 @@ if(selected.includes('chromium')){
     await editor.locator('input[name=reference]').fill('Синтетический документ');
     await editor.getByRole('button',{name:'Сохранить операцию'}).click();
     if(section==='Поставки'){
-     const card=area.locator('.mx-supply-entry').filter({has:area.locator('summary').getByText('Испытание Поставки',{exact:true})});
+     const card=area.locator('.mx-supply-entry').filter({has:page.getByText('Испытание Поставки',{exact:true})});
      await card.locator('summary').getByText('04.03.2026 · Импорт из ЕАЭС',{exact:true}).waitFor();
      assert.match(await card.locator('summary').innerText(),/Товары: 20 кг · Упаковка: Не указана/);
      if(captures){
