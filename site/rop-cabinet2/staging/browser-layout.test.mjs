@@ -344,7 +344,7 @@ if(selected.includes('chromium')){
       }
       await page.setViewportSize(originalViewport);
      }
-     await card.locator('summary').click();
+     await card.locator(':scope > details > summary').click();
      await card.getByText('Первичный документ: Синтетический документ',{exact:true}).waitFor();
     }else if(type==='export'||type==='payment'){
      const card=area.locator('.mx-registry-entry').filter({hasText:'Синтетический документ'});
