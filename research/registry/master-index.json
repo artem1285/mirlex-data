@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-16",
+  "updated_on": "2026-12-17",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1588,6 +1588,15 @@
       "status": "RESEARCH_ONLY_PRIMARY_AGENCY_ORDER_READBACK_VERIFIED_ENGINE_LIVE_PENDING",
       "source_radar": "Жёсткий радар",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-17-oil001-taymyr-fuel-tank-storm-spill.json",
+      "cards": 1,
+      "existing_id": "IND-OIL-001",
+      "status": "PRIMARY_PROSECUTOR_SOURCE_VERIFIED_JUDICIAL_TEXT_PENDING_RESEARCH_ONLY",
+      "ids": [
+        "IND-OIL-001"
+      ]
     }
   ],
   "permanent_id_policy": {
