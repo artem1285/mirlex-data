@@ -1634,6 +1634,8 @@ function documentKindOptions(){
  return [...journalDocumentTypes,['contract','Договор'],['recycling','Акт утилизации'],['payment','Платёжное поручение'],
   ['export','Документы о вывозе'],['technical','Техническая документация'],['release','Документ о выпуске продукции'],['packing','Упаковочный лист']];
 }
+function primaryDocumentKey(id,version=1){return id?(Number(version)===1?id:id+':'+version):'';}
+function primaryDocumentChoice(value){const [id,version='1']=String(value??'').split(':');return {id,version:Number(version)};}
 function documentKindLabel(kind){return kind?documentKindOptions().find(([value])=>value===kind)?.[1]??kind:'Вид не указан';}
 function registryDocuments(){
  return current.documentRegistry??current.documents.map(item=>({...item,fileName:item.name,title:item.name,revision:0,kind:'',number:'',date:'',archived:false}));
@@ -1760,7 +1762,6 @@ function primaryDocuments(){
  }
  function addFiles(files){
   for(const item of files){
-   if(pending.some(row=>row.file.name===item.name&&row.file.size===item.size&&row.file.lastModified===item.lastModified))continue;
    pending.push({file:item,token:globalThis.crypto?.randomUUID?.()??undefined,metadata:{title:item.name,kind:bulkKind.value,number:'',date:''},selected:false,sequence:++sequence});
   }
   drawQueue();
@@ -1822,7 +1823,7 @@ function primaryDocuments(){
   const edit=button(unlink?'Открыть операцию для снятия привязки':'Открыть операцию для привязки',()=>{
    const selected=candidates.find(op=>op.id===operation.value);
    if(!selected)return;
-   linking.replaceChildren(operationEditor({...selected,documentId:unlink?'':item.id},[selected.type],()=>linking.replaceChildren()));
+   linking.replaceChildren(operationEditor({...selected,documentId:unlink?'':item.id,documentVersion:unlink?undefined:item.version},[selected.type],()=>linking.replaceChildren()));
    linking.querySelector('form')?.querySelector('select')?.focus();
   });
   edit.disabled=true;operation.addEventListener('change',()=>{edit.disabled=!operation.value;});
@@ -1861,7 +1862,7 @@ function primaryDocuments(){
  function replaceOriginal(item){
   const input=node('input');input.type='file';input.accept=primaryDocumentFormats;input.required=true;
   const save=node('button','Сохранить новую версию');save.type='submit';
-  const form=node('form',null,node('h4','Замена оригинала'),node('p','Предыдущие версии и исторические привязки сохраняются. Журнал использует первоначальный оригинал, пока отдельная версия не согласована.'),node('label','Новый оригинал',input),save,button('Отмена',()=>linking.replaceChildren()));
+  const form=node('form',null,node('h4','Замена оригинала'),node('p','Предыдущие версии и исторические привязки сохраняются. Новую версию можно явно выбрать для новой или редактируемой операции.'),node('label','Новый оригинал',input),save,button('Отмена',()=>linking.replaceChildren()));
   form.addEventListener('submit',async event=>{
    event.preventDefault();if(save.disabled||!input.files[0])return;
    save.disabled=true;
@@ -1901,7 +1902,7 @@ function primaryDocuments(){
   details.open=opened.has(item.id);details.addEventListener('toggle',()=>{if(details.open)opened.add(item.id);else opened.delete(item.id);});
   if(linked)details.append(button('Открыть связанные операции ('+linked.length+')',()=>openJournalSources(linked)));
   if(!item.archived){
-   if(linkable.length&&item.version===1)details.append(button('Связать с операцией',()=>chooseOperation(item)));
+   if(linkable.length)details.append(button('Связать с операцией',()=>chooseOperation(item)));
    if(sources.some(op=>!op.archived))details.append(button('Снять привязку',()=>chooseOperation(item,true)));
    details.append(button('Редактировать реквизиты',()=>editMetadata([item])),button('Заменить файл',()=>replaceOriginal(item)));
   }
@@ -2581,8 +2582,15 @@ function operationEditor(entry,allowed,cancel){
   });
   contractActions.push(node('p','Привяжите договор, если операция осуществляется в рамках договора. При отсутствии договора этот блок можно пропустить.'),createContract);
  }
- const document=selectField('documentId',[['','Документ не выбран'],...current.documents.map(item=>[item.id,item.name])],entry?.documentId);
- if(!entry?.documentId)document.value='';
+ const documentHeads=new Map(registryDocuments().filter(row=>!row.archived).map(row=>[row.id,row]));
+ const documentRows=current.documents.map(item=>{
+  const head=documentHeads.get(item.id);
+  const title=head?.version===item.version?head.title:item.name;
+  return [primaryDocumentKey(item.id,item.version),title+(head?.version>1?' · версия '+item.version:'')];
+ });
+ const savedDocument=primaryDocumentKey(entry?.documentId,entry?.documentVersion??1);
+ if(savedDocument&&!documentRows.some(([key])=>key===savedDocument))documentRows.push([savedDocument,'Привязанный оригинал · версия '+(entry?.documentVersion??1)]);
+ const document=selectField('documentId',[['','Документ не выбран'],...documentRows],savedDocument);
  const security=selectField('securityOriginal',[['','Документ не выбран'],...current.documents.map(item=>
   [item.id+':'+item.version,item.name])],entry?.securityOriginal?entry.securityOriginal.id+':'+entry.securityOriginal.version:'');
  const securityLabel=node('label','Оригинал обеспечения по ПП № 750',security);
@@ -2630,20 +2638,22 @@ function operationEditor(entry,allowed,cancel){
  select.addEventListener('change',syncActs);
  date.addEventListener('change',syncActs);
  const reference=field('Реквизиты первичного документа','reference',entry?.reference??'');
- const documentType=selectField('primaryDocumentType',journalDocumentTypes,entry?.primaryDocumentType??'');
+ const documentType=selectField('primaryDocumentType',documentKindOptions(),entry?.primaryDocumentType??'');
  const documentDate=journalDate('Дата документа','primaryDocumentDate',entry?.primaryDocumentDate??'',false,journalReference);
  const documentDateInput=documentDate.querySelector('input');
  let suggestedDocumentReference='',suggestedType='',suggestedDate='';
  const suggestDocumentReference=()=>{
   const text=reference.querySelector('input');
-  const rows=current.state.operations.filter(op=>document.value&&op.documentId===document.value);
+  const chosen=primaryDocumentChoice(document.value);
+  const head=registryDocuments().find(doc=>!doc.archived&&doc.id===chosen.id&&doc.version===chosen.version);
+  const rows=current.state.operations.filter(op=>chosen.id&&op.documentId===chosen.id&&(op.documentVersion??1)===chosen.version);
   const unique=key=>{
    const values=new Set(rows.map(op=>op[key]?.trim()).filter(Boolean));
    return values.size===1?[...values][0]:'';
   };
-  if(!text.value.trim()||text.value===suggestedDocumentReference)text.value=suggestedDocumentReference=unique('reference');
-  if(!documentType.value||documentType.value===suggestedType)documentType.value=suggestedType=unique('primaryDocumentType');
-  if(!documentDateInput.value||documentDateInput.value===suggestedDate){documentDateInput.value=suggestedDate=unique('primaryDocumentDate');refreshJournalDate(documentDate);}
+  if(!text.value.trim()||text.value===suggestedDocumentReference)text.value=suggestedDocumentReference=head?.number||unique('reference');
+  if(!documentType.value||documentType.value===suggestedType)documentType.value=suggestedType=head?.kind||unique('primaryDocumentType');
+  if(!documentDateInput.value||documentDateInput.value===suggestedDate){documentDateInput.value=suggestedDate=head?.date||unique('primaryDocumentDate');refreshJournalDate(documentDate);}
  };
  const journalDocumentUpload=[];
  if(journal){
@@ -2661,12 +2671,12 @@ function operationEditor(entry,allowed,cancel){
     if(!file.isConnected||current!==scope)return;
     const updated=await request(endpoint('state'));
     if(!file.isConnected||current!==scope)return;
-    current={...scope,documents:updated.documents};
-    if(![...document.options].some(option=>option.value===original.documentId)){
-     const option=node('option',original.fileName);option.value=original.documentId;
-     document.append(option);
+    current={...scope,documents:updated.documents,documentRegistry:updated.documentRegistry};
+    const originalKey=primaryDocumentKey(original.documentId,original.version);
+    if(![...document.options].some(option=>option.value===originalKey)){
+     const option=node('option',original.fileName);option.value=originalKey;document.append(option);
     }
-    document.value=original.documentId;
+    document.value=originalKey;
     suggestDocumentReference();
     file.value='';
     result.textContent=reused?'Выбран оригинал из реестра.':'Оригинал сохранён в реестре и выбран для операции.';
@@ -3036,6 +3046,9 @@ function operationEditor(entry,allowed,cancel){
    if(values.type==='payment')values.quantity=values.quantity.replace(',','.');
    if(draftPackaging?.rows.length)values.packagingRows=draftPackaging.rows;
    if(!values.distinctOperationReason?.trim())delete values.distinctOperationReason;
+   const chosenDocument=primaryDocumentChoice(values.documentId);
+   values.documentId=chosenDocument.id;
+   if(chosenDocument.id)values.documentVersion=chosenDocument.version;
    const link=parseContract(values.contract);
    const securityOriginal=security.disabled?undefined:parseContract(values.securityOriginal);
    const linkedAct=recyclingAct.disabled?undefined:parseContract(values.recyclingAct);
@@ -3691,7 +3704,7 @@ function workingAccounting({profile,state},children){
      const original=(id,version)=>current.documents.find(item=>item.id===id&&(!version||item.version===version));
      editor.replaceChildren(node('h3','История изменений'),table(['Версия','Операция','Дата записи','Количество','Документ','Статус'],
       history.map(({version,snapshot,created_at:created})=>{
-       const file=original(snapshot.documentId);
+       const file=original(snapshot.documentId,snapshot.documentVersion??1)??(snapshot.documentId?{id:snapshot.documentId,version:snapshot.documentVersion??1,name:'Исторический оригинал'}:undefined);
        const security=original(snapshot.securityOriginal?.id,snapshot.securityOriginal?.version);
        const reference=node('div',null,node('p',snapshot.reference),
         ...(snapshot.distinctOperationReason?[node('p','Причина самостоятельной операции · '+snapshot.distinctOperationReason)]:[]),
@@ -3704,7 +3717,7 @@ function workingAccounting({profile,state},children){
       })));
     }catch(error){showError(error);}
    }));
-   const document=current.documents.find(item=>item.id===entry.documentId);
+   const document=current.documents.find(item=>item.id===entry.documentId&&item.version===(entry.documentVersion??1));
    const securityOriginal=current.documents.find(item=>item.id===entry.securityOriginal?.id&&item.version===entry.securityOriginal.version);
    const linked=sources.get(entry.sourceOperationId);
    const parent=sources.get(entry.packagingParentId);
@@ -3713,7 +3726,7 @@ function workingAccounting({profile,state},children){
    if(!entry.archived&&entry.packagingStatus!=='none'&&
       (entry.type==='production'||['eaeu','nonEaeu'].includes(entry.type)&&/^\d{10}$/.test(entry.code))&&allowed.includes(childType)){
     actions.append(button('Добавить упаковку',()=>{
-     editor.replaceChildren(operationEditor({type:childType,date:entry.date,reference:entry.reference,documentId:entry.documentId,
+     editor.replaceChildren(operationEditor({type:childType,date:entry.date,reference:entry.reference,documentId:entry.documentId,documentVersion:entry.documentVersion,
       packagingParentId:entry.id},[childType],()=>editor.replaceChildren()));
      editor.querySelector('select').focus();
     }));
@@ -3737,7 +3750,7 @@ function workingAccounting({profile,state},children){
     node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),...(supplyRegistry&&!entry.archived?[]:[node('p',entry.date+' · '+entry.reference)]),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
     node('strong',entry.type==='payment'?exactPaymentRubles(paymentKopecks(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
-    ...(entry.primaryDocumentType||entry.primaryDocumentDate?[node('small',[journalDocumentTypes.find(([value])=>value===entry.primaryDocumentType)?.[1],entry.primaryDocumentDate?.split('-').reverse().join('.')].filter(Boolean).join(' · '))]:[]),
+    ...(entry.primaryDocumentType||entry.primaryDocumentDate?[node('small',[documentKindOptions().find(([value])=>value===entry.primaryDocumentType)?.[1],entry.primaryDocumentDate?.split('-').reverse().join('.')].filter(Boolean).join(' · '))]:[]),
     ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
     ...(entry.distinctOperationReason?[node('p','Причина самостоятельной операции · '+entry.distinctOperationReason)]:[]),
     ...(entry.packagingGroup||entry.packagingMaterial?[node('p','Справочная группа материала '+(entry.packagingMaterial?.group??entry.packagingGroup)+' · справочная маркировка '+(entry.packagingMaterial?.reference??entry.packagingMark??entry.code)+

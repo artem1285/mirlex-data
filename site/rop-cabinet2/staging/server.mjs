@@ -25,7 +25,7 @@ import {exportAct762Intake} from '../server/act762-intake-export.mjs';
 import {ACT762_TSV_HEADER} from '../core/act762-intake.mjs';
 import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow.mjs';
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
-import {changeDocumentRegistry,documentMetadata,documentRegistryHistory,listDocumentRegistry,documentHead} from '../server/document-registry.mjs';
+import {changeDocumentRegistry,documentMetadata,documentRegistryHistory,listDocumentRegistry,documentHead,documentKinds} from '../server/document-registry.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
 import {savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,saveDeclaredProductionStatement,exportSavedReport} from '../server/report-workflow.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
@@ -90,7 +90,7 @@ function exportSourceKind(source){
   source.code.includes('/')?'packaging':'goods';
 }
 function primaryDocumentRequisites(type,date){
- if((type!==undefined&&type!==''&&!['invoice','delivery','customs','production','other'].includes(type))||
+ if((type!==undefined&&type!==''&&!documentKinds.includes(type))||
     (date!==undefined&&date!==''&&!dateValue(date)))
   throw blocked('INVALID_PRIMARY_DOCUMENT_REQUISITES',422);
  return {...(type?{primaryDocumentType:type}:{}),...(date?{primaryDocumentDate:date}:{})};
@@ -614,11 +614,14 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    if(edit.archive!==true&&edit.documentId){
     if(!uuid.test(edit.documentId))throw blocked('DOCUMENT_NOT_FOUND',404);
     const registryHead=await documentHead(pool,organizationId,year,edit.documentId);
-    if(registryHead?.snapshot.archived&&existing?.documentId!==edit.documentId)throw blocked('DOCUMENT_ARCHIVED',422);
+    const documentVersion=edit.documentVersion??(existing?.documentId===edit.documentId?existing.documentVersion??1:1);
+    if(!Number.isSafeInteger(documentVersion)||documentVersion<1||documentVersion>2147483647)throw blocked('DOCUMENT_NOT_FOUND',404);
+    if(registryHead?.snapshot.archived&&(existing?.documentId!==edit.documentId||(existing?.documentVersion??1)!==documentVersion))throw blocked('DOCUMENT_ARCHIVED',422);
     const doc=await readActOriginal({pool,session,authorize:documentAuth,
-     request:{organizationId,year,documentId:edit.documentId,version:1}});
+     request:{organizationId,year,documentId:edit.documentId,version:documentVersion}});
     if(doc.status!=='STAGING_ORIGINAL_READ')throw blocked('DOCUMENT_NOT_FOUND',404);
     op.documentId=doc.original.documentId;
+    if(documentVersion>1)op.documentVersion=documentVersion;
    }
    if(edit.archive!==true&&op.type==='nonEaeu'){
     if(edit.securityOriginal===undefined&&existing?.securityOriginal)op.securityOriginal=existing.securityOriginal;
@@ -748,7 +751,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
        materialReference:row.referenceMarking},child)||child.packagingMaterial.name!==material.name)
       throw blocked('PACKAGING_MARKING_CONFLICT',422);
      const linked={...child,id:randomUUID(),packagingParentId:id,
-      ...(snapshot.documentId?{documentId:snapshot.documentId}:{}),
+      ...(snapshot.documentId?{documentId:snapshot.documentId,...(snapshot.documentVersion?{documentVersion:snapshot.documentVersion}:{})}:{}),
       ...(snapshot.primaryDocumentType?{primaryDocumentType:snapshot.primaryDocumentType}:{}),
       ...(snapshot.primaryDocumentDate?{primaryDocumentDate:snapshot.primaryDocumentDate}:{}),...(snapshot.contract?{contract:snapshot.contract}:{})};
      if(!validPackagingParent(linked,snapshot))throw blocked('INVALID_PACKAGING_PARENT',422);

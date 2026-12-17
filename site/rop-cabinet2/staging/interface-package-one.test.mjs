@@ -208,7 +208,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   const ownState=await state();
   const operation=ownState.state.operations.find(op=>op.reference===production.reference);
   const document=ownState.documents.find(doc=>doc.name==='Оригинал.pdf');
-  const originalCard=area.locator('.mx-doc-registry-reference').filter({has:area.getByText('Оригинал.pdf',{exact:true})});
+  const originalCard=area.locator('.mx-doc-registry-reference').filter({hasText:'Оригинал.pdf'});
   if(!await originalCard.locator('details').evaluate(el=>el.open))await originalCard.locator('summary').click();
   await button('Связать с операцией').click();
   await area.getByLabel('Операция для привязки').selectOption(operation.id);
