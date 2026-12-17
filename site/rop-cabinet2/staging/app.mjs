@@ -318,6 +318,7 @@ function organizationSearch(form,fields,partyType,syncPartyType){
  }
  const clear=button('Очистить поля',()=>{
   if(!window.confirm('Очистить поля текущей формы? Сохранённые реквизиты останутся без изменений.'))return;
+  manualNotice.replaceChildren();
   restore(blank());drafts[mode]=snapshot();
   if(mode==='search'){++serial;clearTimeout(timer);search.value='';results.replaceChildren();confirmation.replaceChildren();message.textContent='Введите ИНН или наименование.';visible.search=false;fields.hidden=true;}
   if(mode==='word'){const file=card.querySelector('input[type=file]');file.value='';file.dispatchEvent(new Event('change'));}
@@ -328,12 +329,26 @@ function organizationSearch(form,fields,partyType,syncPartyType){
  const searchMode=button('Поиск организации',()=>setMode('search'));
  const manualMode=button('Ручной ввод',()=>setMode('manual'));
  const cardMode=button('Карточка Word',()=>setMode('word'));
+ const manualNotice=styled('div','mx-org-word-notice');
+ heading.after(manualNotice);
  const card=filePreview('Карточка предприятия Word','.doc,.docx','organization-card',({fields:values,warnings},output)=>{
   if(mode!=='word')return;
   const identity=Object.keys(savedIdentity);
+  const missing=Object.keys(organizationFields).filter(key=>!values[key]&&!warnings[key]);
+  const wordNote=node('p');
+  wordNote.setAttribute('role','status');
+  const openManual=()=>{
+   visible.word=true;
+   fields.hidden=false;
+   drafts.manual=snapshot();
+   visible.manual=true;
+   setMode('manual');
+  };
   const mismatch=identity.filter(key=>savedIdentity[key]&&(warnings[key]||values[key]&&values[key]!==savedIdentity[key]));
   if(mismatch.length){
-   output.append(node('p','Карточка не подставлена. Проверьте реквизиты: '+mismatch.map(key=>organizationFields[key].label).join(', ')+'.'));
+   output.append(node('p','Карточка не подставлена. Идентификаторы требуют проверки. Сохранённые реквизиты не изменены.'),
+    table(['Реквизит','Сохранено','Из Word'],mismatch.map(key=>[organizationFields[key].label,savedIdentity[key],values[key]??warnings[key]??'Не распознано'])),
+    button('Перейти к ручному вводу',()=>setMode('manual')));
    return;
   }
   const draftMismatch=identity.some(key=>values[key]&&form.elements.namedItem(key).value.trim()&&
@@ -350,23 +365,24 @@ function organizationSearch(form,fields,partyType,syncPartyType){
    input.dispatchEvent(new Event('input',{bubbles:true}));
    if(previous&&previous!==value)warnings[key]='Значение отличается от ранее заполненного. Проверьте его перед сохранением.';
   }
-  visible.word=true;
-  fields.hidden=false;
+  openManual();
   syncPartyType();
   for(const [key,warning] of Object.entries(warnings)){
    const field=form.elements.namedItem(key);
    const target=fields.querySelector('#organization-error-'+key);
    if(field&&target){target.textContent=warning;target.hidden=false;}
   }
-  output.append(node('p',Object.keys(values).length?
+  wordNote.textContent=Object.keys(values).length?
    'Реквизиты подставлены. Проверьте поля и сохраните карточку.':
-   'Реквизиты не найдены. Заполните поля вручную.'));
+   'Реквизиты не найдены. Заполните поля вручную.';
+  manualNotice.replaceChildren(wordNote);
+  if(missing.length)manualNotice.append(node('p','Не найдены в документе: '+missing.map(key=>organizationFields[key].label).join(', ')+'. Проверьте и заполните при необходимости.'));
  },{},'Загрузить карточку');
  const modes=styled('div','mx-pills mx-entry-modes',null,searchMode,manualMode,cardMode);
  modes.setAttribute('role','group');
  modes.setAttribute('aria-label','Способ заполнения реквизитов');
  function setMode(next){
-  if(next!==mode){drafts[mode]=snapshot();visible[mode]=!fields.hidden;mode=next;restore(drafts[mode]);}
+  if(next!==mode){drafts[mode]=snapshot();visible[mode]=!fields.hidden;mode=next;restore(drafts[mode]);manualNotice.replaceChildren();}
   panel.hidden=mode!=='search';
   card.hidden=mode!=='word';
   fields.hidden=!visible[mode];
