@@ -8,6 +8,7 @@ function requisites(suggestion){
  if(!p||!['LEGAL','INDIVIDUAL'].includes(p.type)||!/^\d{10}(?:\d{2})?$/.test(p.inn??''))return null;
  const fields={
   name:clip(p.name?.full_with_opf,150)??clip(p.name?.short_with_opf,150)??clip(suggestion.value,150),
+  shortName:clip(p.name?.short_with_opf,150),
   inn:p.inn,kpp:clip(p.kpp,9),ogrn:clip(p.ogrn,15),
   address:clip(p.address?.unrestricted_value??p.address?.value,250),
   okved:clip(p.okved,8),okpo:clip(p.okpo,10),okato:clip(p.okato,11),oktmo:clip(p.oktmo,11),
