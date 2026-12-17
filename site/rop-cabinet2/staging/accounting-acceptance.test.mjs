@@ -687,12 +687,16 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await button('Назначить вид выбранным').click();
   const queueRow=name=>area.locator('.mx-doc-upload-row').filter({hasText:name});
   const rowA=queueRow(docs[0].name);
-  await rowA.locator('summary').click();
+  await rowA.locator('details > summary').filter({hasText:'Реквизиты документа'}).click();
   await rowA.locator('input[name=number]').fill('УПД-2026-1');
-  await rowA.locator('input[name=date]').fill('2026-03-01');
-  const rowB=queueRow(docs[1].name);await rowB.locator('summary').click();
+  await rowA.locator('.mx-accounting-calendar-popup > summary').click();
+  await rowA.getByPlaceholder('ДД.ММ.ГГГГ').fill('01.03.2026');
+  await rowA.getByRole('button',{name:'Применить дату',exact:true}).click();
+  assert.equal(await rowA.locator('input[name=date]').inputValue(),'2026-03-01');
+  assert.equal(await rowA.locator('.mx-jrn-date-value').textContent(),'01.03.2026');
+  const rowB=queueRow(docs[1].name);await rowB.locator('details > summary').filter({hasText:'Реквизиты документа'}).click();
   await rowB.locator('select[name=kind]').selectOption('contract');
-  const rowC=queueRow(docs[2].name);await rowC.locator('summary').click();
+  const rowC=queueRow(docs[2].name);await rowC.locator('details > summary').filter({hasText:'Реквизиты документа'}).click();
   await rowC.locator('select[name=kind]').selectOption('invoice');
   await shot('documents-queue');
   await button('Сохранить документы').click();
@@ -793,7 +797,10 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await button('Добавить договор').click();
   for(const [key,value] of Object.entries({number:'Д-2026',date:'2026-01-01',start:'2026-01-01',end:'2026-12-31',partyName:'Контрагент',partyInn:'1234567890'}))
    await area.locator('input[name="'+key+'"]').fill(value);
+  await area.getByRole('button',{name:'Выбрать файл: Новый оригинал договора',exact:true}).waitFor();
+  await area.getByText('Файл не выбран',{exact:true}).waitFor();
   await area.getByLabel('Новый оригинал договора',{exact:true}).setInputFiles(pdf('Оригинал договора.pdf','contract-original'));
+  await area.getByText('Оригинал договора.pdf',{exact:true}).waitFor();
   await button('Загрузить оригинал договора').click();
   await page.getByText('Оригинал сохранён в общем реестре и выбран для договора.').waitFor();
   await shot('contracts-editor');
