@@ -261,6 +261,7 @@ migrations=(
  site/rop-cabinet2/server/pp1990-750-accounting.sql
  site/rop-cabinet2/staging/accounting-nomenclature.sql
  site/rop-cabinet2/staging/accounting-nomenclature-details.sql
+ site/rop-cabinet2/staging/document-registry.sql
 )
 approved=(
  c45a6c413a03ea4aa8e1bfae3c783dbcd06782b90a672e49b639dcc1b1dea2a2
@@ -269,21 +270,30 @@ approved=(
  e2b3870a7c814183e17adf0ec874ba606ec2c4b2d47a32e33764622f0c9a9f3d
  5bff2f13dafc7bff61dd7dc59a6ae20811fe48e6b427f67de4c47292677699f6
  ba60b96d0ca22d249ef811a0899d03dbd0404d407af33b62d8c9e63f86cafd3b
+ gitblob:aea86f708ea31f318dad7b22381452cedd84f4ca
 )
+verify_migration_digest() {
+ local revision=$1 file=$2 expected=$3 actual
+ if [[ $expected == gitblob:* ]]; then
+  actual=$(git "${inspect[@]}" show "$revision:$file" | git hash-object --stdin) || return 1
+  [[ $actual == "${expected#gitblob:}" ]]
+ else
+  actual=$(git "${inspect[@]}" show "$revision:$file" | sha256sum | cut -d' ' -f1) || return 1
+  [[ $actual == "$expected" ]]
+ fi
+}
 changed_migrations=()
 for index in "${!migrations[@]}"; do
  file=${migrations[index]}
- if [[ $file == */accounting-nomenclature-details.sql ]] &&
+ if [[ $file == */accounting-nomenclature-details.sql || $file == */document-registry.sql ]] &&
     ! git "${inspect[@]}" cat-file -e "$target:$file" 2>/dev/null; then
   # The earlier app can use the original columns. Keep the extension and its data when rolling back code.
   if git "${inspect[@]}" cat-file -e "$previous:$file" 2>/dev/null; then
-   digest=$(git "${inspect[@]}" show "$previous:$file" | sha256sum | cut -d' ' -f1)
-   [[ $digest == "${approved[index]}" ]] || die "Миграция требует проверки совместимости: $file."
+   verify_migration_digest "$previous" "$file" "${approved[index]}" || die "Миграция требует проверки совместимости: $file."
   fi
   continue
  fi
- digest=$(git "${inspect[@]}" show "$target:$file" | sha256sum | cut -d' ' -f1)
- [[ $digest == "${approved[index]}" ]] || die "Миграция требует проверки совместимости: $file."
+ verify_migration_digest "$target" "$file" "${approved[index]}" || die "Миграция требует проверки совместимости: $file."
  if ! git "${inspect[@]}" diff --quiet "$previous" "$target" -- "$file"; then
   if git "${inspect[@]}" cat-file -e "$previous:$file" 2>/dev/null; then
    die "Предыдущая версия миграции требует отдельной проверки отката: $file."
@@ -293,6 +303,13 @@ for index in "${!migrations[@]}"; do
 done
 while IFS= read -r file; do
  [[ -z $file ]] && continue
+ # The pinned read-only audit is never executed by the updater.
+ if [[ $file == site/rop-cabinet2/staging/acceptance/AUDIT-PP2414-GROUP40.sql ]]; then
+  if git "${inspect[@]}" cat-file -e "$target:$file" 2>/dev/null; then
+   verify_migration_digest "$target" "$file" gitblob:7d2a98afc6f9b85f53c6de75cae5abdc60610d4e || die "Изменённый SQL-аудит требует проверки: $file."
+  fi
+  continue
+ fi
  case " ${migrations[*]} " in *" $file "*) ;; *) die "SQL вне списка проверенных миграций: $file.";; esac
 done < <(git "${inspect[@]}" diff --name-only "$previous" "$target" -- 'site/rop-cabinet2/*.sql' 'site/rop-cabinet2/**/*.sql')
 
