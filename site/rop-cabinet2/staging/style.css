@@ -688,3 +688,7 @@
 #mirlex-cabinet2 .mx-journal-reference .mx-jrn-local-date:focus-within > .mx-jrn-date-value {visibility:hidden}
 #mirlex-cabinet2 .mx-journal-reference .mx-jrn-document-choice > .mx-jrn-icon-copy {position:absolute;left:11px;top:50%;transform:translateY(-50%);z-index:1}
 #mirlex-cabinet2 .mx-journal-reference .mx-journal-compact-actions > .mx-jrn-document-choice > select {padding-left:32px;padding-right:24px}
+
+/* Journal reference 02–03: compact selects override the general form-field rule. */
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card .mx-journal-compact-actions > label.mx-journal-compact-choice > select {min-height:28px;height:28px;font-size:13px;font-weight:550;line-height:18px;padding:3px 26px 3px 12px;border-radius:18px;box-sizing:border-box;margin:0}
+#mirlex-cabinet2 .mx-journal-reference .mx-journal-form-card .mx-journal-compact-actions > label.mx-jrn-document-choice > select {padding-inline-start:32px}

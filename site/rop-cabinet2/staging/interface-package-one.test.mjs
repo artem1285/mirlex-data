@@ -78,6 +78,13 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
    const box=await icon.boundingBox();
    assert.ok(box.width>=14&&box.height>=14,'Размер иконки '+name);
   }
+  for(const name of ['documentId','contract']){
+   const compact=area.locator('.mx-journal-compact-actions select[name="'+name+'"]');
+   assert.equal(await compact.count(),1);
+   const metrics=await compact.evaluate(el=>({height:el.getBoundingClientRect().height,padding:parseFloat(getComputedStyle(el).paddingLeft)}));
+   assert.ok(metrics.height>=27&&metrics.height<=29,'Compact select height '+name+': '+metrics.height);
+   if(name==='documentId')assert.ok(metrics.padding>=30,'Document icon requires text clearance');
+  }
   await snapshot('manual');
   const firstOperation=page.waitForResponse(response=>response.request().method()==='PUT'&&
    new URL(response.url()).pathname==='/api/operation');
