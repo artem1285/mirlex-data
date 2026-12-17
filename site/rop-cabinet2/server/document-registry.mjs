@@ -71,6 +71,8 @@ export async function changeDocumentRegistry({pool,organizationId,year,edit,auth
   await c.query('BEGIN');
   if((await c.query('select current_database() as name')).rows[0].name!=='mirlex_cabinet2_test')throw deny('TEST_DATABASE_REQUIRED');
   if(await authorize(c,{organizationId,year,subjectId:session.subjectId,permission:'rop:document:write'})!==true)throw deny('FORBIDDEN',403);
+  // Share the existing optimistic journal version: archiving must not race a new operation link.
+  if(edit.action==='archive')await c.query('update mirlex2_demo_scenario set version=version+1 where organization_id=$1',[organizationId]);
   const items=[...edit.items].sort((a,b)=>a.id.localeCompare(b.id));
   for(const item of items)await lockDocument(c,organizationId,year,item.id);
   for(const item of items){

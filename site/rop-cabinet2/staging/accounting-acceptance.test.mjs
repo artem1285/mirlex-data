@@ -634,3 +634,177 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
 
  }finally{await browser.close();await pool.end();}
 });
+
+
+test('Documents: queue, metadata, deduplication, version-pinned links, archives and contract originals',{timeout:120000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const {page,area,button,tab,state}=await open(browser,'ООО Приёмка документов',profiles.mixed);
+  const api=(path,method='GET',data)=>page.evaluate(async({path,method,data})=>{
+   const response=await fetch('/api/'+path+(path.includes('?')?'&':'?')+'scenario=training&year=2026',
+    {method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+   return {status:response.status,body:await response.json()};
+  },{path,method,data});
+  const baseline=await state();
+  const pdf=(name,value)=>({name,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% '+value+'\n%%EOF')});
+  const docs=[pdf('Накладная A.pdf','A'),pdf('Договор B.pdf','B'),pdf('Инвойс C.pdf','C')];
+  async function shot(name){
+   if(!process.env.MIRLEX_SCREENSHOTS)return;
+   const viewport=page.viewportSize();
+   await mkdir(process.env.MIRLEX_SCREENSHOTS,{recursive:true});
+   for(const width of [390,777,1366]){
+    await page.setViewportSize({width,height:900});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Documents must fit '+width+'px');
+    await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,name+'-'+width+'.png'),fullPage:true});
+   }
+   await page.setViewportSize(viewport);
+  }
+  await tab('Документы');await button('Загрузка').click();
+  await shot('documents-empty-upload');
+  const input=area.getByLabel('Первичный документ');
+  await input.setInputFiles(docs[0]);
+  await page.evaluate(({name,bytes})=>{
+   const transfer=new DataTransfer();
+   transfer.items.add(new File([new Uint8Array(bytes)],name,{type:'application/pdf'}));
+   document.querySelector('.mx-doc-drop-reference').dispatchEvent(new DragEvent('drop',{dataTransfer:transfer,bubbles:true,cancelable:true}));
+  },{name:docs[1].name,bytes:Array.from(docs[1].buffer)});
+  await input.setInputFiles([docs[2],pdf('Удалить.pdf','remove')]);
+  assert.equal(await area.locator('.mx-doc-upload-row').count(),4);
+  await area.getByLabel('Выбрать файл Удалить.pdf',{exact:true}).check();
+  await button('Удалить выбранные файлы').click();
+  assert.equal(await area.locator('.mx-doc-upload-row').count(),3);
+  await button('Очистить очередь').click();
+  assert.equal(await area.locator('.mx-doc-upload-row').count(),0);
+  await input.setInputFiles([docs[0],docs[1]]);
+  await input.setInputFiles(docs[2]);
+  await area.getByLabel('Выбрать все файлы',{exact:true}).check();
+  await area.locator('select[name=uploadKind]').selectOption('delivery');
+  await button('Назначить вид выбранным').click();
+  const queueRow=name=>area.locator('.mx-doc-upload-row').filter({hasText:name});
+  const rowA=queueRow(docs[0].name);
+  await rowA.locator('summary').click();
+  await rowA.locator('input[name=number]').fill('УПД-2026-1');
+  await rowA.locator('input[name=date]').fill('2026-03-01');
+  const rowB=queueRow(docs[1].name);await rowB.locator('summary').click();
+  await rowB.locator('select[name=kind]').selectOption('contract');
+  const rowC=queueRow(docs[2].name);await rowC.locator('summary').click();
+  await rowC.locator('select[name=kind]').selectOption('invoice');
+  await shot('documents-queue');
+  await button('Сохранить документы').click();
+  await page.getByText('Сохранено документов: 3.',{exact:true}).waitFor();
+  let saved=await state();
+  assert.equal(saved.documentRegistry.length,3);
+  assert.deepEqual(saved.state.operations,baseline.state.operations);
+  assert.equal(saved.calculation.feeKopecks,baseline.calculation.feeKopecks);
+  const a=saved.documentRegistry.find(doc=>doc.fileName===docs[0].name);
+  const b=saved.documentRegistry.find(doc=>doc.fileName===docs[1].name);
+  const c=saved.documentRegistry.find(doc=>doc.fileName===docs[2].name);
+  assert.equal(a.kind,'delivery');assert.equal(a.number,'УПД-2026-1');assert.equal(a.date,'2026-03-01');
+  assert.equal(b.kind,'contract');assert.equal(c.kind,'invoice');
+  // Same bytes under a different name must not create another registry identity.
+  await input.setInputFiles({...docs[0],name:'Переименованный оригинал.pdf'});
+  await button('Сохранить документы').click();await button('Использовать существующий документ').click();
+  assert.equal((await state()).documentRegistry.length,3);
+  await button('Реестр документов').click();
+  await shot('documents-register-full');
+  await area.locator('select[name=documentKind]').selectOption('contract');
+  assert.equal(await area.locator('.mx-doc-registry-reference').count(),1);
+  await area.locator('select[name=documentKind]').selectOption('');
+  await area.getByLabel('Поиск по имени файла').fill('УПД-2026-1');
+  assert.equal(await area.locator('.mx-doc-registry-reference').count(),1);
+  await area.getByLabel('Поиск по имени файла').fill('');
+  const card=name=>area.locator('.mx-doc-registry-reference').filter({hasText:name});
+  await card(docs[0].name).getByRole('button',{name:'Изменить документ',exact:true}).click();
+  const edit=area.locator('form').filter({hasText:'Редактирование реквизитов'});
+  await edit.locator('input[name=title]').fill('УПД 1');
+  await button('Сохранить реквизиты').click();
+  await page.getByText('Обработано документов: 1.',{exact:true}).waitFor();
+  saved=await state();const renamed=saved.documentRegistry.find(doc=>doc.id===a.id);
+  assert.equal(renamed.title,'УПД 1');assert.equal(renamed.fileName,docs[0].name);
+  // First operation is pinned to version 1 before replacing bytes.
+  await tab('Журнал');await button('Ручной ввод').click();
+  await area.locator('select[name=documentId]').selectOption(a.id);
+  assert.equal(await area.locator('input[name=reference]').inputValue(),'УПД-2026-1');
+  assert.equal(await area.locator('select[name=primaryDocumentType]').inputValue(),'delivery');
+  assert.equal(await area.locator('input[name=primaryDocumentDate]').inputValue(),'2026-03-01');
+  for(const [key,value] of Object.entries({name:blanket,code:'13.92.11.110',date:'2026-03-01',quantity:'100'}))
+   await area.locator('input[name="'+key+'"]').fill(value);
+  await button('Сохранить операцию').click();await page.getByText('Операция сохранена.').waitFor();
+  const historical=(await state()).state.operations[0];
+  assert.equal(historical.documentId,a.id);assert.equal(historical.documentVersion??1,1);
+  await tab('Документы');await button('Реестр документов').click();
+  await card('УПД 1').locator('summary').click();
+  await card('УПД 1').getByRole('button',{name:'Заменить файл',exact:true}).click();
+  const replacement=pdf('УПД новая версия.pdf','A2');
+  await area.getByLabel('Новый оригинал',{exact:true}).setInputFiles(replacement);
+  await button('Сохранить новую версию').click();
+  await page.getByText('Новая версия оригинала сохранена.').waitFor();
+  saved=await state();assert.equal(saved.documentRegistry.find(doc=>doc.id===a.id).version,2);
+  assert.deepEqual(saved.state.operations[0],historical);
+  for(const [version,expected] of [[1,docs[0].buffer],[2,replacement.buffer]]){
+   const bytes=await page.evaluate(async({id,version})=>Array.from(new Uint8Array(await(await fetch('/api/document?scenario=training&year=2026&id='+id+'&version='+version)).arrayBuffer())),{id:a.id,version});
+   assert.deepEqual(Buffer.from(bytes),expected);
+  }
+  await card('УПД 1').locator('summary').click();
+  await card('УПД 1').getByRole('button',{name:'История версий',exact:true}).click();
+  await area.getByRole('link',{name:'Скачать версию 1',exact:true}).waitFor();
+  await area.getByRole('link',{name:'Скачать версию 2',exact:true}).waitFor();
+  await button('Закрыть историю').click();
+  await shot('documents-history-register');
+  await tab('Журнал');await button('Ручной ввод').click();
+  await area.locator('select[name=documentId]').selectOption(a.id+':2');
+  for(const [key,value] of Object.entries({name:blanket,code:'13.92.11.110',date:'2026-03-02',quantity:'50'}))
+   await area.locator('input[name="'+key+'"]').fill(value);
+  await button('Сохранить операцию').click();await page.getByText('Операция сохранена.').waitFor();
+  saved=await state();assert.equal(saved.state.operations.length,2);
+  assert.deepEqual(saved.state.operations[0],historical);
+  assert.equal(saved.state.operations[1].documentVersion,2);
+  assert.notEqual(workingJournalBinding(saved.state.operations[1]),workingJournalBinding({...saved.state.operations[1],documentVersion:undefined}));
+  const linkedArchive=await api('document-registry','PUT',{action:'archive',items:[{id:a.id,revision:saved.documentRegistry.find(doc=>doc.id===a.id).revision}]});
+  assert.equal(linkedArchive.status,409);
+  assert.equal(linkedArchive.body.reason,'DOCUMENT_HAS_LINKS');
+  await tab('Документы');await button('Реестр документов').click();
+  await area.getByLabel('Выбрать '+docs[1].name,{exact:true}).check();
+  await area.getByLabel('Выбрать '+docs[2].name,{exact:true}).check();
+  page.once('dialog',dialog=>dialog.accept());await button('Удалить выбранные').click();
+  await page.getByText('Обработано документов: 2.',{exact:true}).waitFor();
+  saved=await state();assert.equal(saved.documentRegistry.filter(doc=>doc.archived).length,2);
+  assert.ok(!saved.documents.some(doc=>doc.id===b.id||doc.id===c.id));
+  await area.locator('.mx-doc-archive > summary').click();await shot('documents-archive');
+  await area.getByLabel('Выбрать все архивные документы',{exact:true}).check();
+  page.once('dialog',dialog=>dialog.accept());await button('Восстановить выбранные').click();
+  await page.getByText('Обработано документов: 2.',{exact:true}).waitFor();
+  assert.equal((await state()).documentRegistry.filter(doc=>doc.archived).length,0);
+  // A stale metadata revision cannot silently overwrite a later edit.
+  const stale=await api('document-registry','PUT',{action:'edit',items:[{id:a.id,revision:a.revision}],metadata:{title:'Устаревшая версия'}});
+  assert.equal(stale.status,409);
+  await button('Договоры').click();await shot('contracts-empty');
+  await button('Добавить договор').click();
+  for(const [key,value] of Object.entries({number:'Д-2026',date:'2026-01-01',start:'2026-01-01',end:'2026-12-31',partyName:'Контрагент',partyInn:'1234567890'}))
+   await area.locator('input[name="'+key+'"]').fill(value);
+  await area.getByLabel('Новый оригинал договора',{exact:true}).setInputFiles(pdf('Оригинал договора.pdf','contract-original'));
+  await button('Загрузить оригинал договора').click();
+  await page.getByText('Оригинал сохранён в общем реестре и выбран для договора.').waitFor();
+  await shot('contracts-editor');
+  await button('Сохранить договор').click();await page.getByText('Версия договора сохранена.').waitFor();
+  saved=await state();const agreement=saved.contracts[0];
+  assert.ok(agreement.snapshot.original.id);
+  assert.ok(saved.documentRegistry.some(doc=>doc.id===agreement.snapshot.original.id&&doc.kind==='contract'));
+  await shot('contracts-registry');
+  page.once('dialog',dialog=>dialog.accept());await button('Архивировать договор').click();
+  await page.getByText('Договор перемещён в архив.').waitFor();
+  assert.equal((await state()).contracts.length,0);
+  await area.locator('.mx-document-contracts .mx-doc-archive > summary').click();
+  await shot('contracts-archive');
+  page.once('dialog',dialog=>dialog.accept());await button('Восстановить договор').click();
+  await page.getByText('Договор восстановлен.').waitFor();
+  assert.equal((await state()).contracts[0].id,agreement.id);
+  const foreign=await open(browser,'ООО Чужая организация',profiles.mixed);
+  const denied=await foreign.page.evaluate(async id=>{
+   const response=await fetch('/api/document-registry?scenario=training&year=2026&id='+id);return response.status;
+  },a.id);
+  assert.equal(denied,404);await foreign.page.close();
+  assert.equal((await state()).state.operations.length,2);
+  await page.close();
+ }finally{await browser.close();}
+});

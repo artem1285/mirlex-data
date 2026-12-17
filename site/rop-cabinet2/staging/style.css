@@ -849,3 +849,11 @@
 #mirlex-cabinet2 .mx-docs-heading ~ .mx-document-contracts > button {text-align:left;background:#fff;border:1px solid #dedede}
 #mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) :is(button,input,select,summary,a):focus-visible {outline:2px solid #28764d;outline-offset:2px;box-shadow:none}
 @media(max-width:480px){#mirlex-cabinet2 .mx-doc-upload-head {grid-template-columns:auto minmax(0,1fr)}#mirlex-cabinet2 .mx-doc-upload-head > button {grid-column:2;justify-self:start}#mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference {padding-right:26px;gap:4px}#mirlex-cabinet2 .mx-doc-registry-reference > details > summary::after {right:10px}#mirlex-cabinet2 .mx-doc-icon-action {min-width:25px;padding:4px}#mirlex-cabinet2 .mx-doc-stats > .mx-card {padding:10px}}
+
+#mirlex-cabinet2 .mx-doc-contract-card {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start;padding:12px;margin:6px 0}
+#mirlex-cabinet2 .mx-doc-contract-card > details {min-width:0;border:0;padding:0;margin:0}
+#mirlex-cabinet2 .mx-doc-contract-card summary strong,#mirlex-cabinet2 .mx-doc-contract-card summary small {display:block;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-doc-contract-card summary small {font-size:12px;color:#666;font-weight:400}
+#mirlex-cabinet2 .mx-doc-add-contract::before {content:'+ ';font-weight:550}
+#mirlex-cabinet2 .mx-docs-heading ~ .mx-document-contracts > p {margin:0;color:#666;font-size:14px}
+#mirlex-cabinet2 .mx-docs-heading ~ .mx-document-contracts > div > p {margin:0;color:#666}
