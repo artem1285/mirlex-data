@@ -330,7 +330,23 @@ if(selected.includes('chromium')){
     await editor.locator('input[name=quantity]').fill('20');
     await editor.locator('input[name=reference]').fill('Синтетический документ');
     await editor.getByRole('button',{name:'Сохранить операцию'}).click();
-    if(type==='export'||type==='payment'){
+    if(section==='Поставки'){
+     const card=area.locator('.mx-supply-entry').filter({has:area.locator('summary').getByText('Испытание Поставки',{exact:true})});
+     await card.locator('summary').getByText('04.03.2026 · Импорт из ЕАЭС',{exact:true}).waitFor();
+     assert.match(await card.locator('summary').innerText(),/Товары: 20 кг · Упаковка: Не указана/);
+     if(captures){
+      await mkdir(captures,{recursive:true});
+      const originalViewport=page.viewportSize();
+      for(const width of [390,777,1366]){
+       await page.setViewportSize({width,height:900});
+       await checkFit(page,width);
+       await page.screenshot({path:join(captures,'journal-supplies-registry-'+width+'.png'),fullPage:true});
+      }
+      await page.setViewportSize(originalViewport);
+     }
+     await card.locator('summary').click();
+     await card.getByText('Первичный документ: Синтетический документ',{exact:true}).waitFor();
+    }else if(type==='export'||type==='payment'){
      const card=area.locator('.mx-registry-entry').filter({hasText:'Синтетический документ'});
      await card.locator('summary').getByText('04.03.2026',{exact:true}).waitFor();
      await card.locator('summary').click();
