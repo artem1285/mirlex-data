@@ -937,3 +937,19 @@
  width:14px;height:12px;box-sizing:border-box;flex:none;border:1.5px solid currentColor;border-top-width:3px;
  background:linear-gradient(currentColor,currentColor) center 3px/5px 1.5px no-repeat;
 }
+
+/* Organization card: spacing only; preserve existing field layout. */
+#mirlex-cabinet2 .mx-org-word-actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px}
+#mirlex-cabinet2 .mx-org-word-actions > [hidden] {display:none}
+#mirlex-cabinet2 .mx-requisite-hint {display:block;margin-top:4px;font-weight:400}
+/* Native customizable picker, where supported. */
+@supports (appearance:base-select) {
+ #mirlex-cabinet2 select:not([multiple]):not([size]),
+ #mirlex-cabinet2 select:not([multiple]):not([size])::picker(select) {appearance:base-select}
+ #mirlex-cabinet2 select:not([multiple]):not([size]) {background-image:none;padding-inline-end:12px}
+ #mirlex-cabinet2 select::picker(select) {background:#fff;color:var(--mx-ink);border:1px solid var(--mx-line);border-radius:8px}
+ #mirlex-cabinet2 select option {background:#fff;color:var(--mx-ink);padding:8px 12px}
+ #mirlex-cabinet2 select option:is(:checked,:hover,:focus-visible) {background:var(--mx-accent);color:var(--mx-ink)}
+ #mirlex-cabinet2 .mx-scenario select option {background:#fff;color:var(--mx-ink)}
+ #mirlex-cabinet2 .mx-scenario select option:is(:checked,:hover,:focus-visible) {background:var(--mx-accent);color:var(--mx-ink)}
+}
