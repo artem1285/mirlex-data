@@ -1095,7 +1095,7 @@ function workingAct(intake,{manual=false}={}){
    RegisteredAddress:'Адрес',Representative:'Представитель',Authority:'Основание полномочий',Contact:'Контакты'}).map(([key,label])=>
    requisite(label,prefix+key,defaults[key]??'',{required:key!=='Contact',maxLength:key==='RegisteredAddress'?250:150})));
  const contractNumber=field('Номер договора','contractNumber','');
- const dateField=(label,name)=>manual?journalDate(label,name,''):field(label,name,'','date');
+ const dateField=(label,name)=>manual?documentDate(label,name,''):field(label,name,'','date');
  const contractDate=dateField('Дата договора','contractDate');
  const customer=partyFields('customer','Заказчик',{Identity:profile.name,Inn:profile.inn,Ogrn:profile.ogrn,
   Okved:profile.okved,Okato:profile.okato,RegisteredAddress:profile.address,Representative:profile.preparerName,Contact:profile.phone});
@@ -1160,7 +1160,7 @@ function workingAct(intake,{manual=false}={}){
   };
   const self=modeChoice('own','С использованием собственной инфраструктуры','Утилизация на собственных объектах.');
   const hired=modeChoice('contract','Путём заключения договора с утилизатором','Утилизация на объектах привлечённого исполнителя.');
-  methodCard=styled('fieldset','mx-card',null,node('legend','Самостоятельная утилизация'),
+  methodCard=styled('fieldset','mx-card mx-utilization-method',null,node('legend','Самостоятельная утилизация'),
    node('p','Выберите способ обеспечения утилизации отходов от использования товаров.'),
    styled('div','mx-grid',null,self.label,hired.label),node('small','Основание · п. 3 ст. 24.2-1 Федерального закона № 89-ФЗ.'));
   form.hidden=true;
@@ -3171,21 +3171,23 @@ function actWordUpload(){
  input.setAttribute('aria-label','Перетащите или выберите акты Word');
  const results=node('div'),queue=node('ul');
  let pending=[];
- const upload=button('Распознать и сохранить оригиналы',()=>run(pending.slice()));
+ const upload=button('Распознать и проверить акт',()=>run(pending.slice()));
  const clear=button('Очистить очередь',()=>{pending=[];drawQueue();});
  function drawQueue(){
   upload.disabled=running||!pending.length;
   clear.hidden=!pending.length;
-  clear.disabled=input.disabled=running;
+  clear.disabled=input.disabled=choose.disabled=running;
   queue.replaceChildren(...pending.map((file,index)=>{
    const remove=button('Удалить '+file.name,()=>{pending.splice(index,1);drawQueue();});
    remove.disabled=running;
    return node('li',null,file.name,remove);
   }));
  }
- const picker=styled('label','mx-document-picker',null,'Выбрать акты Word',input);
- const icon=styled('span','mx-upload-icon','⇧');icon.setAttribute('aria-hidden','true');
- const drop=styled('div','mx-document-drop mx-journal-drop',null,icon,node('strong','Перетащите акты сюда'),
+ input.hidden=true;
+ const choose=button('Выбрать акты Word',()=>input.click());
+ const picker=node('div',null,choose,input);
+ const icon=journalReferenceIcon('cloud');
+ const drop=styled('div','mx-document-drop mx-utilization-drop',null,icon,node('strong','Перетащите акты сюда'),
   node('small','Документы Word — один или несколько файлов'),picker);
  function addFiles(files){if(!running){pending.push(...files);drawQueue();}}
  input.addEventListener('change',()=>{addFiles(input.files);input.value='';});
@@ -3280,7 +3282,7 @@ function openActMode(mode,draft=null){
  render();
 }
 function actRegistry(){
- const dashboard=styled('div','mx-grid'), list=node('div'),paging=styled('div','mx-pills');
+ const dashboard=styled('div','mx-grid mx-utilization-overview'), list=node('div'),paging=styled('div','mx-pills');
  const pending=node('p','Загружаем реестр актов…');
  const actions=styled('div','mx-pills'), archiveActions=styled('div','mx-pills'), archiveList=node('div');
  const archiveTitle=node('summary','Архив удалённых актов');
@@ -3290,12 +3292,12 @@ function actRegistry(){
 
  const query=node('input');query.type='search';query.placeholder='Поиск по номеру акта, утилизатору или ИНН';
  query.setAttribute('aria-label',query.placeholder);
- const method=selectField('actMethodFilter',[['','Все способы'],['own','Собственная инфраструктура'],['contract','Договор с утилизатором']]);
+ const method=selectField('actMethodFilter',[['','Все акты'],['own','С использованием собственной инфраструктуры'],['contract','Путём заключения договора с утилизатором']]);
  method.setAttribute('aria-label','Способ самостоятельной утилизации');
  query.maxLength=150;
  const group=selectField('actGroupFilter',[['','Все группы'],...Array.from({length:52},(_,i)=>[String(i+1),'Группа № '+(i+1)])]);
  group.setAttribute('aria-label','Группа РОП');
- const from=journalDate('Дата акта с','actFrom','',false),to=journalDate('Дата акта по','actTo','',false);
+ const from=documentDate('Дата акта с','actFrom','',false),to=documentDate('Дата акта по','actTo','',false);
  const filters=node('details',null,node('summary','Дополнительные фильтры'),group,styled('div','mx-grid',null,from,to));
  const section=node('section',null,dashboard,styled('div','mx-pills',null,
   button('＋ Добавить акт',()=>openActMode('Ручной ввод')),button('Загрузить акты',()=>openActMode('Загрузка актов'))),
@@ -3364,9 +3366,10 @@ function actRegistry(){
   };
   choices(matches,actions,false);
   choices(archived,archiveActions,true);
+  actions.hidden=!matches.length;
   list.replaceChildren(...matches.map(item=>card(item,false)));
   archiveList.replaceChildren(...(archived.length?archived.map(item=>card(item,true)):[node('p','Нет архивных актов.')]));
-  if(!matches.length)list.append(node('p',items.length?'По заданным условиям актов нет.':'Нет сохранённых актов.'));
+  if(!matches.length)list.append(styled('div','mx-utilization-empty',null,journalReferenceIcon('file'),node('strong',query.value||method.value||group.value?'По заданным условиям актов нет.':'Нет сохранённых актов'),node('small','Добавьте акт вручную или загрузите Word.')));
   paging.replaceChildren(...(offset?[button('Предыдущие акты',()=>loadPage(offset-100))]:[]),
    ...(more?[button('Следующие акты',()=>loadPage(offset+100))]:[]));
  }
@@ -3470,8 +3473,15 @@ function workingAccounting({profile,state},children){
     registry+' ('+scoped.filter(op=>!op.archived).length+')':registry;
    const labels=compactRegistry?[...specialized.modes.slice(1),counted]:
     specialized.scope==='recycling'?['Ручной ввод','Загрузка актов',counted,'Контроль обязательств']:[counted,...specialized.modes.slice(1)];
-   children.push(pills('Режим работы',labels,mode===registry?counted:mode,
-    value=>specializedModes.set(accountSection,value===counted?registry:value)));
+   const modeNav=pills('Режим работы',labels,mode===registry?counted:mode,
+    value=>specializedModes.set(accountSection,value===counted?registry:value));
+   children.push(modeNav);
+   if(specialized.scope==='recycling'){
+    const registryButton=[...modeNav.querySelectorAll('button')].find(button=>button.textContent===registry);
+    if(registryButton)request(endpoint('act-intake',{rollup:1})).then(data=>{
+     if(registryButton.isConnected)registryButton.textContent=registry+' ('+data.count+')';
+    }).catch(()=>{});
+   }
   }
   if(compactRegistry&&mode===specialized.modes[0])children.push(specializedOverview(specialized.scope,scoped));
   if(specialized.scope==='recycling'&&mode==='Ручной ввод'){
