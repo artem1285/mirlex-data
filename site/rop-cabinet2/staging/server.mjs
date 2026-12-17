@@ -294,24 +294,27 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   }
   if(working&&url.pathname==='/api/nomenclature-import'&&req.method==='POST'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
-   const file=importFile(await body(req,importBodyLimit),['xlsx']);
+   const payload=await body(req,importBodyLimit),file=importFile(payload,['xlsx']);
    if(!file)throw blocked('INVALID_NOMENCLATURE',422);
-   let candidates;
-   try{candidates=await readNomenclatureWorkbook(file.buffer);}
+   let parsed;
+   try{parsed=await readNomenclatureWorkbook(file.buffer,{mapping:payload.mapping,edits:payload.edits,withLayout:true});}
    catch(error){
     if(error instanceof WorkbookImportError)return reply(res,422,{reason:error.reason,...error.context});
     throw error;
    }
-   const rows=[];
-   for(const candidate of candidates){
+   const rows=[],seen=new Set();
+   for(const {row,candidate} of parsed.rows){
     const checked=await saveNomenclature(pool,organizationId,{...candidate,version:0},
      {uuid,activities,findProductionGoods,year,preview:true});
+    const identity=JSON.stringify([candidate.type,candidate.code.trim().toUpperCase(),candidate.name.normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ')]);
+    const reason=checked.reason??(seen.has(identity)?'DUPLICATE_NOMENCLATURE':undefined);
+    if(!reason)seen.add(identity);
     const marked=candidate.code.includes('/');
-    const classification=checked.status===200?workingRopClassification({...candidate,code:marked?'':candidate.code,
+    const classification=!reason?workingRopClassification({...candidate,code:marked?'':candidate.code,
      packagingMark:marked?candidate.code:''},year):undefined;
-    rows.push({candidate,reason:checked.reason,classification});
+    rows.push({row,candidate,reason,classification});
    }
-   return reply(res,200,{rows});
+   return reply(res,200,{rows,layout:parsed.layout,issue:parsed.issue});
   }
   if(working&&url.pathname==='/api/nomenclature'&&req.method==='PUT'){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);

@@ -249,21 +249,38 @@ const inputDate=value=>{
 export const nomenclatureColumns=Object.freeze({
  name:'Наименование',code:'Код',type:'Тип',article:'Артикул',unitMassKg:'Масса единицы, кг',characteristics:'Характеристики'
 });
-export async function readNomenclatureWorkbook(buffer){
+export async function readNomenclatureWorkbook(buffer,{mapping,edits={},withLayout=false}={}){
  await checkZip(buffer,'xl/workbook.xml',{spreadsheet:true});
  const sheets=await readExcel.readSheetNames(buffer);
  if(sheets.length!==1)throw new WorkbookImportError('INVALID_NOMENCLATURE');
  const sheet=await readExcel.default(buffer,{sheet:sheets[0]});
- const headerIndex=sheet.slice(0,10).findIndex(row=>row.some(value=>lower(value)===lower(nomenclatureColumns.name)));
- if(headerIndex<0)throw new WorkbookImportError('INVALID_NOMENCLATURE');
- const header=sheet[headerIndex],values=sheet.slice(headerIndex+1);
- const indexes=Object.fromEntries(Object.entries(nomenclatureColumns).map(([field,label])=>
-  [field,header?.findIndex(value=>lower(value)===lower(label))??-1]));
- if(['name','code','type'].some(field=>indexes[field]<0))throw new WorkbookImportError('INVALID_NOMENCLATURE');
- const nonempty=values.filter(row=>row.some(value=>value!==null&&String(value).trim()));
- if(!nonempty.length||nonempty.length>500)throw new WorkbookImportError('INVALID_NOMENCLATURE');
- return nonempty.map(row=>Object.fromEntries(Object.entries(indexes).map(([field,index])=>
-  [field,String(row[index]??'').trim()])));
+ const width=sheet.reduce((max,row)=>Math.max(max,row.length),0);
+ const detected=sheet.slice(0,10).findIndex(row=>row.some(value=>lower(value)===lower(nomenclatureColumns.name)));
+ const headerIndex=mapping?.header??detected;
+ const header=sheet[headerIndex]??[];
+ const indexes=mapping?.columns??Object.fromEntries(Object.entries(nomenclatureColumns).map(([field,label])=>
+  [field,header.findIndex(value=>lower(value)===lower(label))]));
+ const fields=Object.keys(nomenclatureColumns),required=['name','code','type'];
+ const mapped=Object.values(indexes).filter(index=>index!==-1);
+ const layout={header:Math.max(0,headerIndex),width,indexes,headers:sheet.slice(0,10).map(row=>row.map(cell=>String(cell??'').slice(0,100)))};
+ if(!edits||typeof edits!=='object'||Array.isArray(edits)||Object.keys(edits).length>500||
+    mapping&&(!Number.isInteger(headerIndex)||headerIndex<0||headerIndex>=Math.min(10,sheet.length)||
+      !mapping.columns||Object.keys(indexes).some(key=>!fields.includes(key))||
+      mapped.some(index=>!Number.isInteger(index)||index<0||index>=width)||new Set(mapped).size!==mapped.length))
+  throw new WorkbookImportError('INVALID_NOMENCLATURE');
+ if(headerIndex<0||required.some(field=>!Number.isInteger(indexes[field])||indexes[field]<0)){
+  if(withLayout)return {rows:[],layout,issue:'Сопоставьте обязательные столбцы: наименование, код и тип.'};
+  throw new WorkbookImportError('INVALID_NOMENCLATURE');
+ }
+ const rows=sheet.slice(headerIndex+1).map((cells,index)=>({cells,row:headerIndex+index+2}))
+  .filter(({cells})=>cells.some(value=>value!==null&&String(value).trim()));
+ if(!rows.length||rows.length>500)throw new WorkbookImportError('INVALID_NOMENCLATURE');
+ const validRows=new Set(rows.map(({row})=>String(row)));
+ for(const [key,edit] of Object.entries(edits))
+  if(!validRows.has(key)||!edit||typeof edit!=='object'||Array.isArray(edit)||Object.entries(edit).some(([field,value])=>!fields.includes(field)||typeof value!=='string'||value.length>500))
+   throw new WorkbookImportError('INVALID_NOMENCLATURE');
+ const result=rows.map(({cells,row})=>({row,candidate:{...Object.fromEntries(fields.map(field=>[field,String(cells[indexes[field]]??'').trim()])),...edits[row]}}));
+ return withLayout?{rows:result,layout}:result.map(({candidate})=>candidate);
 }
 
 export async function prepareJournalImport(buffer,{profile,operations,year,operationYear,normalizeOperation,operationInputError,mapping={},edits={},layouts=[]}){
