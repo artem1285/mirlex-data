@@ -821,6 +821,7 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
 }
 const operationLabels={production:'Производство товаров',packaging:'Производство упаковки',eaeu:'Поставка из ЕАЭС',
  nonEaeu:'Поставка вне ЕАЭС',export:'Экспорт',secondary:'Вторичное сырьё',recycling:'Утилизация',payment:'Платёж'};
+const supplyOperationLabel=type=>({eaeu:'Импорт из ЕАЭС',nonEaeu:'Импорт не из ЕАЭС'}[type]??operationLabels[type]);
 let journalTab='saved',documentTab='Загрузка';
 const journalFilters={query:'',type:'',from:'',to:'',archive:false};
 let journalSourceSelection,reportReleaseSelection;
@@ -2568,7 +2569,7 @@ function journalDate(label,name,value,required=true,reference=false){
 function operationEditor(entry,allowed,cancel){
  const journal=['Журнал','Поставки'].includes(accountSection);
  const journalReference=accountSection==='Журнал';
- const select=selectField('type',allowed.map(key=>[key,operationLabels[key]]),entry?.type??allowed[0]);
+ const select=selectField('type',allowed.map(key=>[key,accountSection==='Поставки'?supplyOperationLabel(key):operationLabels[key]]),entry?.type??allowed[0]);
  const contract=contractSelector('contract',entry?.contract);
  const journalContractDialog=journal?node('dialog'):null;
  const contractActions=[];
@@ -3862,7 +3863,7 @@ function workingAccounting({profile,state},children){
     const linkedMass=childIds.reduce((mass,id)=>mass+BigInt(sources.get(id).quantity),0n);
     const packageLabel=packaging?kg(entry.quantity):childIds.length?kg(String(linkedMass)):entry.packagingStatus==='none'?'Без упаковки':'Не указана';
     const summary=node('summary',null,node('strong',entry.name),
-     node('small',entry.date.split('-').reverse().join('.')+' · '+operationLabels[entry.type]),
+     node('small',entry.date.split('-').reverse().join('.')+' · '+supplyOperationLabel(entry.type)),
      node('span','Товары: '+kg(packaging?0:entry.quantity)+' · Упаковка: '+packageLabel));
     card.append(node('p','Код продукции: '+entry.code),node('p','Первичный документ: '+entry.reference));
     const details=node('details',null,summary,card);
@@ -3875,7 +3876,7 @@ function workingAccounting({profile,state},children){
      control.title=control.textContent;
      const caption=control.textContent;
      control.classList.add('mx-jrn-card-icon');
-     control.replaceChildren(journalReferenceIcon(caption==='Изменить'?'pencil':'archive'),styled('span','mx-jrn-visually-hidden',caption));
+     control.replaceChildren(journalReferenceIcon(caption==='Изменить'?'pencil':'trash'),styled('span','mx-jrn-visually-hidden',caption));
     }
     target.append(styled('article','mx-card mx-registry-entry mx-supply-entry',null,details,styled('div','mx-pills mx-registry-actions',null,...controls)));
    }else target.append(card);
@@ -3889,7 +3890,7 @@ function workingAccounting({profile,state},children){
  }else if(interactive){
   const query=node('input');
   Object.assign(query,{type:'search',value:filters.query});
-  const type=selectField('journal-type',[['',exportRegistry||supplyRegistry?'Все операции':'Все виды'],...Object.entries(operationLabels).filter(([id])=>!specialized||ownTypes.includes(id))],filters.type);
+  const type=selectField('journal-type',[['',exportRegistry||supplyRegistry?'Все операции':'Все виды'],...Object.entries(operationLabels).filter(([id])=>!specialized||ownTypes.includes(id)).map(([id,label])=>[id,supplyRegistry?supplyOperationLabel(id):label])],filters.type);
   const paymentStatus=paymentRegistry?selectField('payment-status',[
    ['','Все платежи'],['confirmed','Подтверждённые платежи'],['unconfirmed','Требуют проверки']
   ],filters.paymentStatus??''):null;
