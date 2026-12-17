@@ -1,3 +1,4 @@
+import {checkSupply} from './check-supply.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mkdir,readFile} from 'node:fs/promises';
@@ -82,7 +83,7 @@ test('Accounting tab state model on three distinct PostgreSQL-backed profiles',{
     for(const [key,value] of Object.entries({...fields,quantity:'100',date:'2026-03-01',reference}))
      await app.area.locator('input[name="'+key+'"]').fill(value);
     await app.button('Сохранить операцию').click();
-    await app.area.getByText('2026-03-01 · '+reference,{exact:true}).waitFor();
+    await checkSupply(app.area,type,'2026-03-01',reference);
     assert.equal((await app.state()).state.operations[0].type,type);
    }
    t.diagnostic(JSON.stringify({profile:name,orderedThree:three.length,orderedFour:four.length,browserThree,browserTraces:cases.length}));
@@ -258,6 +259,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
    assert.equal(result.status(),expected,await result.text());
    if(expected===200){
     if(['payment','export'].includes(type))await area.locator('.mx-registry-entry').filter({hasText:reference}).waitFor();
+    else if(['production','packaging','eaeu','nonEaeu'].includes(type))await checkSupply(area,type,date,reference);
     else await area.getByText(date+' · '+reference,{exact:true}).waitFor();
    }
    else if(type==='payment'&&(await result.json()).reason==='DUPLICATE_PAYMENT'){

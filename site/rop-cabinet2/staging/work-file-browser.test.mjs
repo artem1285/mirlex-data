@@ -1,3 +1,4 @@
+import {checkSupply} from './check-supply.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
@@ -263,7 +264,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await area.locator('input[value=eaeu]').uncheck();
   await button('Сохранить и перейти к учёту').click();
   await button('Поставки').click();
-  await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
+  await checkSupply(area,'eaeu','2026-04-04','ДТ XLSX');
   await button('＋ Добавить операцию').click();
   assert.deepEqual(await area.locator('select[name=type] option').evaluateAll(options=>options.map(option=>option.value)),['production']);
   await button('Отмена').click();
@@ -292,7 +293,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await button('Изменить',historicalSupply).click();
   await area.getByRole('textbox',{name:'Наименование'}).fill('Правка, которую отменили');
   await button('Отмена').click();
-  await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
+  await checkSupply(area,'eaeu','2026-04-04','ДТ XLSX');
   await button('Архивировать',historicalSupply).click();
   await button('Отмена').click();
   await button('Архивировать',historicalSupply).click();
