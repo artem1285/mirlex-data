@@ -21,7 +21,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
    for(const [key,value] of Object.entries(values))await area.locator('input[name="'+key+'"]').fill(value);
   }
   async function snapshot(name){
-   for(const width of [1366,390]){
+   for(const width of name==='manual'?[1366,777,390]:[1366,390]){
     await page.setViewportSize({width,height:900});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     if(captures){
@@ -69,6 +69,15 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   page.once('dialog',dialog=>dialog.dismiss());
   await button('Импорт Excel').click();
   assert.equal(await area.locator('input[name=name]').inputValue(),production.name);
+  assert.equal(await area.locator('input[name=date]').inputValue(),'2026-03-04');
+  assert.equal(await area.locator('.mx-jrn-local-date .mx-jrn-date-value').first().textContent(),'04.03.2026');
+  assert.equal(await area.locator('.mx-jrn-local-date .mx-jrn-date-value').last().textContent(),'01.03.2026');
+  for(const name of ['calendar','copy','upload','pencil']){
+   const icon=area.locator('.mx-jrn-icon-'+name).first();
+   assert.ok(await icon.isVisible(),'Иконка '+name+' не отображается');
+   const box=await icon.boundingBox();
+   assert.ok(box.width>=14&&box.height>=14,'Размер иконки '+name);
+  }
   await snapshot('manual');
   const firstOperation=page.waitForResponse(response=>response.request().method()==='PUT'&&
    new URL(response.url()).pathname==='/api/operation');

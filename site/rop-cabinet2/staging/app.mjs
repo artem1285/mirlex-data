@@ -2061,7 +2061,26 @@ const journalDocumentTypes=[
  ['','Выберите вид документа'],['invoice','Инвойс'],['delivery','УПД / накладная'],
  ['customs','Таможенная декларация'],['production','Производственный документ'],['other','Прочее']
 ];
-function journalDate(label,name,value,required=true){
+function journalReferenceIcon(kind){
+ const paths={
+  calendar:'M7 3v4M17 3v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
+  copy:'M9 3h10a2 2 0 0 1 2 2v10M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z',
+  upload:'M12 16V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4',
+  pencil:'M13 6l5 5M4 20l5-1L21 7l-4-4L5 15z'
+ };
+ const ns='http://www.w3.org/2000/svg';
+ const svg=document.createElementNS(ns,'svg');
+ for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'16',height:'16',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false',class:'mx-jrn-svg-icon mx-jrn-icon-'+kind}))svg.setAttribute(key,value);
+ const path=document.createElementNS(ns,'path');path.setAttribute('d',paths[kind]);svg.append(path);return svg;
+}
+function refreshJournalDate(wrapper){
+ const display=wrapper.querySelector('.mx-jrn-date-value');
+ if(!display)return;
+ const value=wrapper.querySelector('input[type=date]').value;
+ display.textContent=value?value.split('-').reverse().join('.'):'ДД.ММ.ГГГГ';
+ display.classList.toggle('mx-jrn-date-empty',!value);
+}
+function journalDate(label,name,value,required=true,reference=false){
  const wrapper=field(label,name,value,'date');
  const input=wrapper.querySelector('input');
  input.required=required;
@@ -2119,6 +2138,13 @@ function journalDate(label,name,value,required=true){
   button('Предыдущий месяц',()=>move(-1)),title,button('Следующий месяц',()=>move(1)),button('Следующий год',()=>move(12))),
   days,styled('div','mx-pills',null,node('label','Дата в формате ДД.ММ.ГГГГ',manual),button('Применить дату',apply),
    button('Очистить дату',()=>selectDate(''))),message);
+ if(reference){
+  const display=styled('span','mx-jrn-date-value');display.setAttribute('aria-hidden','true');
+  wrapper.classList.add('mx-jrn-local-date');
+  wrapper.append(journalReferenceIcon('calendar'),display);
+  for(const event of ['input','change','blur'])input.addEventListener(event,()=>refreshJournalDate(wrapper));
+  refreshJournalDate(wrapper);
+ }
  return styled('div','mx-journal-date',null,wrapper,popup);
 }
 function operationEditor(entry,allowed,cancel){
@@ -2166,7 +2192,7 @@ function operationEditor(entry,allowed,cancel){
  const recyclingAct=selectField('recyclingAct',[actPlaceholder,
   ...(attached?[[attachedValue,attached.number+' · версия '+attached.version]]:[])],attachedValue);
  const actLabel=node('label','Технический черновик акта № 762',recyclingAct);
- const date=journal?journalDate('Дата операции','date',entry?.date??''):field('Дата','date',entry?.date??'','date');
+ const date=journal?journalDate('Дата операции','date',entry?.date??'',true,journalReference):field('Дата','date',entry?.date??'','date');
  let actChoices,loadingActs;
  const syncActs=async()=>{
   actLabel.hidden=select.value!=='recycling';
@@ -2199,7 +2225,7 @@ function operationEditor(entry,allowed,cancel){
  date.addEventListener('change',syncActs);
  const reference=field('Реквизиты первичного документа','reference',entry?.reference??'');
  const documentType=selectField('primaryDocumentType',journalDocumentTypes,entry?.primaryDocumentType??'');
- const documentDate=journalDate('Дата документа','primaryDocumentDate',entry?.primaryDocumentDate??'',false);
+ const documentDate=journalDate('Дата документа','primaryDocumentDate',entry?.primaryDocumentDate??'',false,journalReference);
  const documentDateInput=documentDate.querySelector('input');
  let suggestedDocumentReference='',suggestedType='',suggestedDate='';
  const suggestDocumentReference=()=>{
@@ -2211,7 +2237,7 @@ function operationEditor(entry,allowed,cancel){
   };
   if(!text.value.trim()||text.value===suggestedDocumentReference)text.value=suggestedDocumentReference=unique('reference');
   if(!documentType.value||documentType.value===suggestedType)documentType.value=suggestedType=unique('primaryDocumentType');
-  if(!documentDateInput.value||documentDateInput.value===suggestedDate)documentDateInput.value=suggestedDate=unique('primaryDocumentDate');
+  if(!documentDateInput.value||documentDateInput.value===suggestedDate){documentDateInput.value=suggestedDate=unique('primaryDocumentDate');refreshJournalDate(documentDate);}
  };
  const journalDocumentUpload=[];
  if(journal){
@@ -2537,6 +2563,8 @@ function operationEditor(entry,allowed,cancel){
    filePicker.classList.add('mx-journal-file-choice');
    const filename=styled('small','mx-journal-file-name');
    original.classList.add('mx-jrn-document-choice');
+   original.prepend(journalReferenceIcon('copy'));
+   filePicker.prepend(journalReferenceIcon('upload'));
    upload.hidden=true;
    const updateFile=()=>{upload.hidden=!file.files.length;filename.textContent=file.files[0]?.name??'';};
    file.addEventListener('change',updateFile);
@@ -2563,10 +2591,11 @@ function operationEditor(entry,allowed,cancel){
     description.textContent=packageStatus.value==='none'?'Без упаковки':
      (packageGroup.value||draftPackaging?.rows.length||entry?.packagingMaterial||entry?.packagingGroup||entry?.packagingParentId)?'Сведения об упаковке указаны':'Нет сведений об упаковке';
    };
-   const action=styled('span','mx-jrn-packaging-action',panel.open?'Свернуть':'Указать');
+   const actionText=node('span',panel.open?'Свернуть':'Указать');
+   const action=styled('span','mx-jrn-packaging-action',null,journalReferenceIcon('pencil'),actionText);
    action.setAttribute('aria-hidden','true');
    heading.replaceChildren(node('span','Упаковка'),action,description);
-   panel.addEventListener('toggle',()=>{action.textContent=panel.open?'Свернуть':'Указать';});
+   panel.addEventListener('toggle',()=>{actionText.textContent=panel.open?'Свернуть':'Указать';});
    panel.addEventListener('change',update);
    panel.addEventListener('toggle',update);
    panel.addEventListener('click',()=>queueMicrotask(update));
