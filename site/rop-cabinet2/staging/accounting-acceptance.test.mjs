@@ -146,6 +146,10 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.locator('input[name=code]').fill('13.92.11.120');
   await button('Сохранить позицию').click();
   await editorForm.waitFor({state:'detached'});
+  const positionSearch=area.getByPlaceholder('Поиск по наименованию, артикулу или коду',{exact:true});
+  await positionSearch.fill('ОДЕЯЛА   (кроме');
+  await area.locator('.mx-nomenclature-card summary').getByText(blanket,{exact:true}).waitFor();
+  await positionSearch.clear();
   await area.locator('.mx-nomenclature-card summary').getByText(blanket,{exact:true}).click();
   await area.getByText(/Код: 13\.92\.11\.120/).waitFor();
   assert.equal((await state()).nomenclature[0].version,2);
@@ -313,7 +317,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await add('payment','','Платёж','2027-04-05','Поручение 2','20');
   await area.locator('article').filter({hasText:'Всего внесено платежей'}).getByText(/30,01\s*₽/).waitFor();
   const paymentSearch=area.getByLabel('Поиск по номеру платёжного поручения');
-  await paymentSearch.fill('Поручение 2');
+  await paymentSearch.fill('Поручение   2');
   await area.locator('.mx-registry-entry summary').getByText('Поручение 2',{exact:true}).waitFor();
   assert.equal(await area.locator('.mx-registry-entry summary').getByText('Поручение 1',{exact:true}).count(),0);
   async function checkPaymentExport(){
@@ -727,6 +731,10 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await area.getByLabel('Поиск по имени файла').fill('УПД-2026-1');
   assert.equal(await area.locator('.mx-doc-registry-reference').count(),1);
   await area.getByLabel('Поиск по имени файла').fill('');
+  const documentSearch=area.getByLabel('Поиск по имени файла');
+  await documentSearch.fill('01.03.2026');
+  await area.locator('.mx-doc-registry-reference').filter({hasText:docs[0].name}).waitFor();
+  await documentSearch.clear();
   const card=name=>area.locator('.mx-doc-registry-reference').filter({hasText:name});
   await card(docs[0].name).getByRole('button',{name:'Изменить документ',exact:true}).click();
   const edit=area.locator('form').filter({hasText:'Редактирование реквизитов'});
@@ -777,6 +785,14 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   assert.deepEqual(saved.state.operations[0],historical);
   assert.equal(saved.state.operations[1].documentVersion,2);
   assert.notEqual(workingJournalBinding(saved.state.operations[1]),workingJournalBinding({...saved.state.operations[1],documentVersion:undefined}));
+  await tab('Поставки');
+  const linkedSearch=area.getByLabel('Поиск по наименованию или документу',{exact:true});
+  for(const [term,product] of [['Накладная A.pdf',blanket],['УПД   новая версия.pdf','Другая товарная позиция']]){
+   await linkedSearch.fill(term);
+   assert.deepEqual(await area.locator('.mx-supply-entry > details > summary > strong').allTextContents(),[product]);
+  }
+  await linkedSearch.clear();
+  await tab('Журнал');
   const linkedArchive=await api('document-registry','PUT',{action:'archive',items:[{id:a.id,revision:saved.documentRegistry.find(doc=>doc.id===a.id).revision}]});
   assert.equal(linkedArchive.status,409);
   assert.equal(linkedArchive.body.reason,'DOCUMENT_HAS_LINKS');

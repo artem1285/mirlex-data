@@ -1636,6 +1636,29 @@ function documentKindOptions(){
   ['export','Документы о вывозе'],['technical','Техническая документация'],['release','Документ о выпуске продукции'],['packing','Упаковочный лист']];
 }
 function primaryDocumentKey(id,version=1){return id?(Number(version)===1?id:id+':'+version):'';}
+function registrySearchText(value){
+ return String(value??'').trim().replace(/\s+/gu,' ').toLocaleLowerCase('ru');
+}
+function documentSearchIndex(originals,registry){
+ const key=row=>JSON.stringify([row.id,row.version??1]);
+ const fields=new Map(originals.map(row=>[key(row),[row.name]]));
+ for(const row of registry){
+  const values=fields.get(key(row));
+  if(values)values.push(row.title,row.fileName,row.number,row.date,row.date?.split('-').reverse().join('.'));
+ }
+ return item=>fields.get(JSON.stringify([item.documentId,item.documentVersion??1]))??[];
+}
+function matchesRegistryQuery(item,query,scope,documents,articles){
+ if(!query)return true;
+ if(scope==='payment')return registrySearchText(item.reference).includes(query);
+ const values=[item.name,item.code,item.packagingMark,item.reference];
+ if(scope==='export')values.push(item.destinationCountry);
+ if(scope==='supply'||scope==='export'){
+  values.push(...documents(item),item.primaryDocumentDate,item.primaryDocumentDate?.split('-').reverse().join('.'));
+ }
+ if(scope==='supply')values.push(articles.get(JSON.stringify([item.type,item.code,item.name])));
+ return values.some(value=>registrySearchText(value).includes(query));
+}
 function primaryDocumentChoice(value){const [id,version='1']=String(value??'').split(':');return {id,version:Number(version)};}
 function documentKindLabel(kind){return kind?documentKindOptions().find(([value])=>value===kind)?.[1]??kind:'Вид не указан';}
 function registryDocuments(){
@@ -1923,8 +1946,8 @@ function primaryDocuments(){
   return styled('article','mx-card mx-document-register-card mx-doc-registry-reference',null,node('label',null,check),details,controls);
  }
  function draw(){
-  const needle=query.value.trim().toLocaleLowerCase('ru');
-  visible=docs.filter(item=>[item.title,item.fileName,item.number,item.date,documentKindLabel(item.kind)].some(value=>String(value??'').toLocaleLowerCase('ru').includes(needle))&&
+  const needle=registrySearchText(query.value);
+  visible=docs.filter(item=>[item.title,item.fileName,item.number,item.date,item.date?.split('-').reverse().join('.'),documentKindLabel(item.kind)].some(value=>registrySearchText(value).includes(needle))&&
    (!kind.value||item.kind===kind.value)&&(!mime.value||item.mime===mime.value)&&(!scope.value||(scope.value==='linked')===operationsByDocument.has(item.id)));
   list.replaceChildren(...(visible.length?visible.map(card):[node('p','Документы не найдены.')]));
   archiveList.replaceChildren(...(archived.length?archived.map(card):[node('p','Архив пуст.')]));
@@ -2329,9 +2352,9 @@ function nomenclature(){
  const summary=styled('div','mx-grid mx-nom-stats',null,styled('div','mx-card',null,node('p','Всего позиций'),node('strong',String(active.length))),
   styled('div','mx-card',null,node('p','Удалённые позиции'),node('strong',String(archived.length))));
  const draw=()=>{
-  const text=query.value.trim().toLocaleLowerCase('ru');
+  const text=registrySearchText(query.value);
   const visible=active.filter(item=>(!filters.value||filters.value===item.type)&&
-   [item.name,item.code,item.article??''].some(value=>value.toLocaleLowerCase('ru').includes(text)));
+   [item.name,item.code,item.article??''].some(value=>registrySearchText(value).includes(text)));
   selection(visible,controls,false);selection(archived,archiveControls,true);
   const card=item=>{
    const check=node('input');check.type='checkbox';check.checked=selected.has(item.id);
@@ -3370,39 +3393,47 @@ function actRegistry(){
   actions.hidden=!matches.length;
   list.replaceChildren(...matches.map(item=>card(item,false)));
   archiveList.replaceChildren(...(archived.length?archived.map(item=>card(item,true)):[node('p','Нет архивных актов.')]));
-  if(!matches.length)list.append(styled('div','mx-utilization-empty',null,journalReferenceIcon('file'),node('strong',query.value||method.value||group.value?'По заданным условиям актов нет.':'Нет сохранённых актов'),node('small','Добавьте акт вручную или загрузите Word.')));
+  if(!matches.length)list.append(styled('div','mx-utilization-empty',null,journalReferenceIcon('file'),node('strong',query.value||method.value||group.value||from.querySelector('input').value||to.querySelector('input').value?'По заданным условиям актов нет.':'Нет сохранённых актов'),node('small','Добавьте акт вручную или загрузите Word.')));
   paging.replaceChildren(...(offset?[button('Предыдущие акты',()=>loadPage(offset-100))]:[]),
    ...(more?[button('Следующие акты',()=>loadPage(offset+100))]:[]));
  }
  let generation=0,filterTimer;
  async function loadPage(next){
   const expected=++generation;
+  items=[];more=false;actions.replaceChildren();list.replaceChildren();
   pending.textContent='Загружаем реестр актов…';
   paging.replaceChildren();
   try{
    const params=new URLSearchParams({offset:String(next),q:query.value,method:method.value,group:group.value,
     from:from.querySelector('input').value,to:to.querySelector('input').value});
+   if(params.get('from')&&params.get('to')&&params.get('from')>params.get('to')){
+    pending.textContent='Дата начала периода позже даты окончания. Проверьте даты акта.';
+    return;
+   }
    const data=await request(recent+'&'+params);
    if(!section.isConnected||expected!==generation)return;
    items=data.drafts;more=data.hasMore;offset=next;pending.textContent='';draw();
   }catch(error){if(section.isConnected&&expected===generation)pending.textContent=error.message;}
  }
- let archiveOffset=0;
+ let archiveOffset=0,archiveGeneration=0;
  const archivePaging=styled('div','mx-pills');
  archive.append(archivePaging);
  async function loadArchive(next){
+  const expected=++archiveGeneration;
   try{
    const data=await request(recent+'&archived=1&offset='+next);
-   if(!section.isConnected)return;
+   if(!section.isConnected||expected!==archiveGeneration)return;
    archived=data.drafts;archiveOffset=next;draw();
    archivePaging.replaceChildren(...(archiveOffset?[button('Предыдущие архивные акты',()=>loadArchive(archiveOffset-100))]:[]),
     ...(data.hasMore?[button('Следующие архивные акты',()=>loadArchive(archiveOffset+100))]:[]));
-  }catch(error){if(section.isConnected)archiveList.textContent=error.message;}
+  }catch(error){if(section.isConnected&&expected===archiveGeneration)archiveList.textContent=error.message;}
  }
  archive.addEventListener('toggle',()=>{if(archive.open)void loadArchive(0);});
  for(const control of [query,method,group,from,to])control.addEventListener('input',()=>{
   clearTimeout(filterTimer);
   ++generation;
+  actions.replaceChildren();list.replaceChildren();paging.replaceChildren();items=[];more=false;
+  pending.textContent='Загружаем реестр актов…';
   filterTimer=setTimeout(()=>{if(section.isConnected)void loadPage(0);},180);
  });
  void loadPage(0);
@@ -3651,17 +3682,17 @@ function workingAccounting({profile,state},children){
 
  const sourceIds=accountSection==='Журнал'&&journalSourceSelection?.organizationId===profile.id&&
   journalSourceSelection.year===current.year?journalSourceSelection.ids:null;
- const stateDocuments=new Map(current.documents.map(doc=>[doc.id,doc]));
+ const linkedFields=supplyRegistry||exportRegistry?documentSearchIndex(current.documents,registryDocuments()):null;
  const nomenclatureArticles=new Map((current.nomenclature??[]).map(item=>[JSON.stringify([item.type,item.code,item.name]),item.article]));
  const draw=()=>{
-  const query=filters.query.trim().toLocaleLowerCase('ru');
+  const query=registrySearchText(filters.query);
   let entries=state.operations.filter(item=>sourceIds?sourceIds.has(item.id):
    (accountSection==='Журнал'||accountingTypes[accountSection]?.includes(item.type))&&
    (!interactive||(!filters.type||filters.type===item.type)&&
     (!filters.from||item.date>=filters.from)&&(!filters.to||item.date<=filters.to)&&
     (!filters.paymentStatus||(filters.paymentStatus==='confirmed')===confirmedPayments?.has(item.id))&&
-    (!query||(paymentRegistry?[item.reference]:[item.name,item.packagingMark??item.code,item.reference,
-     ...(exportRegistry?[item.destinationCountry??'']:[]),...(supplyRegistry?[stateDocuments.get(item.documentId)?.name??'',nomenclatureArticles.get(JSON.stringify([item.type,item.code,item.name]))??'']:[])]).some(value=>value.toLocaleLowerCase('ru').includes(query))))&&
+    matchesRegistryQuery(item,query,specialized?.scope,linkedFields,nomenclatureArticles))&&
+
    (!item.archived||!hasSeparateArchive&&interactive&&filters.archive)).sort((a,b)=>filters.order==='asc'?a.date.localeCompare(b.date):b.date.localeCompare(a.date));
   const groupVisible=rows=>{
    if(!supplyRegistry)return rows;
