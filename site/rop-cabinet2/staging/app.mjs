@@ -700,7 +700,7 @@ function organization({profile}){
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
  return [
-  node('h2','Организация'),node('p','Реквизиты и виды деятельности'),
+  node('h2','Организация'),node('p','Заполните реквизиты и укажите виды деятельности организации. MIRLEX определит применимые разделы учёта и использует сохранённые сведения при подготовке отчётности.'),
   edit('Наименование организации или ИП','name',profile.name,'accounting','text',[
    requisite('ИНН','inn',profile.inn??'',{pattern:'[0-9]{10}|[0-9]{12}',maxLength:12}),
    requisite('КПП','kpp',profile.kpp??'',{pattern:'[0-9]{9}',maxLength:9,required:false}),
@@ -797,7 +797,7 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
  const balance=calculation.paymentBalance;
  const paid=balance?.status==='RECONCILED'?balance.forms.reduce((sum,item)=>sum+Number(item.paidKopecks),0):null;
  return [
-  styled('div','mx-line',null,node('h2','Обзор')),node('p','Сводные данные и ближайшие сроки'),
+  styled('div','mx-line',null,node('h2','Обзор')),node('p','Контролируйте текущие обязательства по РОП, их исполнение и ближайшие сроки. Показатели автоматически обновляются на основании данных учёта.'),
   styled('div','mx-grid mx-overview-grid',null,...(isWorking()?[
    ...(hasGoods?[detail('Товары под РОП',goods)]:[]),
    ...(hasPack?[detail('Упаковка под РОП',packs,true)]:[]),
@@ -3709,7 +3709,7 @@ function workingAccounting({profile,state},children,supplyImport){
  if(accountSection==='Журнал'){
   const savedLabel='Журнал ('+state.operations.filter(op=>!op.archived).length+')';
   const panes={'Ручной ввод':'manual','Импорт Excel':'import',[savedLabel]:'saved'};
-  children.push(node('h3','Журнал операций'),node('p','Вносите операции вручную или загружайте Excel. MIRLEX автоматически проверяет принадлежность товаров и упаковки к РОП и использует сохранённые сведения для расчёта обязательств.'),
+  children.push(node('h3','Журнал операций'),node('p','Вносите операции вручную или загружайте Excel. MIRLEX проверяет принадлежность товаров и упаковки к РОП и использует сохранённые сведения для расчёта обязательств.'),
    pills('Подразделы журнала',Object.keys(panes),Object.keys(panes).find(label=>panes[label]===journalTab),
     label=>{journalTab=panes[label];journalSourceSelection=null;}));
   if(journalTab==='import')return [...children,journalImport()];
