@@ -402,7 +402,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.getByText('Операций по выбранным условиям нет.').waitFor();
   assert.ok((await state()).state.operations.find(op=>op.reference==='Выпуск 2').archived);
   assert.notEqual((await state()).calculation.feeKopecks,editedFee);
-  await area.getByText('Расширенные фильтры',{exact:true}).click();
+  await area.getByText('Расширенные фильтры (1)',{exact:true}).click();
   await area.locator('.mx-date-text[aria-label="Дата с"]').fill('');
   await searchJournal.fill('');
   await button('Импорт Excel').click();
