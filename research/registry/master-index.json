@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-17",
+  "updated_on": "2026-12-18",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1608,6 +1608,17 @@
       "status": "RESEARCH_ONLY_PRIMARY_LETTER_AND_NPA_VERIFIED_ENGINE_LIVE_PENDING",
       "source_radar": "Жёсткий радар MIRLEX",
       "expert_target": "ECO_EXPERT"
+    },
+    {
+      "path": "research/registry/radar-2026-12-18-nvosreg001-636-category-correction-notice.json",
+      "cards": 1,
+      "existing_id": "IND-NVOSREG-001",
+      "ids": [
+        "IND-NVOSREG-001"
+      ],
+      "status": "RESEARCH_ONLY_OFFICIAL_RPN_NOTICE_GITHUB_READBACK_VERIFIED_ENGINE_LIVE_PENDING",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ECO_EXPERT_ONLY; ROP_EXPERT_REFERRAL_ONLY"
     }
   ],
   "permanent_id_policy": {
