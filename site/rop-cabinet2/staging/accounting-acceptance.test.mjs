@@ -880,7 +880,12 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await page.getByText('Обработано документов: 1.',{exact:true}).waitFor();
   assert.equal((await state()).documentRegistry.find(doc=>doc.id===c.id).archived,true);
   await area.locator('.mx-doc-archive > summary').click();
+  const restoreOne=page.waitForResponse(response=>response.request().method()==='PUT'&&
+   new URL(response.url()).pathname==='/api/document-registry'&&response.request().postDataJSON().items[0].id===c.id);
   page.once('dialog',dialog=>dialog.accept());await card(docs[2].name).getByRole('button',{name:'Восстановить документ',exact:true}).click();
+  const restoredOne=await restoreOne;
+  assert.equal(restoredOne.status(),200,await restoredOne.text());
+  await card(docs[2].name).getByRole('button',{name:'Архивировать документ',exact:true}).waitFor();
   await page.getByText('Обработано документов: 1.',{exact:true}).waitFor();
   assert.equal((await state()).documentRegistry.find(doc=>doc.id===c.id).archived,false);
   // Retry the same upload token, then explicitly register a distinct document.

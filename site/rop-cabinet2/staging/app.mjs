@@ -1929,6 +1929,7 @@ function primaryDocuments(){
  const revisionItems=items=>items.map(({id,revision})=>({id,revision}));
  async function apply(action,items,metadata){
   if(!items.length)return;
+  status.textContent='Обработка документов…';
   try{await request(endpoint('document-registry'),'PUT',{action,items:revisionItems(items),...(metadata?{metadata}:{})});await load();status.textContent='Обработано документов: '+items.length+'.';}catch(error){showError(error);}
  }
  function confirmChange(action,items){
