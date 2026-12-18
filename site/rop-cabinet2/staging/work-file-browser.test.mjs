@@ -101,11 +101,11 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   assert.equal(await field('name').inputValue(),'ООО Карточка Word');
   await context.setOffline(false);
   await button('Сохранить и перейти к учёту').click();
-  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   assert.equal(await button('Экспорт').count(),0);
   await button('Поставки').waitFor();
   const importBox=area.locator('.mx-journal-import');
-  const choose=async file=>{if(!await importBox.count())await button('Импорт Excel').click();await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);};
+  const choose=async file=>{if(!await importBox.count())await button('Загрузить Excel').click();await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);};
 
   await context.setOffline(true);
   await choose(workbook([production]));
@@ -239,8 +239,9 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
    {headers,data:{name:'Журнал.xlsx',file:workbook([production,supply],[payment]).buffer.toString('base64'),proof}});
   assert.equal(replay.status(),409);
   await page.reload();
-  await area.getByText('2026-03-04 · Накладная XLSX').waitFor();
+  await area.locator('article').filter({hasText:'Накладная XLSX'}).getByText('04.03.2026').waitFor();
   const operation=area.locator('article').filter({hasText:'Накладная XLSX'});
+  await operation.locator('.mx-entry-more > summary').click();
   const fileLink=operation.getByRole('link',{name:'Журнал.xlsx'});
   const originalUrl=new URL(await fileLink.getAttribute('href'),base).href;
   const original=await page.request.get(originalUrl,{headers});
@@ -302,7 +303,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   await button('Подтвердить архивирование').click();
   await button('Журнал').click();
   await area.getByRole('checkbox',{name:'Показать архивные операции'}).check();
-  await area.getByText('2026-04-04 · ДТ XLSX').waitFor();
+  await area.locator('article').filter({hasText:'ДТ XLSX'}).getByText('04.04.2026').waitFor();
   await go('calculation');
   await area.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();
   await area.getByText(/450 кг/).first().waitFor();
@@ -337,7 +338,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   await firstArea.locator('[value=production]').check();
   await firstArea.locator('[value=packaging]').check();
   await firstArea.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
-  await firstArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await firstArea.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   await firstArea.getByRole('button',{name:'Платежи',exact:true}).click();
   await firstArea.getByRole('button',{name:'＋ Добавить платёж',exact:true}).click();
   const amount=firstArea.locator('[name=quantity]');
@@ -367,7 +368,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   }));
   async function preview(page,file){
    const box=importBox(page);
-   if(!await box.count())await page.getByRole('button',{name:'Импорт Excel',exact:true}).click();
+   if(!await box.count())await page.getByRole('button',{name:'Загрузить Excel',exact:true}).click();
    await box.getByLabel('Книга Excel (.xlsx)').setInputFiles(file);
   }
   const confirmed=page=>importBox(page).getByRole('button',{name:/^Внести в журнал/});
@@ -467,10 +468,10 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   const search=firstArea.getByRole('searchbox');
   await measure('search10000',async()=>{
    await search.fill('Накладная 10000');
-   await firstArea.getByText('2026-03-01 · Накладная 10000',{exact:true}).waitFor();
+   await firstArea.getByText('01.03.2026',{exact:true}).waitFor();
    assert.equal(await firstArea.locator('article').count(),1);
   });
-  await firstArea.getByText('Расширенные фильтры',{exact:true}).click();
+  await firstArea.getByText('Фильтры и сортировка',{exact:true}).click();
   const dateFilter=firstArea.locator('.mx-date-text[aria-label="Дата с"]');
   await measure('filter10000',async()=>{
    await dateFilter.fill('01.04.2026');
@@ -637,7 +638,7 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   await area.locator('[value=production]').check();
   await area.locator('[value=packaging]').check();
   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
-  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   assert.equal(await page.locator('#scenario option:checked').textContent(),'ООО Повторный вход');
   await page.locator('[data-section=organization]').click();
   const persisted=await readState();
@@ -715,6 +716,7 @@ test('Sign out and sign back in to the same isolated organization',{timeout:4500
   assert.equal(packaging.actualMarking,'FOR/50');
   assert.equal(packaging.quantity,'20');
   await page.locator('[data-section=accounting]').click();
+  await area.locator('article').filter({hasText:'Связанные строки упаковки (1)'}).locator('.mx-entry-more > summary').click();
   await button('Связанные строки упаковки (1)').click();
   const linkedJournal=area.getByRole('heading',{name:'Операции из выбранного источника'});
   await linkedJournal.waitFor();

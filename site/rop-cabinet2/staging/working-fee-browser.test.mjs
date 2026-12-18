@@ -29,7 +29,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await workspace.getByRole('heading',{name:'РОП-Учёт'}).waitFor();
   const goods='Одеяла (кроме электрических одеял)';
   async function entry(type,code,name,date,reference,quantity='1000'){
-   await workspace.getByRole('button',{name:'Ручной ввод',exact:true}).click();
+   await workspace.getByRole('button',{name:'Добавить запись',exact:true}).click();
    const form=workspace.locator('form');
    await form.locator('[name="type"]').selectOption(type);
    const identifier=['eaeu','nonEaeu'].includes(type)&&code.includes('/')?{packagingMark:code}:{code};
@@ -39,7 +39,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
    await form.getByRole('button',{name:'Сохранить операцию'}).click();
    const saved=await response;
    assert.equal(saved.status(),200,await saved.text());
-   await workspace.getByText(date+' · '+reference,{exact:true}).first().waitFor();
+   await workspace.locator('article').filter({hasText:reference}).getByText(date.split('-').reverse().join('.'),{exact:true}).first().waitFor();
    return saved.json();
   }
   await entry('production','13.92.11.110',goods,'2026-03-01','Выпуск товаров № 42');
@@ -253,7 +253,7 @@ test('Non-EAEU importer uploads an Excel original, calculates the fee and downlo
   for(const [key,value] of Object.entries(profile))await area.locator('form [name="'+key+'"]').fill(value);
   await area.locator('[name=activities][value=nonEaeu]').check();
   await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
-  await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   await area.getByRole('button',{name:'Документы'}).click();
   const original='declaration-42.xlsx';
   const workbook=draftXlsx([{name:'Декларация',rows:[Object.values(operation)]}]);
@@ -263,16 +263,17 @@ test('Non-EAEU importer uploads an Excel original, calculates the fee and downlo
   await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
   await area.locator('summary').getByText(original,{exact:true}).waitFor();
   await area.getByRole('button',{name:'Журнал',exact:true}).click();
-  await area.getByRole('button',{name:'Ручной ввод',exact:true}).click();
+  await area.getByRole('button',{name:'Добавить запись',exact:true}).click();
   const editor=area.locator('form');
   assert.equal(await editor.locator('[name=type]').inputValue(),'nonEaeu');
   for(const [key,value] of Object.entries(operation))await editor.locator('[name="'+key+'"]').fill(value);
   await editor.getByLabel('Сохранённый оригинал').selectOption({label:original});
   await editor.getByRole('button',{name:'Сохранить операцию'}).click();
-  await area.getByText(operation.date+' · '+reference,{exact:true}).waitFor();
+  await area.getByText(operation.date.split('-').reverse().join('.'),{exact:true}).waitFor();
   await page.reload();
   await go('accounting');
   const entry=area.locator('article').filter({hasText:reference});
+  await entry.locator('.mx-entry-more > summary').click();
   await entry.getByRole('link',{name:original}).waitFor();
   const originalDownload=page.waitForEvent('download');
   await entry.getByRole('link',{name:original}).click();

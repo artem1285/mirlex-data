@@ -280,7 +280,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
     }
     await existing.click();
     await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
-    await area.getByText('2026-04-04 · Поручение 1',{exact:true}).waitFor();
+    await area.locator('article').filter({hasText:'Поручение 1'}).getByText('04.04.2026',{exact:true}).waitFor();
     await tab('Платежи');
    }else await button('Отмена').click();
   }
@@ -377,8 +377,8 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await tab('Журнал');
   const searchJournal=area.getByRole('searchbox');
   await searchJournal.fill('Выпуск');
-  assert.deepEqual(await area.locator('article p').allTextContents(),['2026-03-02 · Выпуск 2','2026-03-01 · Выпуск 1']);
-  await area.getByText('Расширенные фильтры',{exact:true}).click();
+  assert.deepEqual(await area.locator('article time').allTextContents(),['02.03.2026','01.03.2026']);
+  await area.getByText('Фильтры и сортировка',{exact:true}).click();
   await area.locator('.mx-date-text[aria-label="Дата с"]').fill('02.03.2026');
   assert.equal(await area.locator('article').count(),1);
   await button('Изменить').click();
@@ -402,10 +402,10 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.getByText('Операций по выбранным условиям нет.').waitFor();
   assert.ok((await state()).state.operations.find(op=>op.reference==='Выпуск 2').archived);
   assert.notEqual((await state()).calculation.feeKopecks,editedFee);
-  await area.getByText('Расширенные фильтры (1)',{exact:true}).click();
+  await area.getByText('Фильтры и сортировка (1)',{exact:true}).click();
   await area.locator('.mx-date-text[aria-label="Дата с"]').fill('');
   await searchJournal.fill('');
-  await button('Импорт Excel').click();
+  await button('Загрузить Excel').click();
   const imported=draftXlsx([{name:'Журнал',rows:[
    ['Вид операции','Дата','Наименование','Код','Количество','Документ'],
    ['Платёж','2026-04-04','Дубль с изменённой суммой','','55','Поручение 1']
@@ -552,7 +552,7 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await button('Открыть внесённые платежи').click();
   await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
   assert.equal(await area.locator('article').count(),3);
-  await area.getByText('2026-11-03 · Оплата П3',{exact:true}).waitFor();
+  await area.locator('article').filter({hasText:'Оплата П3'}).getByText('03.11.2026',{exact:true}).waitFor();
   const decision={id:'offset-decision',organizationId:owner,status:'approved',verified:true,documentId:'offset-original',
    persistentReservationVerified:true,reference:'Решение о зачёте 1',applicableYear:2026,availableKopecks:100,targetForm:'APP1_T1'};
   await publish([production.id,'offset-original'],{workingEvidence:{attachments:[],positions:[],decisions:[decision]},
@@ -746,7 +746,7 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   saved=await state();const renamed=saved.documentRegistry.find(doc=>doc.id===a.id);
   assert.equal(renamed.title,'УПД 1');assert.equal(renamed.fileName,docs[0].name);
   // First operation is pinned to version 1 before replacing bytes.
-  await tab('Журнал');await button('Ручной ввод').click();
+  await tab('Журнал');await button('Добавить запись').click();
   await area.locator('select[name=documentId]').selectOption(a.id);
   assert.equal(await area.locator('input[name=reference]').inputValue(),'УПД-2026-1');
   assert.equal(await area.locator('select[name=primaryDocumentType]').inputValue(),'delivery');
@@ -775,7 +775,7 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await area.getByRole('link',{name:'Скачать версию 2',exact:true}).waitFor();
   await button('Закрыть историю').click();
   await shot('documents-history-register');
-  await tab('Журнал');await button('Ручной ввод').click();
+  await tab('Журнал');await button('Добавить запись').click();
   await area.locator('select[name=documentId]').selectOption(a.id+':2');
   // A second classified line of the same original, not a duplicate of the first line.
   for(const [key,value] of Object.entries({name:'Другая товарная позиция',code:'13.92.11.120',date:'2026-03-02',quantity:'50'}))

@@ -48,12 +48,12 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
  await fill({name,...savedFields});
  for(const type of [...profile,...selected])await area.locator('input[value="'+type+'"]').check();
  await button('Сохранить и перейти к учёту').click();
- await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+ await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
  const cookie=(await page.context().cookies()).find(item=>item.name==='mirlex_demo');
  assert.ok(cookie?.value);
  async function entry(type,{date='2026-03-04',quantity='1200',reference='Источник '+type,original,supply=false}={}){
   const add=area.getByRole('button',{name:/^＋ Добавить(?: платёж| операцию)?$/});
-  await (await add.count()?add:button('Ручной ввод')).click();
+  await (await add.count()?add:button('Добавить запись')).click();
   await area.locator('select[name=type]').selectOption(type);
   const [code,name]=entries[type]??['',type];
   await fill({date,quantity,reference,code,name});
@@ -64,7 +64,7 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
   assert.equal(response.status(),200,await response.text());
   if(['payment','export'].includes(type))await area.locator('.mx-registry-entry').filter({hasText:reference}).waitFor();
   else if(supply)await checkSupply(area,type,date,reference);
-  else await area.getByText(date+' · '+reference,{exact:true}).waitFor();
+  else await area.locator('article').filter({hasText:reference}).first().waitFor();
   return (await response.json()).state.operations.find(op=>op.reference===reference);
  }
  const draftActions=()=>area.locator('.mx-report .mx-row > span').allTextContents();
@@ -190,7 +190,7 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   assert.equal(await app.field('inn').inputValue(),requisites.inn);
   await app.fill({registrationDocument:requisites.registrationDocument,preparerPosition:requisites.preparerPosition});
   await app.button('Сохранить и перейти к учёту').click();
-  await app.area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await app.area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   await app.button('Документы').click();
   const pdf=Buffer.from('%PDF-1.4\n% synthetic reporting document\n%%EOF');
   await app.area.getByLabel('Первичный документ').setInputFiles({name:'Источник отчёта.pdf',mimeType:'application/pdf',buffer:pdf});
@@ -221,7 +221,7 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   await app.go('organization');
   await app.area.locator('input[value=packaging]').check();
   await app.button('Сохранить и перейти к учёту').click();
-  await app.area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await app.area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   await app.entry('packaging',{quantity:'700'});
   await app.go('reports');
   const third=await app.prepare('PP741_APP1');
@@ -272,7 +272,7 @@ test('Mixed browser organization exports reviewed applications, release security
   await tab('Платежи');
   const payment=await app.entry('payment',{quantity:'101,05',reference:'Поручение № 87',original:doc.id});
   await tab('Журнал');
-  await app.button('Импорт Excel').click();
+  await app.button('Загрузить Excel').click();
   const importBox=app.area.locator('.mx-journal-import');
   const headings=['Вид операции','Дата','Наименование','Код','Количество','Документ','Строка первичного документа'];
   await importBox.getByLabel('Книга Excel (.xlsx)').setInputFiles({name:'Вторая накладная.xlsx',
@@ -379,7 +379,7 @@ test('Mixed browser organization exports reviewed applications, release security
   await app.go('organization');
   await app.fill({address:'Исправленный адрес из карточки № 998'});
   await app.button('Сохранить и перейти к учёту').click();
-  await app.area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await app.area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   await app.go('reports');
   const corrected=await app.prepare('PP1990_APP4');
   assert.equal(corrected.revision.previousDigest,priorApplication.saved.revision.digest);
@@ -540,7 +540,7 @@ test('PP1486 three customs routes persist and export from the real journal',{tim
   for(const [type,form] of [['DT','PP1486_APP1'],['CN23','PP1486_APP2'],['STAT','PP1486_APP3']]){
    await app.go('accounting');
    await app.button('Журнал').click();
-   await app.button('Ручной ввод').click();
+   await app.button('Добавить запись').click();
    await app.area.locator('select[name=type]').selectOption('export');
    await app.fill({date:'2026-03-04',quantity:'40',reference:'Вывоз '+type,code:'',name:'Упаковка'});
    await app.area.locator('select[name=customsType]').selectOption(type);
@@ -584,7 +584,7 @@ test('PP1991 both declared material routes preserve production linkage and draft
   for(const procedure of ['ROP','SHARE']){
    await app.go('accounting');
    await app.button('Журнал').click();
-   await app.button('Ручной ввод').click();
+   await app.button('Добавить запись').click();
    await app.area.locator('select[name=type]').selectOption('secondary');
    await app.fill({date:'2026-03-04',quantity:'30',reference:'Материалы '+procedure,code:'',name:'Вторичное сырьё'});
    await app.area.locator('select[name=sourceOperationId]').selectOption(production.id);

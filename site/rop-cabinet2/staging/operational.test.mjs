@@ -370,7 +370,7 @@ test('Chromium retains an offline edit and rejects stale writes across authentic
   await context.setOffline(false);
   await second.locator('input[name=name]').fill('ООО Сохранено в соседней вкладке');
   await submit(second).click();
-  await second.getByRole('heading',{name:'Журнал операций'}).waitFor();
+  await second.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   await submit(first).click();
   await first.getByText('Данные изменились. Обновите страницу перед сохранением.',{exact:true}).waitFor();
   assert.equal(await editing.inputValue(),'ООО Офлайн');

@@ -200,7 +200,7 @@ if(selected.includes('chromium')){
    for(const role of ['production','packaging','eaeu','nonEaeu'])await area.locator('input[value="'+role+'"]').check();
    for(const flag of ['export','secondary','recycling'])await area.locator('input[value="'+flag+'"]').check();
    await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
-   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
    await area.getByRole('button',{name:'Документы'}).click();
    await area.getByRole('button',{name:'Загрузка',exact:true}).click();
    const fixture=await area.getByRole('link',{name:'Накладная PDF'}).getAttribute('href');
@@ -220,20 +220,20 @@ if(selected.includes('chromium')){
 
    await area.getByRole('button',{name:'Журнал',exact:true}).click();
 
-   await area.getByRole('button',{name:'Ручной ввод',exact:true}).click();
+   await area.getByRole('button',{name:'Добавить запись',exact:true}).click();
    for(const [name,value] of Object.entries({
     date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',quantity:'1000',reference:'Накладная № 42'
    }))await area.locator('input[name="'+name+'"]').fill(value);
    await area.locator('select[name=documentId]').selectOption({label:'Накладная.pdf'});
    await area.locator('select[name=contract]').selectOption({label:'Д-26-01 · ООО Переработка · версия 1'});
    await area.getByRole('button',{name:'Сохранить операцию'}).click();
-   await area.getByText('2026-03-01 · Накладная № 42').waitFor();
+   await area.getByText('01.03.2026').waitFor();
    await area.getByRole('button',{name:'Документы'}).click();
    await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
    await area.locator('summary').getByText('Накладная.pdf',{exact:true}).click();
    await area.getByRole('button',{name:'Открыть связанные операции (1)'}).click();
    await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
-   await area.getByText('2026-03-01 · Накладная № 42').waitFor();
+   await area.getByText('01.03.2026').waitFor();
    await area.getByRole('button',{name:'Показать весь журнал'}).click();
    await area.getByRole('button',{name:'Изменить',exact:true}).click();
    await area.locator('input[name="quantity"]').fill('1500');
@@ -302,6 +302,7 @@ if(selected.includes('chromium')){
    await search.fill('несуществующий');
    await area.getByText('Операций по выбранным условиям нет.').waitFor();
    await search.fill('Накладная');
+   await area.locator('.mx-entry-more > summary').click();
    await area.getByRole('link',{name:'Накладная.pdf'}).waitFor();
    await area.getByRole('button',{name:'Архивировать',exact:true}).click();
    await area.getByRole('button',{name:'Подтвердить архивирование'}).click();
@@ -446,8 +447,8 @@ if(selected.includes('chromium')){
    assert.equal(await area.locator('input[name=kpp]').inputValue(),'0199AB001');
    await ogrn.fill('1260199999993');
    await submit.click();
-   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
-   await area.getByRole('button',{name:'Ручной ввод',exact:true}).click();
+   await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
+   await area.getByRole('button',{name:'Добавить запись',exact:true}).click();
    const form=area.locator('form').first();
    await form.locator('select[name=type]').selectOption('nonEaeu');
    for(const [name,value] of Object.entries({date:'2026-03-04',name:'Одеяла (кроме электрических одеял)',
@@ -459,10 +460,10 @@ if(selected.includes('chromium')){
    await form.locator('input[name=name]').fill('Одеяла (кроме электрических одеял)');
    await form.getByText('Подпадает под РОП',{exact:true}).waitFor();
    await form.getByRole('button',{name:'Сохранить операцию'}).click();
-   await area.getByText('2026-03-04 · ДТ F001-F005',{exact:true}).waitFor();
+   await area.getByText('04.03.2026',{exact:true}).waitFor();
    await page.reload();
-   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
-   await area.getByText('2026-03-04 · ДТ F001-F005',{exact:true}).waitFor();
+   await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
+   await area.getByText('04.03.2026',{exact:true}).waitFor();
    const saved=await page.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
    assert.equal(saved.profile.inn,'0199999992');
    assert.equal(saved.profile.kpp,'0199AB001');
@@ -526,7 +527,7 @@ if(selected.includes('chromium')){
    await area.locator('#organization-error-preparerName').getByText(/Заполните поле/).waitFor();
    await input('preparerName').fill('Испытатель');
    await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
-   await area.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
    const saved=await page.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
    assert.equal(saved.profile.address,'Адрес уточнён вручную');
    assert.equal(saved.profile.okpo,'00123456');
@@ -547,11 +548,11 @@ if(selected.includes('chromium')){
     await manualArea.locator('input[name='+key+']').fill(value);
    await manualArea.locator('input[value=production]').check();
    await manualArea.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
-   await manualArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await manualArea.getByRole('heading',{name:'Сводный журнал'}).waitFor();
    const manualSaved=await manual.evaluate(async()=>await (await fetch('./api/state?scenario=training')).json());
    assert.equal(manualSaved.profile.name,'ООО Ручной ввод');
    assert.equal(manualSaved.profile.okpo,'00123456');
-   await manualArea.getByRole('heading',{name:'Журнал операций'}).waitFor();
+   await manualArea.getByRole('heading',{name:'Сводный журнал'}).waitFor();
    await manual.locator('[data-section=organization]').click();
    const type=manualArea.locator('.mx-party-type select');
    const chooseType=async value=>manualArea.locator('.mx-party-type input[value='+value+']').click();
