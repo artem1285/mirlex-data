@@ -2025,6 +2025,7 @@ function primaryDocuments(){
 
 async function saveOperation(data,duplicateNotice,reasonField){
  const token=++loading;
+ status.textContent=data.archive?'Архивирование операции…':'Сохранение операции…';
  try{
   const saved=await request(endpoint('operation',{}),'PUT',{...data,version:current.state.version});
   if(token!==loading)return;

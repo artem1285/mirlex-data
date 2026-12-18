@@ -299,13 +299,21 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal(await area.locator('select[name=documentId]').inputValue(),uploaded.id);
   assert.equal(await area.locator('input[name=reference]').inputValue(),production.reference);
   await snapshot('journal-document-upload');
-  await button('Сохранить операцию').click();
-  await page.getByText('Операция сохранена.').waitFor();
+  async function saveDocumentLink(expectedId){
+   const write=page.waitForResponse(response=>response.request().method()==='PUT'&&
+    new URL(response.url()).pathname==='/api/operation'&&response.request().postDataJSON().id===operation.id);
+   await button('Сохранить операцию').click();
+   const response=await write;
+   assert.equal(response.status(),200,await response.text());
+   assert.equal((await response.json()).state.operations.find(op=>op.id===operation.id).documentId,expectedId);
+   await area.locator('.mx-journal-editor').waitFor({state:'detached'});
+   await page.getByText('Операция сохранена.').waitFor();
+  }
+  await saveDocumentLink(uploaded.id);
   assert.equal((await state()).state.operations.find(op=>op.id===operation.id).documentId,uploaded.id);
   await originalOperation.getByRole('button',{name:'Изменить',exact:true}).click();
   await area.locator('select[name=documentId]').selectOption('');
-  await button('Сохранить операцию').click();
-  await page.getByText('Операция сохранена.').waitFor();
+  await saveDocumentLink(undefined);
   const unlinked=await state();
   assert.equal(unlinked.state.operations.find(op=>op.id===operation.id).documentId,undefined);
   assert.ok(unlinked.documents.some(file=>file.id===uploaded.id));
