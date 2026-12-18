@@ -25,7 +25,7 @@ const requisites={inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',address:
  legalForm:'ООО',registrationDocument:'Запись 19',okved:'13.92',okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог'};
 const goods='Одеяла (кроме электрических одеял)';
 const entries={
- production:['13.92.11.110',goods],packaging:['16.24.11.110','Поддоны деревянные'],eaeu:['6301100000',goods],
+ production:['13.92.11.110',goods],packaging:['16.24.11.110','Поддоны деревянные'],eaeu:['6301209000',goods],
  nonEaeu:['6103490001','Брюки мужские или для мальчиков трикотажные или вязаные']
 };
 async function open(browser,name,profile,{complete=true,selected=[]}={}){
@@ -71,7 +71,7 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
  async function prepare(formId,choice){
   const row=area.locator('[data-report-form='+formId+']');
   const card=row.locator('..');
-  if(await card.getAttribute('open')===null)await card.locator('summary').click();
+  if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
   if(choice)await row.getByRole('combobox').selectOption({label:choice});
   const pending=page.waitForResponse(response=>response.url().includes('form='+formId)&&response.request().method()==='POST');
   await button('Подготовить черновик',row).click();
@@ -182,7 +182,7 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   const app=await open(browser,name,['production'],{complete:false});
   await app.go('reports');
   const card=app.area.locator('details').filter({has:app.page.locator('summary').getByText(descriptions.PP741_APP1,{exact:true})});
-  await card.locator('summary').click();
+  await card.locator(':scope > summary').click();
   await card.getByText(/В карточке организации заполните:.*Регистрационный документ.*Должность/).waitFor();
   await card.getByText(/В журнале за 2026 год нужна активная операция/).waitFor();
   assert.equal(await card.getByRole('button',{name:'Подготовить черновик'}).count(),0);
@@ -628,7 +628,7 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
   for(const procedure of ['ROP','SHARE']){
    const reportTitle=procedure==='ROP'?'Подтверждение использования вторсырья для РОП':'Подтверждение доли вторичного сырья';
    const card=app.area.locator('details.mx-report').filter({has:app.page.locator('summary').getByText(reportTitle,{exact:true})});
-   if(await card.getAttribute('open')===null)await card.locator('summary').click();
+   if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
    const dossier=card.locator('form').filter({has:app.page.locator('select[name=technicalProcedure]')});
    assert.equal(await dossier.count(),1);
    assert.equal(await dossier.locator('select[name=technicalProcedure]').inputValue(),procedure);
@@ -640,7 +640,7 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
    assert.equal(await sites.count(),2);
    for(let i=0;i<2;i++){
     const site=sites.nth(i);
-    for(const [label,value] of Object.entries({'Адрес площадки':'Площадка '+i,'ОКТМО':'12345678','Наименование оборудования':'Линия '+i,'Технологическая операция':'Изготовление','Производственная мощность':'100','Единица мощности':'кг/ч','Дата ввода в эксплуатацию':'2026-01-01','Наименование вторсырья':'Вторсырьё','ОКПД 2 вторсырья':'38.32.33','Наименование продукции':'Одеяла','ОКПД 2 продукции':'13.92.11.110'}))await site.getByLabel(label,{exact:true}).fill(value);
+    for(const [label,value] of Object.entries({'Адрес площадки':'Площадка '+i,'ОКТМО':'12345678','Наименование оборудования':'Линия '+i,'Технологическая операция':'Изготовление','Производственная мощность':'100','Единица мощности':'кг/ч','Дата ввода в эксплуатацию':'01.01.2026','Наименование вторсырья':'Вторсырьё','ОКПД 2 вторсырья':'38.32.33','Наименование продукции':'Одеяла','ОКПД 2 продукции':'13.92.11.110'}))await site.getByLabel(label,{exact:true}).fill(value);
    }
    await dossier.locator(':scope > button').filter({hasText:/^Добавить приложение$/}).click();
    await dossier.locator('select[name=technicalAttachmentDocument]').selectOption(original.id+':'+original.version);

@@ -957,3 +957,23 @@
 #mirlex-cabinet2 .mx-org-word-actions > button:not(:disabled):is(:hover,:focus-visible) {background:var(--mx-accent);color:var(--mx-ink);border-color:var(--mx-ink)}
 #mirlex-cabinet2 .mx-org-word-notice:empty {display:none}
 #mirlex-cabinet2 .mx-org-word-notice {color:var(--mx-muted);font-size:var(--mx-secondary)}
+
+/* Общий ввод даты. Именованное поле хранит ISO для форм и API. */
+#mirlex-cabinet2 .mx-journal-date.mx-journal-date {display:block;position:relative;min-width:0}
+#mirlex-cabinet2 .mx-journal-date .mx-jrn-local-date {display:block;position:relative;min-width:0}
+#mirlex-cabinet2 .mx-journal-date .mx-jrn-local-date > input[type=date] {position:absolute;bottom:0;left:0;opacity:0;pointer-events:none;width:1px;padding:0}
+#mirlex-cabinet2 .mx-journal-date .mx-jrn-date-value {display:none!important}
+#mirlex-cabinet2 .mx-journal-date .mx-jrn-local-date > input.mx-date-text {display:block;width:100%;height:40px;padding:0 40px 0 10px;box-sizing:border-box}
+#mirlex-cabinet2 .mx-date-text:invalid:not(:placeholder-shown) {outline:1px solid #ae3926}
+#mirlex-cabinet2 .mx-journal-date .mx-accounting-calendar-popup {position:static;display:block;margin:0;padding:0}
+#mirlex-cabinet2 .mx-journal-date .mx-accounting-calendar-popup > summary:not([hidden]) {display:grid;place-items:center;position:absolute;top:auto;bottom:auto;right:2px;transform:translateY(-39px);width:36px;height:38px;min-height:0;font-size:0;line-height:0;padding:0;margin:0;background:transparent;border:0;cursor:pointer;z-index:2;list-style:none}
+#mirlex-cabinet2 .mx-journal-date .mx-accounting-calendar-popup > summary::after {display:none}
+#mirlex-cabinet2 .mx-journal-date summary .mx-jrn-icon-calendar {position:absolute;inset:10px;width:18px;height:18px;color:#245942;fill:none;stroke:currentColor;stroke-width:1.6}
+#mirlex-cabinet2 .mx-journal-sticky {position:sticky;top:0;z-index:5;background:white;padding:6px;border-bottom:1px solid #d5e0dc;max-height:35vh;overflow:auto}
+#mirlex-cabinet2 .mx-journal-sticky button {padding:5px 9px;font-size:13px;min-height:30px}
+#mirlex-cabinet2 .mx-advanced {margin-block:8px;min-width:0}
+#mirlex-cabinet2 .mx-advanced > summary {cursor:pointer;padding:8px 0}
+#mirlex-cabinet2 .mx-jrn-saved-card summary.mx-jrn-rop-state {display:list-item;cursor:pointer}
+#mirlex-cabinet2 .mx-jrn-saved-card {padding-block:8px;scroll-margin-top:35vh}
+#mirlex-cabinet2 .mx-journal-date > label.mx-jrn-local-date,
+#mirlex-cabinet2 .mx-journal-date > label.mx-jrn-local-date > input.mx-date-text {margin-bottom:0;padding-bottom:0}

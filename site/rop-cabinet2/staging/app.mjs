@@ -1,6 +1,12 @@
 import {organizationErrors,organizationFields} from './organization-requisites.mjs';
 import {topics,materials} from './guide.mjs';
 const root=document.querySelector('#mirlex-cabinet2');
+root.addEventListener('reset',event=>queueMicrotask(()=>{
+ for(const wrapper of event.target.querySelectorAll('.mx-jrn-local-date'))refreshJournalDate(wrapper);
+}));
+root.addEventListener('wheel',event=>{
+ if(event.target.matches('input[type=number]:focus'))event.preventDefault();
+},{passive:false});
 const workspace=root.querySelector('#workspace');
 const status=root.querySelector('#status');
 const selector=root.querySelector('#scenario');
@@ -185,6 +191,10 @@ function navigate(target){
  if(current)render();
 }
 function field(label,name,value,type='text'){
+ if(type==='date')return journalDate(label,name,value);
+ return rawField(label,name,value,type);
+}
+function rawField(label,name,value,type){
  const input=node('input');
  Object.assign(input,{name,value,type,required:true});
  if(type==='number')Object.assign(input,{min:kind==='experiment'?10:1,max:99999999,step:kind==='experiment'?10:1});
@@ -840,7 +850,25 @@ const operationLabels={production:'Производство товаров',pack
  nonEaeu:'Поставка вне ЕАЭС',export:'Экспорт',secondary:'Вторичное сырьё',recycling:'Утилизация',payment:'Платёж'};
 const supplyOperationLabel=type=>({eaeu:'Импорт из ЕАЭС',nonEaeu:'Импорт не из ЕАЭС'}[type]??operationLabels[type]);
 let journalTab='saved',documentTab='Загрузка';
-const journalFilters={query:'',type:'',from:'',to:'',archive:false};
+const emptyJournalFilters=()=>({query:'',type:'',from:'',to:'',archive:false,order:'desc',page:0});
+const journalFilters=emptyJournalFilters();
+let journalFilterScope;
+function journalMatches(item,f,review,documents){
+ const includes=(value,key)=>registrySearchText(value).includes(registrySearchText(key));
+ const digits=value=>String(value??'').replace(/[.\s]/g,'');
+ const pack=item.type==='packaging'||item.packagingMark||item.packagingParentId||item.packagingGroup;
+ if(f.exact&&item.date!==f.exact||f.name&&!includes(item.name,f.name))return false;
+ if(f.okpd&&(!['production','packaging'].includes(item.type)||!digits(item.code).startsWith(digits(f.okpd))))return false;
+ if(f.tn&&(!['eaeu','nonEaeu'].includes(item.type)||pack||!digits(item.code).startsWith(digits(f.tn))))return false;
+ if(f.kind&&(!item.ropStatus||(pack?'pack':'goods')!==f.kind))return false;
+ if(f.ropStatus&&(review?.status??item.ropStatus)!==f.ropStatus)return false;
+ if((f.group||f.norm)&&!review?.positions.some(p=>(!f.group||String(p.group)===f.group)&&
+    (!f.norm||p.norm!=null&&Number(p.norm)===Number(f.norm.replace(',','.')))))return false;
+ if((f.min||f.max)&&(item.type==='payment'||f.min&&!(+item.quantity>=+f.min.replace(',','.'))||
+    f.max&&!(+item.quantity<=+f.max.replace(',','.'))))return false;
+ return !f.doc||[item.reference,item.primaryDocumentType,item.primaryDocumentDate,item.primaryDocumentDate?.split('-').reverse().join('.'),
+   ...documents(item)].some(value=>includes(value,f.doc));
+}
 let journalSourceSelection,reportReleaseSelection;
 function showJournal(tab='saved'){
  journalTab=tab;
@@ -1405,7 +1433,9 @@ function filePreview(label,accept,route,onPreview,params={},actionLabel='Пре�
   preview,...(['journal-import','nomenclature-import'].includes(route)?[clear]:[]),message,output);
 }
 const ropStatusLabels={listed:'Подпадает под РОП',not_listed:'Не подпадает под РОП',needs_review:'Требуется уточнение'};
-const ropReasons={IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
+const ropReasons={MATCHED_LIST_POSITION:'Найдена применимая позиция перечня ПП № 2414.',
+ PACKAGING_GROUP_MISMATCH:'Маркировка не соответствует указанной группе упаковки.',
+ IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
  IDENTITY_REQUIRED:'Уточните наименование и код.',
  IDENTIFIER_NOT_IN_LIST:'В применимом разделе перечня ПП № 2414 код не найден.',
  AMBIGUOUS_LIST_POSITION:'Код относится к нескольким позициям. Уточните наименование.',
@@ -1535,6 +1565,7 @@ function journalImport(scope){
     const edit=button('Изменить строку',()=>{
      const form=node('form',null,node('h4','Строка '+row+' · '+sheet));
      for(const [key,label] of Object.entries(columns)){
+      if(key==='date'){form.append(journalDate(label,key,input[key]??''));continue;}
       const field=key==='type'?node('select'):node('input');
       field.name=key;
       if(key==='type')
@@ -2544,10 +2575,14 @@ function refreshJournalDate(wrapper){
  if(!display)return;
  const value=wrapper.querySelector('input[type=date]').value;
  display.textContent=value?value.split('-').reverse().join('.'):'ДД.ММ.ГГГГ';
- display.classList.toggle('mx-jrn-date-empty',!value);
+ const text=wrapper.querySelector('.mx-date-text');
+ if(text&&!text.dataset.typing){
+  text.value=value?display.textContent:'';
+  text.setCustomValidity('');
+ }
 }
 function journalDate(label,name,value,required=true,reference=false){
- const wrapper=field(label,name,value,'date');
+ const wrapper=rawField(label,name,value,'date');
  const input=wrapper.querySelector('input');
  input.required=required;
  input.lang='ru';
@@ -2571,7 +2606,7 @@ function journalDate(label,name,value,required=true,reference=false){
   const parts=/^(\d{2})\.(\d{2})\.(\d{4})$/.exec(manual.value.trim());
   const iso=parts?parts[3]+'-'+parts[2]+'-'+parts[1]:'';
   const parsed=new Date(iso+'T12:00:00Z');
-  if(!parts||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==iso){
+  if(!parts||parts[3]==='0000'||!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==iso){
    message.textContent='Укажите действительную дату в формате ДД.ММ.ГГГГ.';return;
   }
   selectDate(iso);
@@ -2604,13 +2639,43 @@ function journalDate(label,name,value,required=true,reference=false){
   button('Предыдущий месяц',()=>move(-1)),title,button('Следующий месяц',()=>move(1)),button('Следующий год',()=>move(12))),
   days,styled('div','mx-pills',null,node('label','Дата в формате ДД.ММ.ГГГГ',manual),button('Применить дату',apply),
    button('Очистить дату',()=>selectDate(''))),message);
- if(reference){
-  const display=styled('span','mx-jrn-date-value');display.setAttribute('aria-hidden','true');
-  wrapper.classList.add('mx-jrn-local-date');
-  wrapper.append(journalReferenceIcon('calendar'),display);
-  for(const event of ['input','change','blur'])input.addEventListener(event,()=>refreshJournalDate(wrapper));
-  refreshJournalDate(wrapper);
- }
+ const display=styled('span','mx-jrn-date-value');
+ display.hidden=true;
+ input.tabIndex=-1;
+ input.setAttribute('aria-hidden','true');
+ const text=styled('input','mx-date-text');
+ Object.assign(text,{placeholder:'ДД.ММ.ГГГГ',inputMode:'numeric',autocomplete:'off'});
+ text.setAttribute('aria-label',label);
+ wrapper.classList.add('mx-jrn-local-date');
+ wrapper.append(display,text);
+ trigger.append(journalReferenceIcon('calendar'));
+ trigger.setAttribute('aria-label','Календарь · '+label);
+ const sync=()=>{
+  text.disabled=input.disabled;
+  text.required=input.required;
+  trigger.hidden=input.disabled;
+ };
+ new MutationObserver(sync).observe(input,{attributes:true,attributeFilter:['disabled','required']});
+ sync();
+ text.addEventListener('input',()=>{
+  const raw=text.value.trim();
+  if(/^\d{8}$/.test(raw))text.value=raw.slice(0,2)+'.'+raw.slice(2,4)+'.'+raw.slice(4);
+  const iso=/^\d{2}\.\d{2}\.\d{4}$/.test(text.value.trim())?text.value.trim().split('.').reverse().join('-'):'';
+  text.dataset.typing="1";
+  input.value=iso;
+  text.setCustomValidity(raw&&!input.value?'Укажите действительную дату в формате ДД.ММ.ГГГГ.':'');
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  delete text.dataset.typing;
+ });
+ text.addEventListener('change',()=>{if(text.validity.valid)input.dispatchEvent(new Event('change',{bubbles:true}));});
+ const nativeValue=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+ Object.defineProperty(input,'value',{
+  get(){return nativeValue.get.call(this);},
+  set(value){nativeValue.set.call(this,value);refreshJournalDate(wrapper);}
+ });
+ input.addEventListener('invalid',()=>text.focus());
+ for(const event of ['input','change'])input.addEventListener(event,()=>refreshJournalDate(wrapper));
+ refreshJournalDate(wrapper);
  return styled('div','mx-journal-date',null,wrapper,popup);
 }
 function operationEditor(entry,allowed,cancel){
@@ -3572,19 +3637,19 @@ function workingAccounting({profile,state},children,supplyImport){
    [node('p','Укажите соответствующий вид деятельности или признак в разделе «Организация».')])];
  }
  let paymentExportIds=[];
- const exportPayments=paymentRegistry||supplyRegistry?button('Экспорт Excel',async()=>{
+ const exportPayments=!specialized||paymentRegistry||supplyRegistry?button('Экспорт Excel',async()=>{
   if(!paymentExportIds.length)return;
   exportPayments.disabled=true;
   const reportYear=current.year;
   try{
-   const response=await fetch(endpoint('specialized-ledger',{scope:specialized.scope}),{
+   const response=await fetch(specialized?endpoint('specialized-ledger',{scope:specialized.scope}):endpoint('accounting-export',{register:'journal'}),{
     method:'POST',headers:mutationHeaders(),body:JSON.stringify({ids:paymentExportIds})
    });
    if(!response.ok)throw Error('Не удалось выгрузить выбранные записи.');
    const url=URL.createObjectURL(await response.blob());
    const download=node('a');
    download.href=url;
-   download.download='mirlex-'+specialized.scope+'-'+reportYear+'.xlsx';
+   download.download='mirlex-'+(specialized?.scope??'journal')+'-'+reportYear+'.xlsx';
    download.click();
    setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch(error){showError(error);}
@@ -3602,6 +3667,16 @@ function workingAccounting({profile,state},children,supplyImport){
  const selection=new Set();
  const openEntries=new Set();
  const bulk=styled('div','mx-pills');
+ const countLabel=node('span'),pages=styled('div','mx-pills');
+ const journalView=accountSection==='Журнал'&&!specialized;
+ if(journalView){
+  bulk.classList.add('mx-journal-sticky');
+  const scope=profile.id+':'+current.year;
+  if(scope!==journalFilterScope){
+   for(const key of Object.keys(filters))delete filters[key];
+   Object.assign(filters,emptyJournalFilters());journalFilterScope=scope;
+  }
+ }
  const supplyById=new Map(supplyRegistry?scoped.map(item=>[item.id,item]):[]);
  const supplyChildren=new Map();
  for(const item of supplyById.values()){
@@ -3633,6 +3708,7 @@ function workingAccounting({profile,state},children,supplyImport){
   return [...result];
  }
  function confirmStatus(action,ids){
+  if(journalView&&!discardJournalDraft())return;
   const restoring=action==='restore', clearing=action==='clear';
   if(supplyRegistry&&!clearing)ids=supplyGroupIds(ids,restoring,restoring);
   const count=clearing?state.operations.filter(op=>!op.archived).length:
@@ -3693,15 +3769,17 @@ function workingAccounting({profile,state},children,supplyImport){
    for(const op of entries)if(selectVisible.checked)selection.add(op.id);else selection.delete(op.id);
    draw();
   });
-  target.replaceChildren(node('label',null,selectVisible,target===archiveBulk?'Выбрать все архивные записи':supplyRegistry?'Выбрать все':'Выбрать видимые операции'),
+  target.replaceChildren(node('label',null,selectVisible,target===archiveBulk?'Выбрать все архивные записи':supplyRegistry?'Выбрать все':journalView?'Выбрать все найденные':'Выбрать видимые операции'),
    node('span','Выбрано: '+selected.length),
+   ...(journalView?[node('small','Удаление в архив с возможностью восстановления')]:[]),
    ...((hasSeparateArchive||!specialized)&&selected.length?[button('Снять выбор',()=>{for(const entry of entries)selection.delete(entry.id);draw();})]:[]),
-   ...((!specialized||supplyRegistry)&&active.length?[button('Редактировать выбранные',()=>editSelectedRequisites(active))]:[]),
+   ...(supplyRegistry&&active.length?[button('Редактировать выбранные',()=>editSelectedRequisites(active))]:[]),
    ...(active.length?[button('Архивировать выбранные',()=>confirmStatus('archive',active.map(op=>op.id)))]:[]),
    ...(archived.length?[button('Восстановить выбранные',()=>confirmStatus('restore',archived.map(op=>op.id)))]:[]),
-   ...(!specialized&&state.operations.some(op=>!op.archived)?[button('Очистить журнал за '+current.year+' год',()=>confirmStatus('clear'))]:[]));
+   ...(!specialized&&!selected.length&&entries.length===state.operations.filter(op=>!op.archived).length&&entries.length&&!filters.archive?[button('Очистить журнал за '+current.year+' год',()=>confirmStatus('clear'))]:[]));
  }
  const add=button(paymentRegistry?'＋ Добавить платёж':exportRegistry||supplyRegistry?'＋ Добавить операцию':'＋ Добавить',()=>{
+  if(journalView){if(!discardJournalDraft())return;list.before(editor);}
   editor.replaceChildren(operationEditor(null,allowed,()=>{editor.replaceChildren();add.focus();}));
   editor.querySelector('select').focus();
  });
@@ -3723,7 +3801,7 @@ function workingAccounting({profile,state},children,supplyImport){
 
  const sourceIds=accountSection==='Журнал'&&journalSourceSelection?.organizationId===profile.id&&
   journalSourceSelection.year===current.year?journalSourceSelection.ids:null;
- const linkedFields=supplyRegistry||exportRegistry?documentSearchIndex(current.documents,registryDocuments()):null;
+ const linkedFields=journalView||supplyRegistry||exportRegistry?documentSearchIndex(current.documents,registryDocuments()):null;
  const supplyContracts=new Map(supplyRegistry?current.contracts.map(row=>[row.id+':'+row.version,row.snapshot]):[]);
  const supplyContract=item=>item.contract&&supplyContracts.get(item.contract.id+':'+item.contract.version);
  const nomenclatureArticles=new Map((current.nomenclature??[]).map(item=>[JSON.stringify([item.type,item.code,item.name]),item.article]));
@@ -3741,6 +3819,7 @@ function workingAccounting({profile,state},children,supplyImport){
   const matchesSupplyGroup=item=>!supplyById.has(item.packagingParentId)&&
    (supplyMatch(item)||supplyChildren.get(item.id)?.some(child=>!child.archived&&supplyMatch(child)));
   const entries=state.operations.filter(item=>sourceIds?sourceIds.has(item.id):
+   (!journalView||filters.to!=='invalid'&&journalMatches(item,filters,current.journalRop?.[item.id],linkedFields))&&
    (accountSection==='Журнал'||accountingTypes[accountSection]?.includes(item.type))&&
    (!interactive||(!filters.type||filters.type===item.type)&&
     (!filters.from||item.date>=filters.from)&&(!filters.to||item.date<=filters.to)&&
@@ -3748,7 +3827,22 @@ function workingAccounting({profile,state},children,supplyImport){
     (supplyRegistry?matchesSupplyGroup(item):matches(item)))&&
 
    (!item.archived||!hasSeparateArchive&&interactive&&filters.archive)).sort((a,b)=>filters.order==='asc'?a.date.localeCompare(b.date):b.date.localeCompare(a.date));
+  let visible=entries;
+  if(journalView&&!sourceIds){
+   const last=Math.max(0,Math.ceil(entries.length/50)-1);
+   filters.page=Math.min(filters.page,last);
+   visible=entries.slice(filters.page*50,filters.page*50+50);
+   countLabel.textContent='Найдено: '+entries.length;
+   pages.replaceChildren();
+   if(last){
+    const step=delta=>{filters.page+=delta;draw();bulk.scrollIntoView({block:'start'});};
+    const prev=button('Назад',()=>step(-1)),next=button('Далее',()=>step(1));
+    prev.disabled=!filters.page;next.disabled=filters.page===last;
+    pages.append(prev,node('span',String(filters.page+1)+' / '+(last+1)),next);
+   }
+  }
   const archivedEntries=supplyRegistry?archivedSupplies:archive?scoped.filter(op=>op.archived):[];
+  if(journalView&&list.contains(editor))list.before(editor);
   list.replaceChildren();
   archiveList.replaceChildren();
   if(archive){
@@ -3772,16 +3866,22 @@ function workingAccounting({profile,state},children,supplyImport){
    const ids=packages.get(item.packagingParentId)??[];
    ids.push(item.id);packages.set(item.packagingParentId,ids);
   }
-  for(const entry of [...entries,...archivedEntries]){
+  for(const entry of [...visible,...archivedEntries]){
    const inArchive=Boolean(archive&&entry.archived);
    const target=inArchive?archiveList:list;
    const actions=styled('div','mx-pills');
    if(!entry.archived){
     const edit=button('Изменить',()=>{
+     if(journalView){
+      if(!discardJournalDraft())return;
+      card.after(editor);
+      editor.scrollIntoView({block:'nearest'});
+     }
      editor.replaceChildren(operationEditor(entry,[...new Set([entry.type,...allowed])],()=>{editor.replaceChildren();edit.focus();}));
      editor.querySelector('select').focus();
     });
     actions.append(edit,button('Архивировать',()=>{
+     if(journalView&&!discardJournalDraft())return;
      if(supplyRegistry){confirmStatus('archive',[entry.id]);return;}
      const confirm=button('Подтвердить архивирование',async()=>{
       confirm.disabled=true;
@@ -3798,7 +3898,13 @@ function workingAccounting({profile,state},children,supplyImport){
     const checked=node('input');checked.type='checkbox';checked.checked=selection.has(entry.id);
     checked.addEventListener('change',()=>{
      if(checked.checked)selection.add(entry.id);else selection.delete(entry.id);
-     if(hasSeparateArchive)draw();else drawBulk(entries);
+     if(hasSeparateArchive)draw();else {
+      drawBulk(entries);
+      if(journalView){
+       const chosen=entries.filter(item=>selection.has(item.id));
+       paymentExportIds=(chosen.length?chosen:entries).map(item=>item.id);
+      }
+     }
     });
     actions.append(node('label',null,checked,'Выбрать '+entry.reference));
    }
@@ -3908,9 +4014,19 @@ function workingAccounting({profile,state},children,supplyImport){
        code:entry.code.includes('/')?'':entry.code,packagingMark:entry.packagingMark??(entry.code.includes('/')?entry.code:''),
        packagingGroup:String(entry.packagingGroup??entry.packagingMaterial?.group??'')});
       output.replaceChildren(ropClassificationView(classification));
+      if(journalView){
+       output.prepend(node('p',entry.name+' · '+(entry.packagingMark||entry.code)+' · '+current.year));
+       const basis=output.querySelector('details');
+       if(basis)basis.open=true;
+      }
      }catch(error){output.textContent=error.message;}
     });
-    card.append(styled('small',!specialized&&accountSection==='Журнал'?'mx-jrn-rop-state mx-jrn-rop-'+entry.ropStatus:'',ropStatusLabels[entry.ropStatus]??''),detail);
+    if(journalView){
+     const key=current.journalRop?.[entry.id]?.status??entry.ropStatus;
+     detail.firstChild.textContent=ropStatusLabels[key];
+     detail.firstChild.className='mx-jrn-rop-state mx-jrn-rop-'+key;
+     card.append(detail);
+    }else card.append(styled('small',!specialized&&accountSection==='Журнал'?'mx-jrn-rop-state mx-jrn-rop-'+entry.ropStatus:'',ropStatusLabels[entry.ropStatus]??''),detail);
    }
    if(hasSeparateArchive&&!entry.archived&&!supplyRegistry){
     const proof=current.verifiedExports?.[entry.id];
@@ -3982,8 +4098,8 @@ function workingAccounting({profile,state},children,supplyImport){
    ['','Все платежи'],['confirmed','Подтверждённые платежи'],['unconfirmed','Требуют проверки']
   ],filters.paymentStatus??''):null;
   if(paymentStatus)paymentStatus.addEventListener('change',()=>{filters.paymentStatus=paymentStatus.value;draw();});
-  const fromField=!specialized||supplyRegistry?journalDate('Дата с','journal-from',filters.from,false,true):null;
-  const toField=!specialized||supplyRegistry?journalDate('Дата по','journal-to',filters.to,false,true):null;
+  const fromField=!hasSeparateArchive||supplyRegistry?journalDate('Дата с','journal-from',filters.from,false,true):null;
+  const toField=!hasSeparateArchive||supplyRegistry?journalDate('Дата по','journal-to',filters.to,false,true):null;
   const from=fromField?.querySelector('input')??node('input');
   const to=toField?.querySelector('input')??node('input');
   const archived=node('input');
@@ -3991,11 +4107,14 @@ function workingAccounting({profile,state},children,supplyImport){
   Object.assign(to,{type:'date',value:filters.to});
   Object.assign(archived,{type:'checkbox',checked:filters.archive});
   for(const [key,control] of Object.entries({query,type,from,to,archive:archived}))control.addEventListener('input',()=>{
+   if(journalView){filters.page=0;selection.clear();}
    filters[key]=key==='archive'?control.checked:control.value;
+   if(journalView&&control.type==='date'&&control.parentNode.querySelector('.mx-date-text').validity.customError)
+    filters[key]='invalid';
    draw();
   });
   if(!hasSeparateArchive&&specialized&&specialized.scope!=='recycling')children.push(journalImport(specialized.scope));
-  if(!specialized)children.push(link('Экспорт Excel',endpoint('accounting-export',{register:'journal'})));
+  if(journalView)children.push(styled('div','mx-pills',null,add,exportPayments,countLabel,pages));
   if(!hasSeparateArchive)children.push(bulk);
   if(specialized){
    const order=selectField('ledger-order',[['desc','Сначала новые'],['asc','Сначала ранние']],filters.order);
@@ -4041,7 +4160,45 @@ function workingAccounting({profile,state},children,supplyImport){
   children.push(styled('div',hasSeparateArchive?'mx-registry-filters':'mx-card',null,hasSeparateArchive?query:node('label',searchLabel,query),
    paymentStatus?paymentStatus:exportRegistry||supplyRegistry?type:node('label','Вид операции',type),...(!hasSeparateArchive?[styled('div','mx-grid',null,fromField??node('label','Дата с',from),toField??node('label','Дата по',to)),
     node('label',null,archived,'Показать архивные операции')]:[])));
-  if(!specialized&&accountSection==='Журнал')children.at(-1).classList.add('mx-jrn-saved-filters');
+  if(journalView){
+   const fields=children.pop();
+   fields.classList.add('mx-jrn-saved-filters');
+   const search=fields.firstChild;
+   const panel=styled('details','mx-advanced',null,node('summary','Расширенные фильтры'),fields);
+   const updatePanel=()=>{
+    const active=['type','from','to','exact','name','okpd','tn','group','kind','ropStatus','min','max','doc','norm'].filter(key=>filters[key]);
+    panel.firstChild.textContent='Расширенные фильтры'+(active.length?' ('+active.length+')':'');
+   };
+   panel.addEventListener('input',updatePanel);updatePanel();
+   const more=styled('div','mx-grid');
+   const exact=journalDate('Точная дата','exact',filters.exact??'',false);
+   more.append(exact);
+   const bind=(key,control)=>control.addEventListener('input',()=>{
+    selection.clear();filters.page=0;
+    filters[key]=control.type==='date'&&control.parentNode.querySelector('.mx-date-text').validity.customError?'invalid':control.value;
+    draw();
+   });
+   bind('exact',exact.querySelector('input'));
+   for(const [key,label,options] of [
+    ['name','Наименование'],['okpd','ОКПД 2'],['tn','ТН ВЭД'],['group','Группа РОП'],
+    ['kind','Вид позиции',[['goods','Товар'],['pack','Упаковка']]],
+    ['ropStatus','Статус РОП',Object.entries(ropStatusLabels)],['min','Масса от, кг'],['max','Масса до, кг'],
+    ['doc','Первичный документ'],['norm','Норматив утилизации, %']
+   ]){
+    const control=options?selectField(key,[['','Все'],...options],filters[key]??''):node('input');
+    if(!options){control.value=filters[key]??'';control.name='filter-'+key;}
+    if(['min','max','norm'].includes(key))control.inputMode='decimal';
+    bind(key,control);more.append(node('label',label,control));
+   }
+   fields.append(more,button('Сбросить фильтры',()=>{
+    for(const key of Object.keys(filters))delete filters[key];
+    Object.assign(filters,emptyJournalFilters());render();
+   }));
+   const order=selectField('journal-order',[['desc','Сначала новые'],['asc','Сначала ранние']],filters.order);
+   bind('order',order);
+   children.pop();
+   children.push(styled('div','mx-line',null,search,archived.parentNode,node('label','Сортировка',order)),panel,bulk);
+  }
   if(hasSeparateArchive){if(supplyRegistry)bulk.classList.add('mx-supply-selection');children.push(bulk);}
  }
  draw();

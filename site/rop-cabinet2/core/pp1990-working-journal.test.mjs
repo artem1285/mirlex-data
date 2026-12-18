@@ -24,9 +24,9 @@ test('working origins use different statutory tables and a planned release is ou
  const context=prepare([
   operation('p','production','13.92.11.110',goods),
   operation('k','packaging','16.24.11.110','Поддоны'),
-  operation('e','eaeu','6301100000',goods),
+  operation('e','eaeu','6301209000',goods),
   operation('w','eaeu','PP/5','Полипропилен'),
-  operation('o','nonEaeu','6301100000',goods),
+  operation('o','nonEaeu','6301209000',goods),
   operation('x','nonEaeu','6103490001',experiment),
   operation('f','nonEaeu','6103490001',experiment,'2026-12-20')
  ]);

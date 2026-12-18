@@ -280,13 +280,21 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   if(working&&url.pathname==='/api/packaging-materials'&&req.method==='GET'){
    return reply(res,200,{materials:packagingMaterials()});
   }
-  if(working&&url.pathname==='/api/accounting-export'&&req.method==='GET'){
+  if(working&&url.pathname==='/api/accounting-export'&&['GET','POST'].includes(req.method)){
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    const register=url.searchParams.get('register');
    if(!['journal','nomenclature'].includes(register))throw blocked('INVALID_INPUT',422);
+   let journal=workingPeriod(state,year);
+   if(req.method==='POST'){
+    const {ids}=(await body(req,512*1024))??{};
+    const index=new Map(journal.map(item=>[item.id,item]));
+    if(register!=='journal'||!Array.isArray(ids)||!ids.length||ids.length>journalOperationLimit||
+       new Set(ids).size!==ids.length||ids.some(id=>!index.has(id)))throw blocked('INVALID_INPUT',422);
+    journal=ids.map(id=>index.get(id));
+   }
    const rows=register==='journal'?
     [['Дата','Тип','Наименование','Код','Маркировка упаковки','Количество','Реквизиты документа','Состояние'],
-     ...workingPeriod(state,year).map(op=>[op.date,op.type,op.name,op.code,op.packagingMark??'',op.quantity,op.reference,op.archived?'Архив':'Действует'])]:
+     ...journal.map(op=>[op.date,op.type,op.name,op.code,op.packagingMark??'',op.quantity,op.reference,op.archived?'Архив':'Действует'])]:
     [Object.values(nomenclatureColumns),
      ...(url.searchParams.get('template')==='1'?[]:await listNomenclature(pool,organizationId)).map(item=>[item.name,item.code,item.type,item.article??'',item.unitMassKg??'',item.details.characteristics??''])];
    const content=draftXlsx([{name:register==='journal'?'Журнал':'Номенклатура',rows}]);
@@ -887,7 +895,13 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const approved=reviewed?await reviewed.available(releaseQuotes):{sources:{},choices:{}};
    const materialForms=working?Object.entries(materialDrafts()).filter(([,v])=>v.result.status==='STAGING_DECLARED_MATERIAL_BALANCE').map(([key])=>key):[];
    const exportForms=working?Object.entries(exportDrafts()).filter(([,v])=>v.result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS').map(([key])=>key):[];
-   return reply(res,200,{state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
+   const journalRop={};
+   if(working)for(const item of scopedOperations){
+    if(!item.ropStatus)continue;
+    const review=workingRopClassification({...item,code:item.packagingMark?'':item.code},year);
+    if(review)journalRop[item.id]={status:review.status,positions:review.positions.map(({group,norm})=>({group,norm}))};
+   }
+   return reply(res,200,{journalRop,state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],contractRegistry:working?await contracts(true):[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])

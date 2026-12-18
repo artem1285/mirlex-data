@@ -77,7 +77,7 @@ test('Accounting tab state model on three distinct PostgreSQL-backed profiles',{
     await app.tab('Поставки');
     await app.button('＋ Добавить операцию').click();
     const type=profile[0][0];
-    const fields=name==='packaging'?{name:'Поддоны деревянные',code:'16.24.11.110'}:{name:blanket,code:'6301100000'};
+    const fields=name==='packaging'?{name:'Поддоны деревянные',code:'16.24.11.110'}:{name:blanket,code:'6301209000'};
     await app.area.locator('select[name=type]').selectOption(type);
     const reference='Первый документ '+name;
     for(const [key,value] of Object.entries({...fields,quantity:'100',date:'2026-03-01',reference}))
@@ -289,8 +289,8 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await add('production','13.92.11.110',blanket,'2026-03-01','Выпуск 1','1000',{attach:true,reuse:true});
   await add('production','13.92.11.110',blanket,'2026-03-02','Выпуск 2','200',{attach:true,reuse:true});
   await add('packaging','16.24.11.110','Поддоны деревянные','2026-03-01','Упаковка 1','100');
-  await add('eaeu','6301100000',blanket,'2026-03-03','ЕАЭС 1','100');
-  await add('nonEaeu','6301100000',blanket,'2026-03-04','ДТ 1','100');
+  await add('eaeu','6301209000',blanket,'2026-03-03','ЕАЭС 1','100');
+  await add('nonEaeu','6301209000',blanket,'2026-03-04','ДТ 1','100');
   await tab('Экспорт');
   await button('Ручной ввод').click();
   await area.locator('input[name=destinationCountry]').waitFor();
@@ -378,7 +378,8 @@ test('Organization through all eight accounting tabs, persisted operations and r
   const searchJournal=area.getByRole('searchbox');
   await searchJournal.fill('Выпуск');
   assert.deepEqual(await area.locator('article p').allTextContents(),['2026-03-02 · Выпуск 2','2026-03-01 · Выпуск 1']);
-  await area.getByLabel('Дата с').fill('2026-03-02');
+  await area.getByText('Расширенные фильтры',{exact:true}).click();
+  await area.locator('.mx-date-text[aria-label="Дата с"]').fill('02.03.2026');
   assert.equal(await area.locator('article').count(),1);
   await button('Изменить').click();
   await area.locator('input[name=quantity]').fill('250');
@@ -401,7 +402,8 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await area.getByText('Операций по выбранным условиям нет.').waitFor();
   assert.ok((await state()).state.operations.find(op=>op.reference==='Выпуск 2').archived);
   assert.notEqual((await state()).calculation.feeKopecks,editedFee);
-  await area.getByLabel('Дата с').fill('');
+  await area.getByText('Расширенные фильтры',{exact:true}).click();
+  await area.locator('.mx-date-text[aria-label="Дата с"]').fill('');
   await searchJournal.fill('');
   await button('Импорт Excel').click();
   const imported=draftXlsx([{name:'Журнал',rows:[
@@ -696,7 +698,7 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await rowA.locator('details > summary').filter({hasText:'Реквизиты документа'}).click();
   await rowA.locator('input[name=number]').fill('УПД-2026-1');
   await rowA.locator('.mx-accounting-calendar-popup > summary').click();
-  await rowA.getByPlaceholder('ДД.ММ.ГГГГ').fill('01.03.2026');
+  await rowA.locator('details[open] .mx-accounting-calendar-popup').getByPlaceholder('ДД.ММ.ГГГГ').fill('01.03.2026');
   await rowA.getByRole('button',{name:'Применить дату',exact:true}).click();
   assert.equal(await rowA.locator('input[name=date]').inputValue(),'2026-03-01');
   assert.equal(await rowA.locator('.mx-jrn-date-value').textContent(),'01.03.2026');

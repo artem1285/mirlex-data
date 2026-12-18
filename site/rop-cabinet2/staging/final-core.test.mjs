@@ -11,7 +11,7 @@ const profile={inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',address:'Т
 const goods='Одеяла (кроме электрических одеял)';
 const fixtures={
  production:['13.92.11.110',goods,300],packaging:['16.24.11.110','Поддоны деревянные',750],
- eaeu:['6301100000',goods,300],nonEaeu:['6103490001','Брюки мужские или для мальчиков трикотажные или вязаные',300]
+ eaeu:['6301209000',goods,300],nonEaeu:['6103490001','Брюки мужские или для мальчиков трикотажные или вязаные',300]
 };
 const subsets=values=>Array.from({length:2**values.length},(_,mask)=>values.filter((_,index)=>mask&(1<<index)));
 async function session(){

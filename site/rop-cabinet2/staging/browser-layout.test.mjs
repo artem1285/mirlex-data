@@ -451,7 +451,7 @@ if(selected.includes('chromium')){
    const form=area.locator('form').first();
    await form.locator('select[name=type]').selectOption('nonEaeu');
    for(const [name,value] of Object.entries({date:'2026-03-04',name:'Одеяла (кроме электрических одеял)',
-    code:'6301100000',quantity:'20',reference:'ДТ F001-F005'}))
+    code:'6301209000',quantity:'20',reference:'ДТ F001-F005'}))
     await form.locator('input[name='+name+']').fill(value);
    await form.getByText('Подпадает под РОП',{exact:true}).waitFor();
    await form.locator('input[name=name]').fill('Одеяло');

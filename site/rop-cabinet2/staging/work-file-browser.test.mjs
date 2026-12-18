@@ -435,7 +435,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
   const readState=()=>first.evaluate(async()=>await (await fetch('./api/state?scenario=training&year=2026')).json());
   await measure('open10000',async()=>{
    await first.reload();
-   await firstArea.getByText('2026-03-01 · Накладная 10000',{exact:true}).waitFor();
+   await firstArea.getByText('Найдено: 10000',{exact:true}).waitFor();
   });
   const snapshot=await readState();
   assert.equal(snapshot.state.operations.length,10000);
@@ -451,7 +451,12 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
    assert.equal(createHash('sha256').update(Buffer.from(await original.arrayBuffer())).digest('hex'),
     createHash('sha256').update(batch(offset,500).buffer).digest('hex'));
   }
-  assert.equal(await firstArea.locator('article').count(),10000);
+  assert.equal(await firstArea.locator('article').count(),50);
+  await firstArea.getByLabel('Выбрать все найденные').check();
+  await firstArea.getByText('Выбрано: 10000',{exact:true}).waitFor();
+  await firstArea.getByRole('button',{name:'Далее',exact:true}).click();
+  assert.equal(await firstArea.locator('article input:checked').count(),50);
+  await firstArea.getByRole('button',{name:'Снять выбор',exact:true}).click();
   await measure('scroll10000',async()=>{
    await first.evaluate(async()=>{
     window.scrollBy(0,2000);
@@ -465,9 +470,10 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
    await firstArea.getByText('2026-03-01 · Накладная 10000',{exact:true}).waitFor();
    assert.equal(await firstArea.locator('article').count(),1);
   });
-  const dateFilter=firstArea.getByLabel('Дата с');
+  await firstArea.getByText('Расширенные фильтры',{exact:true}).click();
+  const dateFilter=firstArea.locator('.mx-date-text[aria-label="Дата с"]');
   await measure('filter10000',async()=>{
-   await dateFilter.fill('2026-04-01');
+   await dateFilter.fill('01.04.2026');
    await firstArea.getByText('Операций по выбранным условиям нет.').waitFor();
    await dateFilter.fill('');
   });

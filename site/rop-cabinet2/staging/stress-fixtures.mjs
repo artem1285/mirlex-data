@@ -13,7 +13,7 @@ export const profile={...profileDetails,id:'stress-org',type:'legal',name:'ОО�
 const products={
  production:['13.92.11.110','Одеяла (кроме электрических одеял)'],
  packaging:['16.24.11.110','Поддоны деревянные'],
- eaeu:['6301100000','Одеяла (кроме электрических одеял)'],
+ eaeu:['6301209000','Одеяла (кроме электрических одеял)'],
  nonEaeu:['6103490001','Брюки мужские или для мальчиков трикотажные или вязаные']
 };
 export const roles=Object.keys(products);

@@ -8,7 +8,7 @@ const {chromium}=await import(process.env.MIRLEX_PLAYWRIGHT_PACKAGE||'playwright
 const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3000';
 const captures=process.env.MIRLEX_SCREENSHOTS;
 
-test('Package 1: accounting panes, period-scoped exports and nomenclature from journal', {timeout:45000}, async()=>{
+test('Package 1: accounting panes, period-scoped exports and nomenclature from journal', {timeout:65000}, async()=>{
  const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
  try{
   const page=await browser.newPage({viewport:{width:1366,height:900}});
@@ -95,11 +95,13 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   const firstState=await state();
   assert.equal(firstState.state.operations[0].primaryDocumentType,'delivery');
   assert.equal(firstState.state.operations[0].primaryDocumentDate,'2026-03-01');
-  await area.getByLabel('Выбрать видимые операции').check();
-  await button('Редактировать выбранные').click();
+  await area.getByLabel('Выбрать все найденные').check();
+  assert.equal(await button('Редактировать выбранные').count(),0);
+  await button('Изменить').click();
+  assert.equal(await area.locator('.mx-jrn-saved-card + div .mx-journal-editor').count(),1);
   await area.locator('[name=primaryDocumentType]').selectOption('invoice');
-  await button('Применить к выбранным').click();
-  await page.getByText('Реквизиты обновлены: 1.').waitFor();
+  await button('Сохранить операцию').click();
+  await area.locator('.mx-journal-editor').waitFor({state:'detached'});
   assert.equal((await state()).state.operations[0].primaryDocumentType,'invoice');
   assert.ok(firstState.nomenclature.some(item=>item.type==='production'&&item.code===production.code&&item.name===production.name),
    'Журнал должен пополнить номенклатуру исходным наименованием и кодом товара');
@@ -142,9 +144,60 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal((await state()).state.operations.find(op=>op.reference==='Запись 2').code,production.code);
   assert.equal(await area.locator('.mx-jrn-saved-card').count(),3);
   assert.equal(await area.locator('.mx-jrn-card-icon[aria-label="Изменить"]').count(),3);
-  assert.equal(await area.locator('.mx-jrn-saved-filters .mx-jrn-date-value').count(),2);
+  assert.equal(await area.locator('.mx-jrn-saved-filters .mx-jrn-date-value').count(),3);
+  const advanced=area.locator('.mx-advanced');
+  assert.equal(await advanced.evaluate(el=>el.open),false);
+  await advanced.locator('summary').first().click();
+  for(const name of ['Дата с','Дата по','Точная дата']){
+   const date=advanced.locator('.mx-date-text[aria-label="'+name+'"]');
+   await date.fill('29.02.2026');
+   assert.equal(await date.evaluate(el=>el.checkValidity()),false);
+   await date.fill('29022028');
+   assert.equal(await date.inputValue(),'29.02.2028');
+   await date.fill('05.03.2026');
+   const calendar=date.locator('../..').locator('summary').first();
+   const [field,icon]=await Promise.all([date.boundingBox(),calendar.boundingBox()]);
+   assert.ok(icon.x>=field.x&&icon.x+icon.width<=field.x+field.width+1&&icon.y>=field.y-1&&icon.y+icon.height<=field.y+field.height+1,JSON.stringify({name,field,icon}));
+   await calendar.click();
+   await advanced.getByRole('button',{name:'05.03.2026',exact:true}).click();
+  }
+  for(const [key,value] of Object.entries({name:'Контрольный',okpd:'1392',group:'1',min:'120',max:'120',doc:'Запись 2',norm:'30'}))
+   await advanced.locator('[name=filter-'+key+']').fill(value);
+  for(const [key,value] of Object.entries({'journal-type':'production',kind:'goods',ropStatus:'listed'}))
+   await advanced.locator('select[name="'+key+'"]').selectOption(value);
+  await area.getByText('Найдено: 1',{exact:true}).waitFor();
+  await advanced.locator('[name=filter-tn]').fill('6301');
+  await area.getByText('Найдено: 0',{exact:true}).waitFor();
+  await advanced.locator('[name=filter-tn]').clear();
+  const match=area.locator('.mx-jrn-saved-card');
+  await match.locator('summary.mx-jrn-rop-state').click();
+  await match.getByText(/2026 · 30 %/).waitFor();
+  await match.getByText(/группа 1 —/).waitFor();
+  await area.getByLabel('Выбрать все найденные').check();
+  const filtered=page.waitForRequest(r=>r.url().includes('accounting-export')&&r.method()==='POST');
+  const filteredDownload=page.waitForEvent('download');
+  await button('Экспорт Excel').click();
+  assert.deepEqual((await filtered).postDataJSON().ids,[(await state()).state.operations.find(op=>op.reference==='Запись 2').id]);
+  assert.equal(await (await filteredDownload).failure(),null);
+  await button('Сбросить фильтры').click();
+  await area.getByText('Найдено: 3',{exact:true}).waitFor();
+  const beforeArchive=(await state()).calculation.requiredKg;
+  await area.getByLabel('Выбрать все найденные').check();
+  await button('Архивировать выбранные').click();
+  await button('Подтвердить архивирование').click();
+  await button('Журнал (0)').waitFor();
+  assert.ok((await state()).state.operations.every(op=>op.archived));
+  await area.getByLabel('Показать архивные операции').check();
+  await area.getByLabel('Выбрать все найденные').check();
+  await button('Восстановить выбранные').click();
+  await button('Подтвердить восстановление').click();
+  await button('Журнал (3)').waitFor();
+  assert.equal((await state()).calculation.requiredKg,beforeArchive);
   await snapshot('journal');
-  const journal=await area.getByRole('link',{name:'Экспорт Excel'}).getAttribute('href');
+  const download=page.waitForEvent('download');
+  await button('Экспорт Excel').click();
+  assert.equal((await download).suggestedFilename(),'mirlex-journal-2026.xlsx');
+  const journal='/api/accounting-export?scenario=training&year=2026&register=journal';
   const exported=await readInSession(journal,'bytes');
   assert.equal(exported.status,200);
   assert.equal(Buffer.from(exported.value.slice(0,2)).toString(),'PK');
@@ -154,7 +207,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await foreign.close();
   await page.locator('#period').selectOption('2027');
   await button('Журнал (0)').waitFor();
-  const next=await area.getByRole('link',{name:'Экспорт Excel'}).getAttribute('href');
+  const next=journal.replace('2026','2027');
   const empty=await readInSession(next,'bytes');
   assert.equal(empty.status,200);
   assert.match(empty.disposition,/journal-2027/);

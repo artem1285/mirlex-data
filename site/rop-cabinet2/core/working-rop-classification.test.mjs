@@ -4,7 +4,7 @@ import {workingRopClassification as classify} from './working-rop-classification
 import {normalizeOperation,normalizePackagingDetails,operationInputError,packagingMaterials} from '../staging/work-account.mjs';
 
 test('PP2414 returns the applicable list position, reporting-year norm and restrictions',()=>{
- const ambiguous={type:'eaeu',code:'6301100000',name:'Одеяло'};
+ const ambiguous={type:'eaeu',code:'6301209000',name:'Одеяло'};
  assert.equal(classify(ambiguous,2026).status,'needs_review');
  const input={...ambiguous,name:'Одеяла (кроме электрических одеял)'};
  const confirmed=classify(input,2026);
@@ -84,4 +84,16 @@ test('Imported packaging boundaries distinguish material groups and require evid
   }
   assert.equal(classify({...input,type:'packaging',packagingMark:'O/8'},year).reason,'IDENTIFIER_REQUIRED');
  }
+});
+
+test('Cabinet predicates track /rop-check v52, including the electric blanket exclusion',async()=>{
+ const {generated}=await import('../tools/sync-rop-check.mjs');
+ const {readFileSync}=await import('node:fs');
+ assert.equal(readFileSync(new URL('./rop-check-predicates.mjs',import.meta.url),'utf8'),generated);
+ const input={type:'eaeu',code:'6301100000',name:'Одеяла (кроме электрических одеял)'};
+ assert.equal(classify(input,2026).status,'needs_review');
+ const electric=classify({...input,name:'Одеяла электрические'},2026);
+ assert.equal(electric.status,'listed');
+ assert.deepEqual(electric.positions.map(item=>item.name),['Одеяла электрические']);
+ assert.equal(classify({...input,code:'8518900000'},2026).status,'not_listed');
 });

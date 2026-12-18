@@ -1,3 +1,5 @@
+import {tnvedMatch,okpdMatch,section3NumericMatch,section3MarkingMatch,applySemanticFilter} from './rop-check-predicates.mjs';
+import semantic from '../../../tnved-semantic-map.json' with {type:'json'};
 import catalog from '../../../rop-2414.json' with {type:'json'};
 
 const activities=['production','packaging','eaeu','nonEaeu'];
@@ -39,20 +41,23 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
  const relevant=mark?materials:imported?
   [...new Set(prefixes.flatMap(length=>foreign.get(normalizedCode.slice(0,length))??[]))]:
   domestic.get((type==='production'?1:2)+':'+normalizedCode)??[];
- const candidates=relevant.flatMap(position=>{
+ const matches=[];
+ for(const item of relevant){
   if(mark){
-   if(position.section!==3||packagingGroup&&position.group!==Number(packagingGroup))return [];
-   const [letter,numberText]=mark.split('/'),number=Number(numberText);
-   if(letter!=='-'&&!position.markings?.includes(letter)||
-      !position.packagingCodes?.some(value=>Number(value)===number)&&
-      !position.packagingRanges?.some(([lo,hi])=>number>=Number(lo)&&number<=Number(hi)))return [];
-   return [{position,rules:[]}];
+   const [letter,number]=mark.split('/');
+   if(packagingGroup&&item.group!==Number(packagingGroup))continue;
+   if(letter!=='-'&&!section3MarkingMatch(item,letter)&&!item.markings?.includes(letter))continue;
+   const match=section3NumericMatch(item,number);
+   if(match)matches.push(match);
+  }else{
+   const match=imported?tnvedMatch(item,normalizedCode):okpdMatch(item,normalizedCode);
+   if(match)matches.push(match);
   }
-  if(!imported)return position.section===(type==='production'?1:2)&&position.okpd===normalizedCode?[{position,rules:[]}]:[];
-  const rules=position.tnRules?.filter(rule=>normalizedCode.startsWith(rule.codeDigits));
-  return rules?.length?[{position,rules}]:[];
- });
- if(!candidates.length)return mark&&packagingGroup?needs('PACKAGING_GROUP_MISMATCH'):result('not_listed','IDENTIFIER_NOT_IN_LIST');
+ }
+ const candidates=applySemanticFilter(matches,semantic.codes?.[normalizedCode])
+  .map(({item,rule})=>({position:item,rules:rule?[rule]:[]}));
+ if(!candidates.length)return mark&&packagingGroup?needs('PACKAGING_GROUP_MISMATCH'):
+  result('not_listed',imported&&!mark&&relevant.length?'EXCLUDED_SUBPOSITION':'IDENTIFIER_NOT_IN_LIST');
  const describe=({position,rules})=>{
   const group=catalog.groups[position.group];
   return {section:position.section,group:position.group,groupName:group.name,norm:group.type==='product'?group.norms?.[year]:catalog.meta.packaging_rule[year],
@@ -67,13 +72,12 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
  const chosen=named.length===1?named[0]:candidates.length===1?candidates[0]:null;
  if(!chosen)return needs('AMBIGUOUS_LIST_POSITION',positions);
  const {position,rules}=chosen;
+ // A source name cannot override a subposition excluded by the reference matcher.
+ if(imported&&!mark&&relevant.length>matches.length&&!sameName(position.name,name))
+  return needs('RESTRICTION_NEEDS_EVIDENCE',positions);
  const notes=noteNumbers(position,rules);
  if((rules.some(rule=>rule.isFrom)&&!sameName(position.name,name))||
     notes.some(note=>[5,6,9].includes(note))||notes.includes(3)&&!sameName(position.name,name)&&/электрическ/iu.test(name))return needs('RESTRICTION_NEEDS_EVIDENCE',positions);
- if(notes.includes(7)&&!['844331','844332','844339'].some(prefix=>normalizedCode.startsWith(prefix)))
-  return result('not_listed','EXCLUDED_SUBPOSITION',[describe(chosen)]);
- if(notes.includes(8)&&normalizedCode.startsWith('851890000'))
-  return result('not_listed','EXCLUDED_SUBPOSITION',[describe(chosen)]);
  const match=describe(chosen);
  return match.norm==null?needs('NORM_NOT_AVAILABLE',[match]):result('listed','MATCHED_LIST_POSITION',[match]);
 }
