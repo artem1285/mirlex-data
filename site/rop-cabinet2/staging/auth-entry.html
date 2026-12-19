@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Вход в MIRLEX</title><link rel="stylesheet" href="./style.css"></head>
+<body><main id="mirlex-cabinet2">
+  <section class="mx-panel">
+    <h1>Вход в MIRLEX</h1>
+    <form id="mirlex-login" method="post">
+      <label>Электронная почта MIRLEX <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+      <label>Пароль MIRLEX <input name="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+      <button type="submit">Войти</button>
+    </form>
+    <!-- ACCOUNT_LINKS -->
+    <p id="status" role="status"></p>
+  </section>
+</main><script type="module" src="./auth-entry.mjs"></script></body>
+</html>

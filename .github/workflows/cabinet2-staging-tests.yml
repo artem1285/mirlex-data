@@ -1,6 +1,11 @@
 name: Cabinet 2 staging tests
 on:
   push:
+    branches: [cabinet2-development, codex/cabinet2-browser-integration, codex/cabinet2-final-ui]
+    paths:
+      - 'site/rop-cabinet2/**'
+      - '.github/workflows/cabinet2-staging-tests.yml'
+  pull_request:
     branches: [cabinet2-development]
     paths:
       - 'site/rop-cabinet2/**'
@@ -10,7 +15,7 @@ permissions:
   contents: read
 jobs:
   test:
-    if: github.ref == 'refs/heads/cabinet2-development'
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,9 +25,27 @@ jobs:
       - name: Execute isolated core and approved UI tests
         working-directory: site/rop-cabinet2
         run: node --test core/*.test.mjs ui/*.test.mjs
+      - name: Verify the isolated cabinet HTTPS route renderer
+        run: python3 site/rop-cabinet2/staging/configure-https-route.test.py
+
+  updater-integration:
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test server updater in disposable PostgreSQL container
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src:ro" node:24-bookworm bash -ec '
+            apt-get update -qq
+            apt-get install -y -qq postgresql postgresql-client iproute2 util-linux git curl >/dev/null
+            bash /src/site/rop-cabinet2/staging/update-adminvps.test.sh
+          '
 
   postgres-integration:
-    if: github.ref == 'refs/heads/cabinet2-development'
+    if: github.ref == 'refs/heads/cabinet2-development' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -60,3 +83,92 @@ jobs:
           node site/rop-cabinet2/server/block2-calculation.integration.mjs
           node site/rop-cabinet2/server/report-workflow.integration.mjs
           node site/rop-cabinet2/server/act-original-storage.integration.mjs
+
+  browser-acceptance:
+    if: github.ref == 'refs/heads/codex/cabinet2-final-ui' || github.ref == 'refs/heads/codex/cabinet2-browser-integration' || (github.event_name == 'pull_request' && github.event.pull_request.number == 6 && github.head_ref == 'codex/cabinet2-browser-integration')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install browser and test dependencies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cabinet2-browser" --no-audit --no-fund playwright@1.62.1 pg@8.16.3
+          "$RUNNER_TEMP/cabinet2-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise standalone and T123 layouts with PostgreSQL
+        working-directory: site/rop-cabinet2/staging
+        env:
+          MIRLEX_BROWSER_ENGINES: chromium
+          MIRLEX_SCREENSHOTS: ${{ runner.temp }}/cabinet2-screenshots
+          MIRLEX_LAYOUT_WIDTHS: '320,390,480,640,960,1200,1440,1920'
+          MIRLEX_STAGING_TEST_URL: http://127.0.0.1:3039
+          MIRLEX_STAGING_PORT: '3039'
+          MIRLEX_STAGING_SCHEMA: cabinet2_staging
+          PGOPTIONS: '-c search_path=cabinet2_staging'
+          MIRLEX_STAGING_PUBLIC_URL: https://127.0.0.1:3040/cabinet2/
+          MIRLEX_TILDA_ORIGIN: https://127.0.0.2:3040
+          MIRLEX_TILDA_TEST_URL: https://127.0.0.2:3040
+        run: |
+          export MIRLEX_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/cabinet2-browser/node_modules/playwright/index.mjs"
+          export MIRLEX_STAGING_DATABASE_URL_FILE="$RUNNER_TEMP/cabinet2-db.env"
+          export MIRLEX_PG_PACKAGE="$RUNNER_TEMP/cabinet2-browser/node_modules/pg"
+          bash run-local.sh > "$RUNNER_TEMP/cabinet2-server.log" 2>&1 &
+          cabinet_backend=$!
+          node tilda-test-host.mjs > "$RUNNER_TEMP/cabinet2-iframe.log" 2>&1 &
+          cabinet_iframe=$!
+          trap 'kill "$cabinet_backend" "$cabinet_iframe" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl -fsS "$MIRLEX_STAGING_TEST_URL" -o /dev/null && curl -kfSs --noproxy '*' "$MIRLEX_TILDA_TEST_URL" -o /dev/null; then
+              break
+            fi
+            sleep 2
+          done
+          if [[ ! -s "$MIRLEX_STAGING_DATABASE_URL_FILE" ]]; then
+            echo "Test database connection was not initialized" >&2
+            tail -n 40 "$RUNNER_TEMP/cabinet2-server.log" >&2
+            exit 1
+          fi
+          source "$MIRLEX_STAGING_DATABASE_URL_FILE"
+          run_checked() {
+            local log_file status location assertion reason locator
+            log_file=$(mktemp "$RUNNER_TEMP/cabinet2-check.XXXXXX")
+            if "$@" > "$log_file" 2>&1; then
+              cat "$log_file"
+              rm -f "$log_file"
+              return 0
+            else
+              status=$?
+            fi
+            cat "$log_file"
+            location=$(sed -nE 's#^test at ([A-Za-z0-9_./-]+:[0-9]+:[0-9]+)$#\1#p' "$log_file" | sed -n '1p')
+            assertion=$(sed -nE 's#^ +at .*[( ](file://)?[^)]*/([A-Za-z0-9_.-]+\.test\.mjs:[0-9]+:[0-9]+)\)?$#\2#p' "$log_file" | sed -n '1p')
+            reason=$(sed -nE 's#^  ((locator|page|browserType)\.[A-Za-z]+: .*|AssertionError.*|Error: .*)$#\1#p' "$log_file" | sed -n '1p')
+            locator=$(sed -E $'s/\033\[[0-9;]*m//g' "$log_file" | sed -nE 's/^ +(- waiting for |[0-9]+ × locator resolved to )(.*)$/\2/p' | sed -n '1p')
+            printf '::error title=Cabinet 2 browser acceptance::%s failed with exit %s. Test location: %s. Assertion: %s. %s %s\n' "$*" "$status" "${location:-unavailable}" "${assertion:-unavailable}" "${reason//%/%25}" "${locator//%/%25}"
+            rm -f "$log_file"
+            return "$status"
+          }
+          run_checked node --test browser-workflow.test.mjs
+          run_checked node --test browser-layout.test.mjs
+          run_checked node --test working-fee-browser.test.mjs
+          run_checked node --test work-file-browser.test.mjs accounting-acceptance.test.mjs interface-package-one.test.mjs
+          run_checked node --test final-core.test.mjs
+          run_checked node --test reporting-browser.test.mjs reporting-core.test.mjs verified-export-secondary.test.mjs ../server/pp1990-working-evidence.test.mjs
+          run_checked node --test work-file-stress.test.mjs work-transition.test.mjs ../core/stress-journal.test.mjs
+          run_checked bash run-stress-local.sh
+          run_checked bash run-stress-local.sh --operational
+      - name: Preserve journal browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cabinet2-journal-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/cabinet2-screenshots/manual-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/excel-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/journal-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/nomenclature-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/documents-*.png
+            ${{ runner.temp }}/cabinet2-screenshots/contracts-*.png
+          if-no-files-found: warn
+          retention-days: 7

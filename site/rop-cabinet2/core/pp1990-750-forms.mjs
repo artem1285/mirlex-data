@@ -116,6 +116,7 @@ export function print1990Or750Form(prepared){
    'к Положению о проведении эксперимента в отношении отдельных групп товаров, в том числе товаров в упаковке';
   const content='<!doctype html><html lang="ru"><meta charset="utf-8"><title>'+esc(title)+'</title>'+
    '<style>body{font:13px serif}h1{text-align:center}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid;padding:4px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}@media print{@page{size:'+ (isApplication(draft.formId)?'A4':'A3 landscape') +';margin:12mm}section+section{break-before:page}}</style>'+
+   '<p><strong>ЧЕРНОВИК MIRLEX — НЕ ДЛЯ ПОДАЧИ.</strong></p>'+
    paragraph('Приложение № '+appendix+' '+appendixCaption,edition?'(редакция '+edition+')':'')+body+'</html>';
   return {status:'DOCUMENT_READY',fileName:draft.formId+'-'+prepared.year+'.html',content,
    mime:'text/html;charset=utf-8',requiresSignature:true,canFileWithAuthority:false};
