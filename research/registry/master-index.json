@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-18",
+  "updated_on": "2026-12-19",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1626,6 +1626,15 @@
       "status": "RESEARCH_ONLY_PRIMARY_RPN_NEWS_VERIFIED_COURT_TEXT_PENDING",
       "ids": [
         "IND-LIVESTOCK-001"
+      ]
+    },
+    {
+      "path": "research/registry/radar-2026-12-19-construction003-besedy-illegal-fill-soil-damages.json",
+      "cards": 1,
+      "existing_id": "IND-CONSTRUCTION-003",
+      "status": "RESEARCH_ONLY_PRIMARY_RPN_NEWS_VERIFIED_JUDICIAL_TEXT_PENDING",
+      "ids": [
+        "IND-CONSTRUCTION-003"
       ]
     }
   ],
