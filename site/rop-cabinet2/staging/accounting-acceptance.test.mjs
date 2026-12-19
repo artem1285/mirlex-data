@@ -945,3 +945,87 @@ test('Supplies refresh after partial XLSX import without losing remaining rows o
   assert.equal((await state()).state.operations.length,2);
  }finally{await browser.close();}
 });
+
+
+test('Utilization multi-site intake preserves independent masses and versions in PostgreSQL',{timeout:120000},async()=>{
+ const pool=new Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL,
+  ...(process.env.MIRLEX_STAGING_SCHEMA==='cabinet2_staging'?{options:'-c search_path=cabinet2_staging'}:{})});
+ assert.equal((await pool.query('select current_database() as name')).rows[0].name,'mirlex_cabinet2_test');
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const {page,owner}=await open(browser,'ООО Многоплощадочная утилизация',profiles.mixed);
+  const api=(method,payload)=>page.evaluate(async({method,payload})=>{
+   const response=await fetch('/api/act?scenario=training&year=2026',
+    {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+   return {status:response.status,body:await response.json()};
+  },{method,payload});
+  const quantities=['1000','1500','1200','1300','1700','1800','1500'];
+  const products=['1000','1500','1200','1300','1700','1000','320.529'];
+  const rows=quantities.map((acceptedKg,i)=>({
+   id:'waste-'+(i+1),inputKind:'waste',inputName:'Учебный отход '+(i+1),
+   inputCode:'43412004514',hazardClass:4,ropGroup:1,acceptedKg,
+   productName:'Учебная продукция '+(i%4+1),productOkpd2:'20.16.51.110',
+   standardDocument:'Учебное ТУ',productKg:products[i]
+  }));
+  const act={
+   actNumber:'UTL-MULTISITE-2026',place:'Тестовый город',actDate:'2026-11-01',
+   periodStart:'2026-10-01',periodEnd:'2026-10-31',
+   executorIdentity:'Учебный утилизатор',executorInn:'1234567890',
+   executorOgrn:'1234567890123',executorOkved:'38.32',executorOkato:'12345678',
+   executorRegisteredAddress:'Тестовый адрес',executorRepresentative:'Представитель',
+   executorAuthority:'Устав',licenseDetailsOrNotRequired:'Учебная лицензия',
+   ownInfrastructure:false,registryNumber:'demo-registry',
+   customerIdentity:'ООО Многоплощадочная утилизация',customerInn:'0199999992',
+   customerOgrn:'1260199999993',customerOkved:'13.92',customerOkato:'12345678',
+   customerRegisteredAddress:'Адрес испытания',customerRepresentative:'Эколог',
+   customerAuthority:'Учебная доверенность',customerRole:'producer',
+   contractNumber:'Демо-1',contractDate:'2026-09-10',
+   sites:[
+    {registrySiteId:'s1',siteAddress:'Тестовая площадка 1',siteCadastralNumber:'1:2:3:4',
+     siteOktmo:'12345678',rows:rows.slice(0,4)},
+    {registrySiteId:'s2',siteAddress:'Тестовая площадка 2',siteCadastralNumber:'1:2:3:5',
+     siteOktmo:'12345678',rows:rows.slice(4)}
+   ]
+  };
+  const sumMilli=items=>items.reduce((sum,value)=>{
+   const [whole,fraction='']=value.split('.');
+   return sum+BigInt(whole)*1000n+BigInt(fraction.padEnd(3,'0'));
+  },0n);
+  assert.equal(sumMilli(rows.map(row=>row.acceptedKg)),10000000n);
+  assert.equal(sumMilli(rows.map(row=>row.productKg)),8020529n);
+  const preview=await api('POST',{action:'preview',act});
+  assert.equal(preview.status,200,JSON.stringify(preview.body));
+  assert.equal(preview.body.status,'STAGING_ACT_PREVIEW');
+  assert.equal(preview.body.creditedMass,null);
+  assert.equal(preview.body.officialReportAllowed,false);
+  const request={action:'save-intake',act,confirmationDigest:preview.body.confirmationDigest};
+  const first=await api('POST',request);
+  assert.equal(first.status,201,JSON.stringify(first.body));
+  assert.equal(first.body.creditedMass,null);
+  const retry=await api('POST',request);
+  assert.equal(retry.status,200,JSON.stringify(retry.body));
+  assert.equal(retry.body.id,first.body.id);
+  assert.equal(retry.body.version,first.body.version);
+  const {rows:saved}=await pool.query(
+   'select version,snapshot from mirlex2_act_intake where organization_id=$1 and act_id=$2 order by version',
+   [owner,first.body.id]);
+  assert.equal(saved.length,1);
+  assert.equal(saved[0].snapshot.status,'TECHNICAL_INTAKE');
+  assert.equal(saved[0].snapshot.creditedMass,null);
+  assert.equal(saved[0].snapshot.officialReportAllowed,false);
+  assert.equal(saved[0].snapshot.act.sites.length,2);
+  assert.deepEqual(saved[0].snapshot.act.sites.map(site=>site.rows.length),[4,3]);
+  const storedRows=saved[0].snapshot.act.sites.flatMap(site=>site.rows);
+  assert.deepEqual(storedRows.map(row=>row.id),rows.map(row=>row.id));
+  assert.equal(sumMilli(storedRows.map(row=>row.acceptedKg)),10000000n);
+  assert.equal(sumMilli(storedRows.map(row=>row.productKg)),8020529n);
+  const foreign=await open(browser,'ООО Независимая утилизация',profiles.mixed);
+  const foreignRead=await foreign.page.evaluate(async id=>{
+   const response=await fetch('/api/act-intake?scenario=training&year=2026&id='+id+'&version=1&format=json');
+   return response.status;
+  },first.body.id);
+  assert.equal(foreignRead,404);
+  await foreign.page.close();
+  await page.close();
+ }finally{await browser.close();await pool.end();}
+});
