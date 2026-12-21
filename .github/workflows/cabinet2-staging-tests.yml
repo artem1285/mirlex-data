@@ -113,7 +113,7 @@ jobs:
           export MIRLEX_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/cabinet2-browser/node_modules/playwright/index.mjs"
           export MIRLEX_STAGING_DATABASE_URL_FILE="$RUNNER_TEMP/cabinet2-db.env"
           export MIRLEX_PG_PACKAGE="$RUNNER_TEMP/cabinet2-browser/node_modules/pg"
-          bash run-local.sh > "$RUNNER_TEMP/cabinet2-server.log" 2>&1 &
+          NODE_OPTIONS="--import=$PWD/browser-test-clock.mjs" bash run-local.sh > "$RUNNER_TEMP/cabinet2-server.log" 2>&1 &
           cabinet_backend=$!
           node tilda-test-host.mjs > "$RUNNER_TEMP/cabinet2-iframe.log" 2>&1 &
           cabinet_iframe=$!
