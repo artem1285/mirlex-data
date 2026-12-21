@@ -1059,3 +1059,60 @@
 #mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact .mx-journal-form-actions > button[type=submit] {background:#3cb371;border-color:#3cb371;color:#163627;flex:0 0 auto;font-weight:650}
 #mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact .mx-journal-form-actions > button.mx-jrn-cancel-draft {border:1px solid #d5d5d5;font-size:14px;padding:8px 14px}
 @media(max-width:600px){#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid {grid-template-columns:minmax(0,1fr)}#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact {padding:12px}}
+
+/* Сводный журнал: календарь компактной формы, поверх полей без сдвига сетки. */
+#mirlex-cabinet2:has(.mx-jrn-add-compact .mx-accounting-calendar-popup[open]) {overflow:visible}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel {
+ position:absolute;z-index:20;inset-inline-start:0;top:calc(100% + 5px);
+ width:292px;max-width:calc(100vw - 32px);padding:10px;
+ background:#fff;border:1px solid #d5dad6;border-radius:10px;
+ box-shadow:0 6px 20px #1f2a3224;display:grid;gap:8px;
+}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid > .mx-journal-date:last-child .mx-calendar-compact-panel {
+ inset-inline-start:auto;inset-inline-end:0;
+}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel.mx-calendar-above {top:auto;bottom:calc(100% + 5px)}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-nav {display:grid;grid-template-columns:26px 26px minmax(0,1fr) 26px 26px;gap:2px;align-items:center;text-align:center}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-nav strong {font-size:13px;font-weight:650;white-space:nowrap}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel button {min-height:0;height:32px;padding:0 4px;border:1px solid #e0e5e1;border-radius:6px;background:#fff;font-size:13px;box-shadow:none}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-nav button {font-size:22px;border-color:transparent}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel .mx-journal-calendar {gap:3px;max-width:none}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel .mx-journal-calendar button[aria-pressed=true] {background:#e5f3ea;border-color:#3cb371;color:#174e30}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel button:hover {background:#f0f7f2}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-manual {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;align-items:end}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-manual label {margin:0;font-size:11px}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-manual input {min-height:0;height:32px;font-size:13px;padding:4px 6px}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-manual button:last-child {grid-column:1/-1;justify-self:start;border:0;color:#52635a;height:24px;padding:0 4px}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel > small:empty {display:none}
+@media(max-width:600px){
+ #mirlex-cabinet2 .mx-jrn-add-compact .mx-calendar-compact-panel {width:min(292px,100%);max-width:100%}
+ #mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid > .mx-journal-date:last-child .mx-calendar-compact-panel {inset-inline-start:0;inset-inline-end:auto}
+}
+
+/* Сводный журнал: фильтры в компактном выпадающем блоке рядом с поиском. */
+#mirlex-cabinet2:has(.mx-journal-filter-popover[open]) {overflow:visible}
+#mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 12px}
+#mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) > label:first-child {margin:0}
+#mirlex-cabinet2 .mx-journal-filter-popover.mx-advanced {position:relative;margin:0}
+#mirlex-cabinet2 .mx-journal-filter-popover > summary {display:flex;align-items:center;gap:8px;cursor:pointer;min-height:40px;padding:8px 12px;border:1px solid #d5dad6;background:white;border-radius:6px;font-size:13px;font-weight:550;list-style:none;white-space:nowrap}
+#mirlex-cabinet2 .mx-journal-filter-popover > summary::after {position:static;transform:none;content:"⌄";border:0;font-size:16px;flex:none}
+#mirlex-cabinet2 .mx-journal-filter-popover[open] > summary::after {transform:rotate(180deg)}
+#mirlex-cabinet2 .mx-journal-filter-popover[open] > .mx-jrn-saved-filters {
+ position:absolute;z-index:25;inset-inline-end:0;top:calc(100% + 5px);
+ width:min(440px,calc(100vw - 42px));max-height:min(480px,65vh);overflow:auto;
+ margin:0;padding:12px;background:#fff;border:1px solid #d5dad6;border-radius:10px;
+ box-shadow:0 6px 20px #1f2a3224;gap:8px;
+}
+#mirlex-cabinet2 .mx-journal-filter-popover.mx-filters-above[open] > .mx-jrn-saved-filters {top:auto;bottom:calc(100% + 5px)}
+#mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters label {margin:0;font-size:12px}
+#mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters :is(input:not([type=date]),select) {border-radius:6px;min-height:0;height:34px;font-size:13px}
+#mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters .mx-date-text {height:34px;padding-inline-end:36px}
+#mirlex-cabinet2 .mx-journal-filter-popover .mx-journal-date .mx-accounting-calendar-popup > summary:not([hidden]) {height:32px;transform:translateY(-33px)}
+#mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters > .mx-grid {gap:8px}
+#mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) > .mx-journal-count {justify-self:end}
+@media(max-width:560px){
+ #mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) {grid-template-columns:minmax(0,1fr) auto}
+ #mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) > label:first-child {grid-column:1/-1}
+ #mirlex-cabinet2 .mx-journal-filter-popover {grid-column:1/-1;justify-self:end}
+ #mirlex-cabinet2 .mx-journal-filter-popover[open] > .mx-jrn-saved-filters {width:calc(100vw - 42px)}
+}

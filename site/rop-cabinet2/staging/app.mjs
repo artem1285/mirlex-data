@@ -2587,7 +2587,7 @@ function refreshJournalDate(wrapper){
   text.setCustomValidity('');
  }
 }
-function journalDate(label,name,value,required=true,reference=false){
+function journalDate(label,name,value,required=true,reference=false,compact=false){
  const wrapper=rawField(label,name,value,'date');
  const input=wrapper.querySelector('input');
  input.required=required;
@@ -2641,10 +2641,34 @@ function journalDate(label,name,value,required=true,reference=false){
   manual.value=input.value.split('-').reverse().join('.');message.textContent='';
   month=initial().getUTCMonth();year=initial().getUTCFullYear();draw();
  });
- popup.append(styled('div','mx-pills',null,button('Предыдущий год',()=>move(-12)),
-  button('Предыдущий месяц',()=>move(-1)),title,button('Следующий месяц',()=>move(1)),button('Следующий год',()=>move(12))),
-  days,styled('div','mx-pills',null,node('label','Дата в формате ДД.ММ.ГГГГ',manual),button('Применить дату',apply),
-   button('Очистить дату',()=>selectDate(''))),message);
+ const navigationButton=(label,symbol,action)=>{
+  const control=button(compact?symbol:label,action);
+  if(compact){control.setAttribute('aria-label',label);control.title=label;}
+  return control;
+ };
+ const nav=styled('div',compact?'mx-calendar-compact-nav':'mx-pills',null,
+  navigationButton('Предыдущий год','«',()=>move(-12)),navigationButton('Предыдущий месяц','‹',()=>move(-1)),
+  title,navigationButton('Следующий месяц','›',()=>move(1)),navigationButton('Следующий год','»',()=>move(12)));
+ const manualControls=styled('div',compact?'mx-calendar-compact-manual':'mx-pills',null,
+  node('label','Дата в формате ДД.ММ.ГГГГ',manual),navigationButton('Применить дату','Применить',apply),
+  navigationButton('Очистить дату','Очистить',()=>selectDate('')));
+ if(compact){
+  const panel=styled('div','mx-calendar-compact-panel',null,nav,days,manualControls,message);
+  popup.append(panel);
+  const closeOutside=event=>{if(!popup.contains(event.target)&&!wrapper.contains(event.target))popup.open=false;};
+  popup.addEventListener('toggle',()=>{
+   document.removeEventListener('pointerdown',closeOutside);
+   if(popup.open){
+    document.addEventListener('pointerdown',closeOutside);
+    const rect=panel.getBoundingClientRect();
+    const anchor=wrapper.getBoundingClientRect();
+    panel.classList.toggle('mx-calendar-above',rect.bottom>window.innerHeight&&anchor.top>rect.height+8);
+   }else panel.classList.remove('mx-calendar-above');
+  });
+  popup.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();popup.open=false;trigger.focus();}
+  });
+ }else popup.append(nav,days,manualControls,message);
  const display=styled('span','mx-jrn-date-value');
  display.hidden=true;
  input.tabIndex=-1;
@@ -2737,7 +2761,7 @@ function operationEditor(entry,allowed,cancel){
  const recyclingAct=selectField('recyclingAct',[actPlaceholder,
   ...(attached?[[attachedValue,attached.number+' · версия '+attached.version]]:[])],attachedValue);
  const actLabel=node('label','Технический черновик акта № 762',recyclingAct);
- const date=journal?journalDate('Дата операции','date',entry?.date??'',true,journalReference):field('Дата','date',entry?.date??'','date');
+ const date=journal?journalDate('Дата операции','date',entry?.date??'',true,journalReference,compactAdd):field('Дата','date',entry?.date??'','date');
  let actChoices,loadingActs;
  const syncActs=async()=>{
   actLabel.hidden=select.value!=='recycling';
@@ -2770,7 +2794,7 @@ function operationEditor(entry,allowed,cancel){
  date.addEventListener('change',syncActs);
  const reference=field('Реквизиты первичного документа','reference',entry?.reference??'');
  const documentType=selectField('primaryDocumentType',documentKindOptions(),entry?.primaryDocumentType??'');
- const documentDate=journalDate('Дата документа','primaryDocumentDate',entry?.primaryDocumentDate??'',false,journalReference);
+ const documentDate=journalDate('Дата документа','primaryDocumentDate',entry?.primaryDocumentDate??'',false,journalReference,compactAdd);
  const documentDateInput=documentDate.querySelector('input');
  let suggestedDocumentReference='',suggestedType='',suggestedDate='';
  const suggestDocumentReference=()=>{
@@ -4209,12 +4233,20 @@ function workingAccounting({profile,state},children,supplyImport){
    const fields=children.pop();
    fields.classList.add('mx-jrn-saved-filters');
    const search=fields.firstChild;
-   const panel=styled('details','mx-advanced',null,node('summary','Фильтры и сортировка'),fields);
+   const panel=styled('details','mx-advanced mx-journal-filter-popover',null,node('summary','Фильтры и сортировка'),fields);
    const updatePanel=()=>{
     const active=['type','from','to','exact','name','okpd','tn','group','kind','ropStatus','min','max','doc','norm'].filter(key=>filters[key]);
     panel.firstChild.textContent='Фильтры и сортировка'+(active.length?' ('+active.length+')':'');
    };
    panel.addEventListener('input',updatePanel);updatePanel();
+   panel.addEventListener('toggle',()=>{
+    if(!panel.open)return;
+    const rect=panel.getBoundingClientRect();
+    const below=window.innerHeight-rect.bottom-12,above=rect.top-12;
+    const upward=below<480&&above>below;
+    panel.classList.toggle('mx-filters-above',upward);
+    fields.style.maxHeight=Math.max(80,Math.min(480,upward?above:below))+'px';
+   });
    const more=styled('div','mx-grid');
    const exact=journalDate('Точная дата','exact',filters.exact??'',false);
    more.append(exact);
@@ -4244,7 +4276,7 @@ function workingAccounting({profile,state},children,supplyImport){
    children.pop();
    fields.prepend(node('label','Сортировка',order));
    const counter=children.pop();
-   children.push(styled('div','mx-journal-search',null,search,archived.parentNode,counter),panel,bulk);
+   children.push(styled('div','mx-journal-search',null,search,panel,archived.parentNode,counter),bulk);
   }
   if(hasSeparateArchive){if(supplyRegistry)bulk.classList.add('mx-supply-selection');children.push(bulk);}
  }
