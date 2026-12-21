@@ -2300,12 +2300,15 @@ function nomenclature(){
   const notes=requisite('Характеристики','characteristics',item?.details?.characteristics??'',{maxLength:500,required:false});
   const packaging=nomenclaturePackaging(item?.details?.packaging??[],()=>editor.setAttribute('data-dirty',''));
   const assessment=node('div');assessment.setAttribute('role','status');
-  const form=node('form',null,node('label','Тип позиции',type),name,code,article,mass,notes,assessment,packaging.panel,submit,
-   button('Очистить форму',()=>{
+  const fields=styled('div','mx-nom-form-grid',null,node('label','Тип позиции',type),name,code,article,mass,notes);
+  const actions=styled('div','mx-nom-form-actions mx-pills',null,submit,
+   button('Отмена',()=>{if(discard())close();}),button('Очистить форму',()=>{
     if(!window.confirm('Очистить сведения о позиции?'))return;
     for(const input of [name,code,article,mass,notes])input.querySelector('input').value='';
     packaging.clear();editor.setAttribute('data-dirty','');refreshClassification();
-   }),button('Отмена',()=>{if(discard())close();}));
+   }));
+  const form=styled('form','mx-nom-compact-form',null,node('h4',item?'Редактирование позиции':'Добавление позиции'),
+   fields,assessment,packaging.panel,actions);
   mass.querySelector('input').inputMode='decimal';
   const codeInput=code.querySelector('input');
   function syncCodeLabel(){codeInput.inputMode=['production','packaging'].includes(type.value)?'numeric':'text';}
@@ -2352,7 +2355,8 @@ function nomenclature(){
    }catch(error){showError(error);}
    finally{submit.disabled=false;}
   });
-  editor.replaceChildren(form,search);
+  const lookup=styled('details','mx-nom-form-lookup',null,node('summary','Поиск в перечне ПП № 2414'),search);
+  editor.replaceChildren(styled('section','mx-nom-compact-panel',null,form,lookup));
   refreshClassification();
  };
  let saved=current.nomenclature??[];
