@@ -2082,11 +2082,11 @@ function catalogSearch(onChoose,readType=()=> 'production',allCodes=false){
  });
  return form;
 }
-function nomenclatureClassificationView(classification,type){
+function nomenclatureClassificationView(classification,type,expanded=false){
  if(!classification)return '';
  const {status:kind,reason,positions,year,resolution,source}=classification;
  const result=styled('div','mx-nom-classification',null,styled('strong','mx-nom-rop-'+kind,ropStatusLabels[kind]));
- const details=node('details',null,node('summary','Основание по ПП № 2414'));
+ const details=expanded?styled('div','mx-nom-legal-details',null,node('h4','Основание')):node('details',null,node('summary','Основание по ПП № 2414'));
  const imported=['eaeu','nonEaeu'].includes(type);
  if(ropReasons[reason])details.append(node('p',ropReasons[reason]));
  else if(kind==='listed')details.append(node('p','Позиция найдена в применимом разделе перечня.'));
@@ -2106,11 +2106,11 @@ function nomenclatureClassificationView(classification,type){
  result.append(details);
  return result;
 }
-async function classifyNomenclature(type,name,code){
+async function classifyNomenclature(type,name,code,expanded=false){
  const packaging=['eaeu','nonEaeu'].includes(type)&&code.includes('/');
  const {classification}=await request(endpoint('rop-classification'),'POST',{type,name,
   code:packaging?'':code,packagingMark:packaging?code:''});
- return nomenclatureClassificationView(classification,type);
+ return nomenclatureClassificationView(classification,type,expanded);
 }
 function nomenclatureImport(onSaved){
  const fields={name:'Наименование',code:'Код',type:'Тип',article:'Артикул',unitMassKg:'Масса единицы, кг',characteristics:'Характеристики'};
@@ -2427,7 +2427,8 @@ function nomenclature(){
    if(subtitle.length)summary.append(node('small',subtitle.join(' · ')));
    const details=node('details',null,summary);
    const data=node('div');
-   details.append(node('p','Код: '+item.code+' · '+operationLabels[item.type]),
+   const codeLabel=['production','packaging'].includes(item.type)?'ОКПД 2':item.code.includes('/')?'Маркировка':'ТН ВЭД ЕАЭС';
+   details.append(node('p',codeLabel+': '+item.code+' · '+operationLabels[item.type]),
     ...(item.details?.characteristics?[node('p',item.details.characteristics)]:[]),data,
     ...(item.details?.packaging?.length?[node('section',null,node('h4','Упаковка'),...item.details.packaging.map(row=>node('p',row.materialName+' · группа № '+row.group+' · '+row.referenceMarking+(row.actualMarking?' · '+row.actualMarking:'')+' · '+(row.unitMassKg==null?'Масса не указана':row.unitMassKg+' кг/ед.'))))]:[]));
    details.addEventListener('toggle',async()=>{
@@ -2435,7 +2436,7 @@ function nomenclature(){
     opened.add(item.id);
     data.replaceChildren(node('p','Проверяем классификацию для '+current.year+' года…'));
     try{
-     const result=await classifyNomenclature(item.type,item.name,item.code);
+     const result=await classifyNomenclature(item.type,item.name,item.code,true);
      if(details.isConnected)data.replaceChildren(result);
     }catch(error){if(details.isConnected)data.textContent=error.message;}
    });
@@ -2467,8 +2468,8 @@ function nomenclature(){
  add.setAttribute('aria-label','Добавить позицию');
  const extra=styled('details','mx-nom-extra',null,node('summary','Дополнительный поиск'),node('label','Вид позиции',filters),lookup);
  return [styled('div','mx-nom-heading',null,node('h3','Номенклатура'),
-  node('p','Справочник ваших товаров и упаковки. Добавьте и классифицируйте позицию один раз, чтобы использовать сохранённые сведения при заполнении журнала и поставок.'),
-  styled('p','mx-nom-note','Номенклатура автоматически пополняется при добавлении новых позиций в журнал.')),
+  node('p','Здесь хранятся сведения о ваших товарах и упаковке. При добавлении записей в журнал можно выбирать ранее сохранённые позиции, не заполняя их повторно.'),
+  styled('p','mx-nom-note','Новые позиции из журнала добавляются сюда автоматически.')),
   summary,styled('div','mx-pills mx-nom-toolbar',null,add,
    button('Импорт Excel',()=>{if(!discard())return;close();editor.replaceChildren(nomenclatureImport(()=>{
     saved=current.nomenclature??[];active=saved.filter(item=>!item.archived);archived=saved.filter(item=>item.archived);
