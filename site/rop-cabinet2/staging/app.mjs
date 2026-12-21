@@ -2294,24 +2294,28 @@ function nomenclature(){
   const name=field('Наименование позиции','name',item?.name??'');
   const submit=node('button','Сохранить позицию');
   submit.type='submit';
-  const article=requisite('Артикул','article',item?.article??'',{maxLength:80,required:false});
+  const article=node('input');Object.assign(article,{type:'hidden',name:'article',value:item?.article??''});
   const mass=requisite('Масса единицы, кг','unitMassKg',item?.unitMassKg?.replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1')??'',
    {maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false});
-  const notes=requisite('Характеристики','characteristics',item?.details?.characteristics??'',{maxLength:500,required:false});
+  const notes=node('input');Object.assign(notes,{type:'hidden',name:'characteristics',value:item?.details?.characteristics??''});
   const packaging=nomenclaturePackaging(item?.details?.packaging??[],()=>editor.setAttribute('data-dirty',''));
   const assessment=node('div');assessment.setAttribute('role','status');
-  const fields=styled('div','mx-nom-form-grid',null,node('label','Тип позиции',type),name,code,article,mass,notes);
+  const fields=styled('div','mx-nom-form-grid',null,node('label','Тип позиции',type),name,code,mass);
   const actions=styled('div','mx-nom-form-actions mx-pills',null,submit,
    button('Отмена',()=>{if(discard())close();}),button('Очистить форму',()=>{
     if(!window.confirm('Очистить сведения о позиции?'))return;
-    for(const input of [name,code,article,mass,notes])input.querySelector('input').value='';
+    for(const input of [name,code,mass])input.querySelector('input').value='';
     packaging.clear();editor.setAttribute('data-dirty','');refreshClassification();
    }));
   const form=styled('form','mx-nom-compact-form',null,node('h4',item?'Редактирование позиции':'Добавление позиции'),
-   fields,assessment,packaging.panel,actions);
+   fields,article,notes,assessment,packaging.panel,actions);
   mass.querySelector('input').inputMode='decimal';
   const codeInput=code.querySelector('input');
-  function syncCodeLabel(){codeInput.inputMode=['production','packaging'].includes(type.value)?'numeric':'text';}
+  function syncCodeLabel(){
+   const domestic=['production','packaging'].includes(type.value);
+   code.firstChild.nodeValue=domestic?'Код ОКПД 2':'Код ТН ВЭД ЕАЭС';
+   codeInput.inputMode=domestic?'numeric':'text';
+  }
   syncCodeLabel();type.addEventListener('change',syncCodeLabel);
   codeInput.addEventListener('input',()=>{
    const domestic=['production','packaging'].includes(type.value);
