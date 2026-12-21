@@ -60,7 +60,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal(await mass.evaluate(input=>input.checkValidity()),false);
   await mass.fill(production.quantity);
   await area.getByText('Календарь · Дата операции',{exact:true}).click();
-  await area.locator('details[open]').getByLabel('Дата в формате ДД.ММ.ГГГГ').fill('31.02.2026');
+  await area.locator('.mx-accounting-calendar-popup[open]').getByLabel('Дата в формате ДД.ММ.ГГГГ').fill('31.02.2026');
   await button('Применить дату').click();
   await area.getByText('Укажите действительную дату в формате ДД.ММ.ГГГГ.').waitFor();
   await area.getByRole('button',{name:'04.03.2026',exact:true}).click();
