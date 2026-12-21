@@ -54,12 +54,13 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
  async function entry(type,{date='2026-03-04',quantity='1200',reference='Источник '+type,original,supply=false}={}){
   const add=area.getByRole('button',{name:/^＋ Добавить(?: платёж| операцию)?$/});
   await (await add.count()?add:button('Добавить запись')).click();
+  if(await area.locator('.mx-jrn-add-details').count())await area.locator('.mx-jrn-add-details > summary').click();
   await area.locator('select[name=type]').selectOption(type);
   const [code,name]=entries[type]??['',type];
   await fill({date,quantity,reference,code,name});
   if(original)await area.locator('select[name=documentId]').selectOption(original);
   const waiting=page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   const response=await waiting;
   assert.equal(response.status(),200,await response.text());
   if(['payment','export'].includes(type))await area.locator('.mx-registry-entry').filter({hasText:reference}).waitFor();
@@ -207,7 +208,7 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   await app.go('accounting');
   await app.area.locator('article').filter({hasText:op.reference}).getByRole('button',{name:'Изменить',exact:true}).click();
   await app.fill({quantity:'1800'});
-  await app.button('Сохранить операцию').click();
+  await app.button(/^Сохранить (?:операцию|запись)$/).click();
   await app.area.getByText(/1\s800 кг/).waitFor();
   await app.go('reports');
   const second=await app.prepare('PP741_APP1');
@@ -409,7 +410,7 @@ test('Mixed browser organization exports reviewed applications, release security
   await tab('Поставки');
   await app.area.locator('article').filter({hasText:production.reference}).getByRole('button',{name:'Изменить',exact:true}).click();
   await app.area.locator('select[name=documentId]').selectOption(replacement.id);
-  await app.button('Сохранить операцию').click();
+  await app.button(/^Сохранить (?:операцию|запись)$/).click();
   await app.page.getByText('Операция сохранена.',{exact:true}).waitFor();
   await app.go('reports');
   const formula=await app.prepare('PP741_APP1');
@@ -427,11 +428,11 @@ test('Mixed browser organization exports reviewed applications, release security
    await app.area.locator('article').filter({hasText:reference}).getByRole('button',{name:'Изменить',exact:true}).click();
    await app.fill({quantity});
    const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
-   await app.button('Сохранить операцию').click();
+   await app.button(/^Сохранить (?:операцию|запись)$/).click();
    const response=await pending;
    assert.equal(response.status(),200,await response.text());
    assert.equal((await response.json()).state.operations.find(op=>op.reference===reference).quantity,quantity);
-   await app.area.locator('button').filter({hasText:'Сохранить операцию'}).waitFor({state:'detached'});
+   await app.area.locator('button').filter({hasText:/^Сохранить (?:операцию|запись)$/}).waitFor({state:'detached'});
    assert.equal((await app.state()).state.operations.find(op=>op.reference===reference).quantity,quantity);
   }
   await app.go('reports');
@@ -541,6 +542,7 @@ test('PP1486 three customs routes persist and export from the real journal',{tim
    await app.go('accounting');
    await app.button('Журнал').click();
    await app.button('Добавить запись').click();
+   await app.area.locator('.mx-jrn-add-details > summary').click();
    await app.area.locator('select[name=type]').selectOption('export');
    await app.fill({date:'2026-03-04',quantity:'40',reference:'Вывоз '+type,code:'',name:'Упаковка'});
    await app.area.locator('select[name=customsType]').selectOption(type);
@@ -551,7 +553,7 @@ test('PP1486 three customs routes persist and export from the real journal',{tim
    if(type==='CN23')await app.fill({customs_cn23RegistrationNumber:'CN23-test',customs_postalTrackingNumber:'AB123456789RU'});
    if(type==='STAT')await app.fill({customs_statFormRegistrationNumber:'STAT-test'});
    const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
-   await app.button('Сохранить операцию').click();
+   await app.button(/^Сохранить (?:операцию|запись)$/).click();
    const response=await pending;assert.equal(response.status(),200,await response.text());
    const state=await response.json();
    assert.ok(state.forms.includes(form));
@@ -585,6 +587,7 @@ test('PP1991 both declared material routes preserve production linkage and draft
    await app.go('accounting');
    await app.button('Журнал').click();
    await app.button('Добавить запись').click();
+   await app.area.locator('.mx-jrn-add-details > summary').click();
    await app.area.locator('select[name=type]').selectOption('secondary');
    await app.fill({date:'2026-03-04',quantity:'30',reference:'Материалы '+procedure,code:'',name:'Вторичное сырьё'});
    await app.area.locator('select[name=sourceOperationId]').selectOption(production.id);
@@ -593,7 +596,7 @@ test('PP1991 both declared material routes preserve production linkage and draft
    if(procedure==='ROP')await app.fill({material_ropBaseMassKg:'1000',material_totalUsedSecondaryKg:'30',material_eligibleUsedSecondaryKg:'20'});
    else await app.fill({material_usedEligibleSecondaryKg:'30'});
    const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
-   await app.button('Сохранить операцию').click();
+   await app.button(/^Сохранить (?:операцию|запись)$/).click();
    const response=await pending;assert.equal(response.status(),200,await response.text());
    const state=await response.json(),form='PP1991_'+procedure+'_APP1';
    assert.ok(state.forms.includes(form));

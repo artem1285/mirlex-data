@@ -48,6 +48,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal(await page.getByLabel('Отчётный год',{exact:true}).count(),1);
   assert.equal(await area.locator('input[type=file]').count(),0);
   await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   await area.locator('input[name=quantity]').waitFor();
   assert.equal(await area.getByLabel('Показать архивные операции').count(),0);
   const production={name:'Контрольный товар',code:'13.92.11.110',date:'2026-03-04',quantity:'120',reference:'Запись 1'};
@@ -88,7 +89,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await snapshot('manual');
   const firstOperation=page.waitForResponse(response=>response.request().method()==='PUT'&&
    new URL(response.url()).pathname==='/api/operation');
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   const saved=await firstOperation;
   assert.equal(saved.status(),200,await saved.text());
   await area.getByText('Найдено: 1',{exact:true}).waitFor();
@@ -100,18 +101,19 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await button('Изменить').click();
   assert.equal(await area.locator('.mx-jrn-saved-card + div .mx-journal-editor').count(),1);
   await area.locator('[name=primaryDocumentType]').selectOption('invoice');
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await area.locator('.mx-journal-editor').waitFor({state:'detached'});
   assert.equal((await state()).state.operations[0].primaryDocumentType,'invoice');
   assert.ok(firstState.nomenclature.some(item=>item.type==='production'&&item.code===production.code&&item.name===production.name),
    'Журнал должен пополнить номенклатуру исходным наименованием и кодом товара');
 
   await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   await fill(production);
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await button('Закрыть предупреждение').click();
   assert.equal(await area.locator('input[name=name]').inputValue(),production.name);
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await button('Открыть существующую операцию').waitFor();
   await snapshot('duplicate-warning');
   await button('Открыть существующую операцию').click();
@@ -267,7 +269,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await area.getByLabel('Операция для привязки').selectOption(operation.id);
   await button('Открыть операцию для привязки').click();
   assert.equal(await area.locator('select[name=documentId]').inputValue(),document.id);
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await page.getByText('Операция сохранена.').waitFor();
   assert.equal((await state()).state.operations.find(op=>op.id===operation.id).documentId,document.id);
   await area.locator('summary').getByText('Оригинал.pdf',{exact:true}).click();
@@ -275,6 +277,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await snapshot('documents-register');
   await button('Журнал').click();
   await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   await area.locator('select[name=documentId]').selectOption(document.id);
   assert.equal(await area.locator('input[name=reference]').inputValue(),production.reference);
   await fill({reference:'Реквизиты уточнены вручную'});
@@ -302,7 +305,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   async function saveDocumentLink(expectedId){
    const write=page.waitForResponse(response=>response.request().method()==='PUT'&&
     new URL(response.url()).pathname==='/api/operation'&&response.request().postDataJSON().id===operation.id);
-   await button('Сохранить операцию').click();
+   await button(/^Сохранить (?:операцию|запись)$/).click();
    const response=await write;
    assert.equal(response.status(),200,await response.text());
    assert.equal((await response.json()).state.operations.find(op=>op.id===operation.id).documentId,expectedId);
@@ -326,32 +329,33 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await area.locator('summary').getByText('Из журнала.pdf',{exact:true}).waitFor();
   await button('Журнал').click();
   await originalOperation.getByRole('button',{name:'Изменить',exact:true}).click();
-  if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
+  if(!await area.locator('.mx-jrn-additional[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
    await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({sourceLine:'1'});
   const lineSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&
    new URL(response.url()).pathname==='/api/operation');
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   assert.equal((await lineSaved).status(),200);
   await area.locator('.mx-journal-editor').waitFor({state:'detached'});
   assert.equal((await state()).state.operations.find(op=>op.id===operation.id).sourceLine,'1');
   await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   await area.locator('input[name=code]').waitFor();
-  if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
+  if(!await area.locator('.mx-jrn-additional[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
    await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({...production,sourceLine:'1'});
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await button('Указать фактическую отдельную строку').click();
   const reason='Вторая позиция того же оригинала';
   await fill({distinctOperationReason:reason});
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await button('Открыть существующую операцию').waitFor();
   assert.equal((await state()).state.operations.length,3);
-  if(!await area.locator('details[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
+  if(!await area.locator('.mx-jrn-additional[open]').getByText('Дополнительные реквизиты',{exact:true}).count())
    await area.getByText('Дополнительные реквизиты',{exact:true}).click();
   await fill({sourceLine:'2'});
   await snapshot('distinct-operation-reason');
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await area.getByText('Найдено: 4',{exact:true}).waitFor();
   await page.reload();
   await page.locator('#scenario').selectOption('training');
@@ -372,7 +376,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal(await area.locator('select[name=contract]').inputValue(),created.id+':'+created.version);
   const contractSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&
    new URL(response.url()).pathname==='/api/operation');
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   assert.equal((await contractSaved).status(),200);
   await area.locator('.mx-journal-editor').waitFor({state:'detached'});
   await page.getByText('Операция сохранена.').waitFor();
@@ -395,6 +399,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.equal((await profileSaved).status(),200);
   await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
   await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   await area.locator('select[name=type]').selectOption('eaeu');
   const before=await state();
   await fill({name:'Товар с комплектом упаковки',code:'6301100000',date:'2026-03-05',quantity:'120',reference:'Комплект № 14'});
@@ -444,7 +449,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   assert.deepEqual((await state()).state.operations,before.state.operations);
   assert.equal((await state()).state.version,before.state.version);
   await snapshot('journal-draft-packaging');
-  await button('Сохранить операцию').evaluate(control=>{control.click();control.click();});
+  await button(/^Сохранить (?:операцию|запись)$/).evaluate(control=>{control.click();control.click();});
   await area.getByText('Найдено: 7',{exact:true}).waitFor();
   const packed=await state();
   const parent=packed.state.operations.find(op=>op.reference==='Комплект № 14'&&!op.packagingParentId);
@@ -495,6 +500,7 @@ test('Сводный журнал — компактные карточки, у�
   assert.equal(await area.getByText(/Очистить журнал за/).count(),0);
   await capture('01-empty');
   await button('Добавить запись').click();
+  assert.equal(await area.locator('.mx-jrn-add-details').evaluate(el=>el.open),false);
   await area.locator('.mx-journal-editor').waitFor();
   await capture('02-create');
   await button('Отмена').click();

@@ -30,13 +30,14 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   const goods='Одеяла (кроме электрических одеял)';
   async function entry(type,code,name,date,reference,quantity='1000'){
    await workspace.getByRole('button',{name:'Добавить запись',exact:true}).click();
+   await workspace.locator('.mx-jrn-add-details > summary').click();
    const form=workspace.locator('form');
    await form.locator('[name="type"]').selectOption(type);
    const identifier=['eaeu','nonEaeu'].includes(type)&&code.includes('/')?{packagingMark:code}:{code};
    for(const [key,value] of Object.entries({...identifier,name,date,reference,quantity}))
     await form.locator('[name="'+key+'"]').fill(value);
    const response=page.waitForResponse(r=>r.url().includes('/api/operation')&&r.request().method()==='PUT');
-   await form.getByRole('button',{name:'Сохранить операцию'}).click();
+   await form.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
    const saved=await response;
    assert.equal(saved.status(),200,await saved.text());
    await workspace.locator('article').filter({hasText:reference}).getByText(date.split('-').reverse().join('.'),{exact:true}).first().waitFor();
@@ -148,7 +149,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await workspace.locator('article').filter({hasText:'Выпуск товаров № 42'}).getByRole('button',{name:'Изменить'}).click();
   await workspace.locator('form [name="quantity"]').fill('1500');
   const editResponse=page.waitForResponse(r=>r.url().includes('/api/operation')&&r.request().method()==='PUT');
-  await workspace.getByRole('button',{name:'Сохранить операцию'}).click();
+  await workspace.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
   const changed=await (await editResponse).json();
   assert.equal(changed.calculation.requiredKg,2850);
   assert.ok(BigInt(changed.calculation.feeKopecks)>BigInt(last.calculation.feeKopecks));
@@ -161,7 +162,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await workspace.locator('article').filter({hasText:'ДТ № 38'}).getByRole('button',{name:'Изменить'}).click();
   await workspace.locator('form [name="quantity"]').fill('1100');
   const releaseChange=page.waitForResponse(r=>r.url().includes('/api/operation')&&r.request().method()==='PUT');
-  await workspace.getByRole('button',{name:'Сохранить операцию'}).click();
+  await workspace.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
   const releaseState=await (await releaseChange).json();
   assert.equal(releaseState.calculation.requiredKg,changed.calculation.requiredKg);
   assert.ok(!releaseState.forms.includes('PP750_INTENT_NOTICE'));
@@ -264,11 +265,12 @@ test('Non-EAEU importer uploads an Excel original, calculates the fee and downlo
   await area.locator('summary').getByText(original,{exact:true}).waitFor();
   await area.getByRole('button',{name:'Журнал',exact:true}).click();
   await area.getByRole('button',{name:'Добавить запись',exact:true}).click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   const editor=area.locator('form');
   assert.equal(await editor.locator('[name=type]').inputValue(),'nonEaeu');
   for(const [key,value] of Object.entries(operation))await editor.locator('[name="'+key+'"]').fill(value);
   await editor.getByLabel('Сохранённый оригинал').selectOption({label:original});
-  await editor.getByRole('button',{name:'Сохранить операцию'}).click();
+  await editor.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
   await area.getByText(operation.date.split('-').reverse().join('.'),{exact:true}).waitFor();
   await page.reload();
   await go('accounting');

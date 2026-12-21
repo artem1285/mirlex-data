@@ -221,12 +221,13 @@ if(selected.includes('chromium')){
    await area.getByRole('button',{name:'Журнал',exact:true}).click();
 
    await area.getByRole('button',{name:'Добавить запись',exact:true}).click();
+   await area.locator('.mx-jrn-add-details > summary').click();
    for(const [name,value] of Object.entries({
     date:'2026-03-01',name:'Одеяла',code:'13.92.11.110',quantity:'1000',reference:'Накладная № 42'
    }))await area.locator('input[name="'+name+'"]').fill(value);
    await area.locator('select[name=documentId]').selectOption({label:'Накладная.pdf'});
    await area.locator('select[name=contract]').selectOption({label:'Д-26-01 · ООО Переработка · версия 1'});
-   await area.getByRole('button',{name:'Сохранить операцию'}).click();
+   await area.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
    await area.getByText('01.03.2026').waitFor();
    await area.getByRole('button',{name:'Документы'}).click();
    await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
@@ -237,7 +238,7 @@ if(selected.includes('chromium')){
    await area.getByRole('button',{name:'Показать весь журнал'}).click();
    await area.getByRole('button',{name:'Изменить',exact:true}).click();
    await area.locator('input[name="quantity"]').fill('1500');
-   await area.getByRole('button',{name:'Сохранить операцию'}).click();
+   await area.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
    await area.getByText(/1\s500 кг/).waitFor();
    await visit(page,'calculation','РОП-Расчёт');
    await area.getByText('450 кг',{exact:true}).first().waitFor();
@@ -330,7 +331,7 @@ if(selected.includes('chromium')){
     await editor.locator('input[name=name]').fill('Испытание '+section);
     await editor.locator('input[name=quantity]').fill('20');
     await editor.locator('input[name=reference]').fill('Синтетический документ');
-    await editor.getByRole('button',{name:'Сохранить операцию'}).click();
+    await editor.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
     if(section==='Поставки'){
      const card=area.locator('.mx-supply-entry').filter({has:page.getByText('Испытание Поставки',{exact:true})});
      await card.locator('summary').getByText('04.03.2026 · Импорт из ЕАЭС',{exact:true}).waitFor();
@@ -449,6 +450,7 @@ if(selected.includes('chromium')){
    await submit.click();
    await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();
    await area.getByRole('button',{name:'Добавить запись',exact:true}).click();
+   await area.locator('.mx-jrn-add-details > summary').click();
    const form=area.locator('form').first();
    await form.locator('select[name=type]').selectOption('nonEaeu');
    for(const [name,value] of Object.entries({date:'2026-03-04',name:'Одеяла (кроме электрических одеял)',
@@ -459,7 +461,7 @@ if(selected.includes('chromium')){
    await form.getByText('Требуется уточнение',{exact:true}).waitFor();
    await form.locator('input[name=name]').fill('Одеяла (кроме электрических одеял)');
    await form.getByText('Подпадает под РОП',{exact:true}).waitFor();
-   await form.getByRole('button',{name:'Сохранить операцию'}).click();
+   await form.getByRole('button',{name:/^Сохранить (?:операцию|запись)$/}).click();
    await area.getByText('04.03.2026',{exact:true}).waitFor();
    await page.reload();
    await area.getByRole('heading',{name:'Сводный журнал'}).waitFor();

@@ -2687,6 +2687,7 @@ function journalDate(label,name,value,required=true,reference=false){
 function operationEditor(entry,allowed,cancel){
  const journal=['Журнал','Поставки'].includes(accountSection);
  const journalReference=accountSection==='Журнал';
+ const compactAdd=journalReference&&!entry;
  const select=selectField('type',allowed.map(key=>[key,key==='payment'?'Уплата экологического сбора':supplyOperationLabel(key)]),entry?.type??allowed[0]);
  const contract=contractSelector('contract',entry?.contract);
  const journalContractDialog=journal?node('dialog'):null;
@@ -3072,11 +3073,12 @@ function operationEditor(entry,allowed,cancel){
  duplicateNotice.setAttribute('role','status');
  const reasonField=requisite('Причина самостоятельной операции','distinctOperationReason',entry?.distinctOperationReason??'',{maxLength:250,required:false});
  reasonField.hidden=!entry?.distinctOperationReason;
- const submit=node('button','Сохранить операцию');
+ const submit=node('button',compactAdd?'Сохранить запись':'Сохранить операцию');
  submit.type='submit';
- const operationType=node('label','Вид операции',select);
- if(journalReference)operationType.append(node('small','Доступные операции определяются видами деятельности, указанными в разделе «Организация».'));
+ const operationType=node('label',compactAdd?'Что учитываем':'Вид операции',select);
+ if(journalReference&&!compactAdd)operationType.append(node('small','Доступные операции определяются видами деятельности, указанными в разделе «Организация».'));
  const operationName=field('Наименование','name',entry?.name??'');
+ if(compactAdd){operationName.querySelector('input').placeholder='Введите наименование';codeInput.placeholder='Введите код';}
  const original=node('label','Сохранённый оригинал',document);
  const contractField=node('label','Договор по операции',contract);
  if(journalReference){
@@ -3093,9 +3095,11 @@ function operationEditor(entry,allowed,cancel){
  const cancelButton=button('Отмена',cancel);
  const form=node('form');
  const operationCard=journal?styled('section','mx-card mx-journal-form-card',null,
-  node('h3','Сведения об операции'),styled('div','mx-grid',null,operationType,date),operationName,
-  node('small','Укажите наименование товара или упаковки из первичного документа либо выберите сохранённую позицию номенклатуры.'),
-  styled('div','mx-grid',null,code,quantity),packaging,
+  ...(compactAdd?[node('h3','Добавление записи'),styled('div','mx-jrn-add-grid',null,operationType,date,operationName),
+   styled('div','mx-jrn-add-grid',null,code,quantity),packaging]:[
+   node('h3','Сведения об операции'),styled('div','mx-grid',null,operationType,date),operationName,
+   node('small','Укажите наименование товара или упаковки из первичного документа либо выберите сохранённую позицию номенклатуры.'),
+   styled('div','mx-grid',null,code,quantity),packaging]),
   styled('div','mx-card mx-journal-classification',null,node('strong','Проверка по ПП № 2414'),ropResult)):null;
  if(journal){
   const [filePicker,upload,result,explanation]=journalDocumentUpload;
@@ -3124,8 +3128,11 @@ function operationEditor(entry,allowed,cancel){
    optionsObserver.observe(document,{childList:true});
    documentControls=[styled('div','mx-journal-compact-actions',null,original,filePicker,upload,filename),empty];
   }
-  const primary=styled('section','mx-card mx-journal-form-card',null,node('h3','Первичный документ'),
-   explanation,node('label','Вид документа',documentType),styled('div','mx-grid',null,reference,documentDate),...documentControls,result,additional,securityLabel,actLabel);
+  const documentKind=node('label','Вид документа',documentType);
+  const primary=styled('section','mx-card mx-journal-form-card',null,
+   ...(compactAdd?[styled('div','mx-jrn-add-grid',null,documentKind,reference,documentDate)]:[
+    node('h3','Первичный документ'),explanation,documentKind,styled('div','mx-grid',null,reference,documentDate)]),
+   ...documentControls,result,additional,securityLabel,actLabel);
   const [contractExplanation,createContract]=contractActions;
   const agreement=styled('section','mx-card mx-journal-form-card',null,node('h3','Договор'),
    contractExplanation,...(journalReference?[styled('div','mx-journal-compact-actions',null,contractField,createContract)]:[contractField,createContract]));
@@ -3157,10 +3164,18 @@ function operationEditor(entry,allowed,cancel){
    const editor=form.closest('.mx-journal-editor-wrapper');
    editor.replaceWith(operationEditor(entry,allowed,cancel));
   });
-  const actions=styled('div','mx-journal-form-actions',null,submit,clear);
+  const actions=styled('div','mx-journal-form-actions',null,submit,...(compactAdd?[]:[clear]));
   if(journalReference&&!entry)cancelButton.classList.add('mx-jrn-cancel-draft');
   actions.append(cancelButton);
-  form.append(operationCard,primary,agreement,sourceLabel,panel,exportPanel,customsPanel,materialPanel,actions,duplicateNotice,reasonField);
+  if(compactAdd){
+   form.classList.add('mx-jrn-add-compact','mx-card');
+   const more=styled('details','mx-jrn-add-details',null,node('summary','Первичный документ и дополнительные сведения'),primary,agreement,panel);
+   form.addEventListener('invalid',event=>{
+    for(let parent=event.target.parentElement;parent&&parent!==form;parent=parent.parentElement)
+     if(parent.tagName==='DETAILS')parent.open=true;
+   },true);
+   form.append(operationCard,more,sourceLabel,exportPanel,customsPanel,materialPanel,actions,duplicateNotice,reasonField);
+  }else form.append(operationCard,primary,agreement,sourceLabel,panel,exportPanel,customsPanel,materialPanel,actions,duplicateNotice,reasonField);
  }else form.append(operationType,date,operationName,code,packaging,ropResult,quantity,reference,sourceLine,original,
   securityLabel,actLabel,contractField,sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,cancelButton,duplicateNotice,reasonField);
  form.addEventListener('submit',async event=>{
@@ -3268,7 +3283,7 @@ function operationEditor(entry,allowed,cancel){
  showCatalog();
  const savedPosition=node('label','Сохранённая позиция',reuse);
  if(journal){
-  if(positions.length)operationName.after(savedPosition);
+  if(positions.length){if(compactAdd)savedPosition.classList.add('mx-jrn-add-reuse');operationName.after(savedPosition);}
   if(journalReference){catalog.classList.add('mx-jrn-catalog');catalog.querySelector('summary').textContent='Поиск в перечне';}
   operationCard.querySelector('.mx-journal-classification').append(catalog);
   return styled('div','mx-journal-editor-wrapper',null,form,journalContractDialog);

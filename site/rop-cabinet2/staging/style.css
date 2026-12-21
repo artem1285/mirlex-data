@@ -1041,3 +1041,21 @@
 #mirlex-cabinet2 .mx-advanced .mx-grid > label:has(select) {display:grid;gap:4px;align-content:start}
 #mirlex-cabinet2 .mx-advanced .mx-grid select {width:100%;min-width:0}
 #mirlex-cabinet2 .mx-journal-sticky ~ div button {scroll-margin-top:35vh}
+
+/* Согласованная компактная форма новой записи. Только Сводный журнал. */
+#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact {padding:16px;gap:12px;background:#f8f9f8;border:1px solid #d5dad6;border-radius:12px}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-journal-form-card {padding:0;border:0;border-radius:0;background:transparent;gap:10px;min-width:0}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-journal-form-card h3 {font-size:18px;font-weight:600;margin:0 0 3px}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;align-items:start}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid > * {min-width:0;margin:0}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-reuse {grid-column:1/-1}
+#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact .mx-journal-form-card label > :is(input:not([type=file]),select):not(.mx-date-native) {border-radius:6px;padding-inline-start:11px;background:#fff}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-journal-form-card label {color:#27332c}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-details {padding:0;border:0;margin:0;text-align:start}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-details > summary {cursor:pointer;font-size:14px;font-weight:550;padding:4px 0;list-style:revert}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-details > summary::after {display:none}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-details[open] > :not(summary) {margin-top:12px}
+#mirlex-cabinet2 .mx-jrn-add-compact .mx-journal-form-actions > button {border-radius:6px}
+#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact .mx-journal-form-actions > button[type=submit] {background:#3cb371;border-color:#3cb371;color:#163627;flex:0 0 auto;font-weight:650}
+#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact .mx-journal-form-actions > button.mx-jrn-cancel-draft {border:1px solid #d5d5d5;font-size:14px;padding:8px 14px}
+@media(max-width:600px){#mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid {grid-template-columns:minmax(0,1fr)}#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact {padding:12px}}

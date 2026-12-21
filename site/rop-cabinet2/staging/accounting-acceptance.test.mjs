@@ -82,7 +82,7 @@ test('Accounting tab state model on three distinct PostgreSQL-backed profiles',{
     const reference='Первый документ '+name;
     for(const [key,value] of Object.entries({...fields,quantity:'100',date:'2026-03-01',reference}))
      await app.area.locator('input[name="'+key+'"]').fill(value);
-    await app.button('Сохранить операцию').click();
+    await app.button(/^Сохранить (?:операцию|запись)$/).click();
     await checkSupply(app.area,type,'2026-03-01',reference);
     assert.equal((await app.state()).state.operations[0].type,type);
    }
@@ -258,7 +258,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
    if(attach)await area.locator('select[name=documentId]').selectOption(doc.id);
    if(source)await area.getByLabel('Исходная операция').selectOption({label:source});
    const response=page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
-   await button('Сохранить операцию').click();
+   await button(/^Сохранить (?:операцию|запись)$/).click();
    const result=await response;
    assert.equal(result.status(),expected,await result.text());
    if(expected===200){
@@ -384,7 +384,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await button('Изменить').click();
   await area.locator('input[name=quantity]').fill('250');
   await area.locator('select[name=documentId]').selectOption(replacementId);
-  await button('Сохранить операцию').click();
+  await button(/^Сохранить (?:операцию|запись)$/).click();
   await area.getByText('250 кг',{exact:true}).waitFor();
   await button('Архивировать').click();
   await button('Отмена').click();
@@ -747,13 +747,14 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   assert.equal(renamed.title,'УПД 1');assert.equal(renamed.fileName,docs[0].name);
   // First operation is pinned to version 1 before replacing bytes.
   await tab('Журнал');await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   await area.locator('select[name=documentId]').selectOption(a.id);
   assert.equal(await area.locator('input[name=reference]').inputValue(),'УПД-2026-1');
   assert.equal(await area.locator('select[name=primaryDocumentType]').inputValue(),'delivery');
   assert.equal(await area.locator('input[name=primaryDocumentDate]').inputValue(),'2026-03-01');
   for(const [key,value] of Object.entries({name:blanket,code:'13.92.11.110',date:'2026-03-01',quantity:'100'}))
    await area.locator('input[name="'+key+'"]').fill(value);
-  await button('Сохранить операцию').click();await page.getByText('Операция сохранена.').waitFor();
+  await button(/^Сохранить (?:операцию|запись)$/).click();await page.getByText('Операция сохранена.').waitFor();
   const historical=(await state()).state.operations[0];
   assert.equal(historical.documentId,a.id);assert.equal(historical.documentVersion??1,1);
   await tab('Документы');await button('Реестр документов').click();
@@ -776,12 +777,13 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await button('Закрыть историю').click();
   await shot('documents-history-register');
   await tab('Журнал');await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();
   await area.locator('select[name=documentId]').selectOption(a.id+':2');
   // A second classified line of the same original, not a duplicate of the first line.
   for(const [key,value] of Object.entries({name:'Другая товарная позиция',code:'13.92.11.120',date:'2026-03-02',quantity:'50'}))
    await area.locator('input[name="'+key+'"]').fill(value);
   const secondSave=page.waitForResponse(response=>response.url().includes('/api/operation?')&&response.request().method()==='PUT');
-  await button('Сохранить операцию').click();const secondResult=await secondSave;assert.equal(secondResult.status(),200,await secondResult.text());
+  await button(/^Сохранить (?:операцию|запись)$/).click();const secondResult=await secondSave;assert.equal(secondResult.status(),200,await secondResult.text());
   await page.getByText('Операция сохранена.').waitFor();
   saved=await state();assert.equal(saved.state.operations.length,2);
   assert.deepEqual(saved.state.operations[0],historical);
@@ -854,7 +856,7 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await area.locator('select[name=contractOperation]').selectOption(historical.id);
   await button('Открыть операцию для привязки договора').click();
   const linkSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/operation');
-  await button('Сохранить операцию').click();assert.equal((await linkSaved).status(),200);
+  await button(/^Сохранить (?:операцию|запись)$/).click();assert.equal((await linkSaved).status(),200);
   await area.locator('.mx-journal-editor').waitFor({state:'detached'});
   assert.equal((await state()).state.operations.find(op=>op.id===historical.id).contract.id,agreement.id);
   await contractCard.locator('summary').click();
@@ -862,7 +864,7 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   await area.locator('select[name=contractOperation]').selectOption(historical.id);
   await button('Открыть операцию для снятия договора').click();
   const unlinkSaved=page.waitForResponse(response=>response.request().method()==='PUT'&&new URL(response.url()).pathname==='/api/operation');
-  await button('Сохранить операцию').click();assert.equal((await unlinkSaved).status(),200);
+  await button(/^Сохранить (?:операцию|запись)$/).click();assert.equal((await unlinkSaved).status(),200);
   await area.locator('.mx-journal-editor').waitFor({state:'detached'});
   assert.equal((await state()).state.operations.find(op=>op.id===historical.id).contract,undefined);
   await button('Реестр документов').click();
