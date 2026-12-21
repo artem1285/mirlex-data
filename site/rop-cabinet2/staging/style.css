@@ -1049,7 +1049,7 @@
 #mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;align-items:start}
 #mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-grid > * {min-width:0;margin:0}
 #mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-reuse {grid-column:1/-1}
-#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact .mx-journal-form-card label > :is(input:not([type=file]),select):not(.mx-date-native) {border-radius:6px;padding-inline-start:11px;background:#fff}
+#mirlex-cabinet2 .mx-journal-reference.mx-jrn-add-compact .mx-journal-form-card label:not(.mx-journal-compact-choice) > :is(input:not([type=file]),select):not(.mx-date-native) {border-radius:6px;padding-inline-start:11px;background:#fff}
 #mirlex-cabinet2 .mx-jrn-add-compact .mx-journal-form-card label {color:#27332c}
 #mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-details {padding:0;border:0;margin:0;text-align:start}
 #mirlex-cabinet2 .mx-jrn-add-compact .mx-jrn-add-details > summary {cursor:pointer;font-size:14px;font-weight:550;padding:4px 0;list-style:revert}
