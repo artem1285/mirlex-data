@@ -790,6 +790,7 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
    assert.equal(saved.prepared.draft.fields.registryExemption,null);
    assert.equal(saved.prepared.canFileWithAuthority,false);
    await app.page.getByText(/Сохранена версия 1\. Можно продолжить редактирование;.*Недостающих приложений: 6;/).waitFor();
+   await app.area.locator('[data-saved-report="'+form+'"][data-version="1"]').waitFor();
    await checkDeliverables(app,saved,{name:'ООО Техническая оценка'});
    const invalid=await app.page.evaluate(async ({form,original})=>{
     const url='/api/report?scenario=training&year=2026&form='+form;
@@ -817,7 +818,27 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
    await statement.getByText(/Сохранена версия 1\. Ведомственное подтверждение/).waitFor();
    assert.equal(declaration.prepared.journalSources.find(row=>row.id===production.id).quantity,'1000');
    assert.ok(draftCell(declaration.prepared,'totalRawMassKg').includes('100'));
+   const historyRow=version=>app.area.locator('[data-saved-report="'+productionForm+'"][data-version="'+version+'"]');
+   await historyRow(1).waitFor();
+   const firstHref=await historyRow(1).getByRole('link',{name:'XLSX',exact:true}).getAttribute('href');
+   const getBytes=href=>app.page.evaluate(async href=>Array.from(new Uint8Array(await(await fetch(href)).arrayBuffer())),href);
+   const firstBytes=await getBytes(firstHref);
+   assert.equal(Buffer.from(firstBytes).readUInt32LE(0),0x04034b50);
    await checkDeliverables(app,declaration,{name:'ООО Техническая оценка',quantity:'100'});
+   if(procedure==='ROP'){
+    await statement.locator('input[name=productionDate]').fill('2026-12-02');
+    const changed=app.page.waitForResponse(r=>r.url().includes('form='+productionForm)&&r.request().method()==='POST');
+    await statement.getByRole('button',{name:'Сохранить заявление о производстве',exact:true}).click();
+    const response=await changed;assert.equal(response.status(),201,await response.text());
+    const second=await response.json();
+    assert.equal(second.revision.version,2);
+    assert.equal(second.revision.previousDigest,declaration.revision.digest);
+    assert.equal(second.prepared.draft.applicationDate,'2026-12-02');
+    await historyRow(2).waitFor();
+    assert.equal(await historyRow(1).count(),1);
+    assert.deepEqual(await getBytes(firstHref),firstBytes);
+    await statement.getByLabel('Сохранённые заявления о производстве').selectOption('1');
+   }
    await statement.getByRole('button',{name:'Открыть сохранённое заявление',exact:true}).click();
    await statement.getByText(/Открыта версия 1/).waitFor();
    assert.equal(await technical.inputValue(),'1');
@@ -827,7 +848,8 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
   await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
   const history=(await app.state()).history;
   assert.equal(history.filter(x=>x.report_id.endsWith('_TECHNICAL')).length,2);
-  assert.equal(history.filter(x=>x.report_id.endsWith('_PRODUCTION')).length,2);
+  assert.equal(history.filter(x=>x.report_id.endsWith('_PRODUCTION')).length,3);
+  assert.equal(await app.area.locator('[data-saved-report^="PP1991_"]').count(),5);
  }finally{await browser.close();}
 });
 

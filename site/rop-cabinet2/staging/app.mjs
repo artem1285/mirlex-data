@@ -4696,6 +4696,7 @@ function productionStatementEditor(procedure){
     if(!current.history.some(h=>h.report_id===formId&&String(h.version)===String(saved.revision.version)))
      current.history.unshift({report_id:formId,version:saved.revision.version,created_at:saved.revision.created_at??new Date().toISOString()});
     refresh();versions.value=String(saved.revision.version);showExports();
+    refreshReportHistory();
     status.textContent='Сохранена версия '+saved.revision.version+'. Ведомственное подтверждение, коэффициент и зачёт не установлены.';
    }
   }catch(error){if(sameScope())status.textContent=error.message||'Ошибка сохранения заявления.';}
@@ -4964,6 +4965,7 @@ function technicalDossierEditor(lockedProcedure,onSaved){
     }
     refreshVersions();versions.value=String(saved.revision.version);showTechnicalExports();
     onSaved();
+    refreshReportHistory();
     const gaps=saved.prepared.draft.fields;
     status.textContent='Сохранена версия '+saved.revision.version+'. Можно продолжить редактирование; следующее сохранение создаст новую версию. Недостающих приложений: '+gaps.missingAttachments.length+'; площадок без реестровых номеров лицензий: '+(gaps.missingLicenseRegistrySiteIds??[]).length+'. Это черновик, не ведомственное подтверждение.';
    }
@@ -5036,6 +5038,9 @@ function reporting({forms,history,year}){
    children.push(details);
   }
  }
+ return [...children,...reportHistory(history)];
+}
+function reportHistory(history){
  const items=history.filter(item=>item.report_id.startsWith('act762-')===(reportSection==='Документы'));
  const historical=items.map(item=>{
   const isAct=item.report_id.startsWith('act762-');
@@ -5056,9 +5061,17 @@ function reporting({forms,history,year}){
    row.dataset.savedReport=items[index].report_id;
    row.dataset.version=items[index].version;
   });
-  children.push(node('h3','История черновиков'),revisions);
+  const heading=node('h3','История черновиков');
+  heading.dataset.reportHistory='';
+  revisions.dataset.reportHistory='';
+  return [heading,revisions];
  }
- return children;
+ return [];
+}
+function refreshReportHistory(){
+ if(section!=='reports'||reportSection!=='Формы')return;
+ for(const item of workspace.querySelectorAll(':scope > [data-report-history]'))item.remove();
+ workspace.append(...reportHistory(current.history??[]));
 }
 function updateOrganizationLabel(){
  const option=selector.querySelector('option[value=work]');
