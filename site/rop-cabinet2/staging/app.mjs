@@ -1895,6 +1895,13 @@ function primaryDocuments(){
       if(token===loading&&form.isConnected){current=updated;const count=workspace.querySelector('.mx-doc-count');if(count)count.textContent=' ('+registryDocuments().filter(item=>!item.archived).length+')';}
      }
     }
+   }else if(token===loading&&saved){
+    // The upload can finish after the user has left the upload form.
+    const updated=await request(endpoint('state'));
+    if(token===loading&&current?.profile.id===organizationId){
+     current={...current,documents:updated.documents,documentRegistry:updated.documentRegistry};
+     if(section==='accounting'&&accountSection==='Документы'&&documentTab==='Реестр документов')render();
+    }
    }
   }catch(error){if(token===loading)showError(error);}
   finally{busy=false;form.inert=false;file.disabled=false;drawQueue();}

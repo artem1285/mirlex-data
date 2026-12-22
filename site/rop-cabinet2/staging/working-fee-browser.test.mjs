@@ -260,8 +260,23 @@ test('Non-EAEU importer uploads an Excel original, calculates the fee and downlo
   const workbook=draftXlsx([{name:'Декларация',rows:[Object.values(operation)]}]);
   await area.getByLabel('Первичный документ').setInputFiles({name:original,
    mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:workbook});
-  await area.getByRole('button',{name:'Сохранить документы'}).click();
-  await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
+  // Reproduce navigation to the registry while the original is still being uploaded.
+  let allowUpload,uploadStarted;
+  const uploadGate=new Promise(resolve=>{allowUpload=resolve;});
+  const started=new Promise(resolve=>{uploadStarted=resolve;});
+  await page.route('**/api/document?*',async route=>{
+   if(route.request().method()==='POST'){uploadStarted();await uploadGate;}
+   await route.continue();
+  });
+  const uploaded=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/document'&&r.request().method()==='POST');
+  try{
+   await area.getByRole('button',{name:'Сохранить документы'}).click();
+   await started;
+   await area.getByRole('button',{name:'Реестр документов',exact:true}).click();
+  }finally{allowUpload();}
+  const uploadResponse=await uploaded;
+  assert.equal(uploadResponse.status(),201,await uploadResponse.text());
+  await page.unroute('**/api/document?*');
   await area.locator('summary').getByText(original,{exact:true}).waitFor();
   await area.getByRole('button',{name:'Журнал',exact:true}).click();
   await area.getByRole('button',{name:'Добавить запись',exact:true}).click();
