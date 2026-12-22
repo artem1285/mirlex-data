@@ -242,7 +242,7 @@ test('Package 1: accounting panes, period-scoped exports and nomenclature from j
   await area.locator('summary').getByText(production.name,{exact:true}).click();
   await area.getByText('Подпадает под РОП',{exact:true}).waitFor();
   await snapshot('nomenclature');
-  await area.locator('.mx-nom-classification summary').click();
+  await area.locator('.mx-nom-classification').getByRole('heading',{name:'Основание',exact:true}).waitFor();
   await area.locator('.mx-nom-legal-position').getByText('Наименование по перечню',{exact:true}).waitFor();
   await snapshot('nomenclature-legal-detail');
   await button('Документы').click();

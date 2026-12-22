@@ -239,6 +239,9 @@ test('PostgreSQL: packaging markings and journal restore preserve classification
  data=await current(client);
  assert.equal(data.massByKind.packagingKg,'1120');
  assert.equal(data.calculation.requiredKg,840);
+ assert.equal(parent.ropStatus,'needs_review');
+ assert.ok(data.calculation.issues.some(issue=>issue.reason==='CLASSIFICATION_REQUIRED'&&issue.operationId===parent.id));
+ assert.equal(data.calculation.feeKopecks,null);
  data=await setup(client,data,['nonEaeu'],[]);
  assert.equal(data.calculation.requiredKg,840);
  assert.equal((await json(await record(client,'packaging',data,{reference:'Новая операция без роли'}),422)).reason,'INVALID_OPERATION');

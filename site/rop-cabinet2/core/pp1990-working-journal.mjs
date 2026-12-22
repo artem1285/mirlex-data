@@ -155,11 +155,16 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   if(!legal){
    const codeOutsideExperiment=eventOrigin!=='import_non_eaeu'||
     match750(experimentList.rows,{tnved:entry.code,group:0,identityVerified:true}).status==='NO_CODE_MATCH';
-   if((review?.status==='not_listed'&&(entry.packagingMark||codeOutsideExperiment))||
-      (!review&&attachedParents.has(entry.id)&&eventOrigin!=='production_rf'&&/^\d{10}$/.test(entry.code)&&
-       !tnCandidates(entry.code).length&&codeOutsideExperiment)){
+   if(review?.status==='not_listed'&&(entry.packagingMark||codeOutsideExperiment)){
     goodsScope.set(entry.id,false);
     continue;
+   }
+   // The PP750 route of independently classified packaging is known even if
+   // the parent goods still require ROP clarification. Do not waive that issue.
+   if(attachedParents.has(entry.id)&&eventOrigin!=='production_rf'&&/^\d{10}$/.test(entry.code)&&
+      !tnCandidates(entry.code).length&&codeOutsideExperiment){
+    goodsScope.set(entry.id,false);
+    if(!review)continue;
    }
    fail('CLASSIFICATION_REQUIRED',entry.id);continue;
   }
