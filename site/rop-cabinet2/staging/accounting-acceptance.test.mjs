@@ -92,6 +92,51 @@ test('Accounting tab state model on three distinct PostgreSQL-backed profiles',{
  }finally{await browser.close();}
 });
 
+test('Nomenclature saves catalogue entries independently of ROP match',{timeout:45000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const {page,area,button,tab,state}=await open(browser,'ООО Сохранение справочника',profiles.mixed);
+  const before=await state();
+  await tab('Номенклатура');
+  const examples=[['production','17.23.13.140','Блокнот испытательный'],
+   ['production','01.11.11.110','Позиция вне перечня'],['production','63.01','Позиция требует уточнения'],
+   ['eaeu','6204','Импортная позиция с неполным кодом']];
+  for(const [type,code,name] of examples){
+   await button('Добавить позицию').click();
+   const form=area.locator('.mx-nom-compact-form');
+   assert.equal(await form.locator('.mx-nom-form-grid > label').count(),4);
+   await form.locator('[name=type]').selectOption(type);
+   for(const [key,value] of Object.entries({name,code,unitMassKg:'0,125'}))await form.locator('[name='+key+']').fill(value);
+   if(code==='17.23.13.140'||code==='63.01'||code==='6204')await form.getByText('Требуется уточнение',{exact:true}).waitFor();
+   const response=page.waitForResponse(res=>res.url().includes('/api/nomenclature?')&&res.request().method()==='PUT');
+   await button('Сохранить позицию').click();
+   const saved=await response;
+   assert.equal(saved.status(),201,`${code}: ${await saved.text()}`);
+   await area.locator('.mx-nomenclature-card').filter({hasText:name}).waitFor();
+  }
+  await page.reload();
+  await tab('Номенклатура');
+  for(const [type,code,name] of examples){
+   await area.locator('.mx-nomenclature-card').filter({hasText:name}).waitFor();
+   const item=(await state()).nomenclature.find(row=>row.name===name);
+   assert.equal(item.type,type);
+   assert.equal(item.code,code);
+   assert.equal(Number(item.unitMassKg),0.125);
+  }
+  const rejected=await page.evaluate(async({organizationId})=>{
+   const save=async data=>(await fetch('/api/nomenclature?scenario=training&year=2026',{method:'PUT',
+    headers:{'Content-Type':'application/json','X-Mirlex-Organization':organizationId},body:JSON.stringify(data)})).status;
+   return [await save({type:'production',name:'Неверный код',code:'13',version:0}),
+    await save({type:'production',name:'Блокнот испытательный',code:'17.23.13.140',version:0})];
+  },{organizationId:(await state()).profile.id});
+  assert.deepEqual(rejected,[422,409]);
+  const after=await state();
+  assert.deepEqual(after.state.operations,before.state.operations);
+  assert.equal(after.nomenclature.length,before.nomenclature.length+examples.length);
+  await page.close();
+ }finally{await browser.close();}
+});
+
 test('Organization through all eight accounting tabs, persisted operations and report download',{timeout:120000},async()=>{
  const pool=new Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL,
   ...(process.env.MIRLEX_STAGING_SCHEMA==='cabinet2_staging'?{options:'-c search_path=cabinet2_staging'}:{})});

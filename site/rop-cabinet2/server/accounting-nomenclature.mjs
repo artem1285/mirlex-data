@@ -84,7 +84,7 @@ export function positionPackaging(rows,year,normalizePackagingDetails){
  }
  return result;
 }
-export async function saveNomenclature(pool,organizationId,edit,{uuid,activities,findProductionGoods,year,preview=false,normalizePackagingDetails}){
+export async function saveNomenclature(pool,organizationId,edit,{uuid,activities,year,preview=false,normalizePackagingDetails}){
  if(!edit||!activities.includes(edit.type)||typeof edit.name!=='string'||typeof edit.code!=='string'||
     !edit.name.trim()||edit.name.trim().length>150||/[\p{Cc}\p{Cs}]/u.test(edit.name)||
     !Number.isSafeInteger(edit.version))return {status:422,reason:'INVALID_NOMENCLATURE'};
@@ -99,9 +99,12 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
  const rawCode=edit.code.trim().toUpperCase();
  const mark=/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/.exec(rawCode);
  const code=mark?mark[1]+'/'+Number(mark[2]):rawCode;
- const classified=['production','packaging'].includes(type)?
-  findProductionGoods(code,type,year).find(item=>item.code===code):null;
- if(['production','packaging'].includes(type)?!classified:!/^\d{10}$|^[A-Z-]{1,10}\/\d{1,2}$/.test(code))
+ // A catalogue position may be outside the ROP list or require clarification.
+ // Validate identifier structure, not the result of ROP classification.
+ const validCode=['production','packaging'].includes(type)?
+  /^\d{2}\.\d{2}(?:\.(?:\d|\d{2}(?:\.\d{3})?))?$/.test(code):
+  /^(?:\d{4}|\d{6}|\d{8,10}|[A-Z-]{1,10}\/\d{1,2})$/.test(code);
+ if(!validCode)
   return {status:422,reason:'INVALID_NOMENCLATURE'};
  const name=edit.name.trim();
  const existing=edit.id!=null;
