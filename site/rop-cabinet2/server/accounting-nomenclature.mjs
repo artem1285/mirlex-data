@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {normalizeRopCode} from '../core/working-rop-classification.mjs';
 
 const key=text=>text.normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ');
 export function findDuplicateJournalPayment(entry,operations){
@@ -96,9 +97,7 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
   fields.details={...fields.details,packaging};
  }
  const {type}=edit;
- const rawCode=edit.code.trim().toUpperCase();
- const mark=/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/.exec(rawCode);
- const code=mark?mark[1]+'/'+Number(mark[2]):rawCode;
+ const code=normalizeRopCode(type,edit.code);
  // A catalogue position may be outside the ROP list or require clarification.
  // Validate identifier structure, not the result of ROP classification.
  const validCode=['production','packaging'].includes(type)?

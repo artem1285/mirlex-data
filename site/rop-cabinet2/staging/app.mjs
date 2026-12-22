@@ -1437,7 +1437,7 @@ const ropReasons={MATCHED_LIST_POSITION:'Найдена применимая п�
  PACKAGING_GROUP_MISMATCH:'Маркировка не соответствует указанной группе упаковки.',
  IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
  IDENTITY_REQUIRED:'Уточните наименование и код.',
- IDENTIFIER_NOT_IN_LIST:'В применимом разделе перечня ПП № 2414 код не найден.',
+ IDENTIFIER_NOT_IN_LIST:'В применимом разделе перечня ПП № 2414 код не найден. Уточните сведения: отсутствие совпадения не подтверждает отсутствие обязательств по РОП.',
  AMBIGUOUS_LIST_POSITION:'Код относится к нескольким позициям. Уточните наименование.',
  RESTRICTION_NEEDS_EVIDENCE:'Применимость зависит от наименования или ограничений позиции перечня.',
  EXCLUDED_SUBPOSITION:'Подсубпозиция исключена примечанием перечня.',
@@ -2330,7 +2330,7 @@ function nomenclature(){
    const requestId=++revision;
    const enteredName=form.elements.name.value.trim(),enteredCode=form.elements.code.value.trim();
    assessment.replaceChildren();
-   if(!enteredName||!enteredCode)return;
+   if(!enteredName)return;
    timer=setTimeout(async()=>{
     try{
      const result=await classifyNomenclature(type.value,enteredName,enteredCode);

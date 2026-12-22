@@ -13,7 +13,7 @@ test('PP2414 returns the applicable list position, reporting-year norm and restr
  assert.equal(confirmed.positions[0].norm,30);
  assert.equal(classify(input,2027).positions[0].norm,40);
  assert.ok(confirmed.positions[0].notes.some(note=>note.number===3&&note.text.includes('электрических')));
- assert.equal(classify({...input,code:'9999999999'},2026).status,'not_listed');
+ assert.equal(classify({...input,code:'9999999999'},2026).status,'needs_review');
  assert.equal(classify({...input,code:'6301'},2026).status,'needs_review');
  assert.equal(classify({...input,code:'',packagingMark:'PP/5'},2026).positions[0].section,3);
 });
@@ -48,7 +48,7 @@ test('Imported packaging group 40 preserves aliases and classifies its entire ra
     assert.equal(result.positions[0].packagingCodeText,'07 или 7; 8 - 19');
    }
    for(const code of ['6','20']){
-    assert.equal(classify({type:'eaeu',name:material[0].name,code:'',packagingMark:letter+'/'+code},year).status,'not_listed');
+    assert.equal(classify({type:'eaeu',name:material[0].name,code:'',packagingMark:letter+'/'+code},year).status,'needs_review');
    }
   }
  }
@@ -72,7 +72,7 @@ test('Imported packaging boundaries distinguish material groups and require evid
  for(const year of [2026,2027]){
   for(const stamp of ['O/93','OTHER/94'])
    assert.equal(classify({...input,packagingMark:stamp},year).positions[0].group,44);
-  assert.equal(classify({...input,packagingMark:'PP/8'},year).status,'not_listed');
+  assert.equal(classify({...input,packagingMark:'PP/8'},year).status,'needs_review');
   assert.equal(classify({...input,packagingMark:'O/94',packagingGroup:40},year).reason,'PACKAGING_GROUP_MISMATCH');
   assert.equal(classify(input,year).status,'needs_review');
   for(const stamp of ['PET/01','PETE/1']){
@@ -97,3 +97,22 @@ test('Cabinet predicates track /rop-check v52, including the electric blanket ex
  assert.deepEqual(electric.positions.map(item=>item.name),['Одеяла электрические']);
  assert.equal(classify({...input,code:'8518900000'},2026).status,'not_listed');
 });
+
+test('Shared ROP lookup preserves broad candidates, formatting, names and uncertainty',()=>{
+  const entry={type:'eaeu',name:'Одежда'};
+  for(const [code,groups] of [['6204',[1]],['6301',[1,10]],['63.01',[1,10]]]){
+   const result=classify({...entry,code},2026);
+   assert.equal(result.status,'needs_review',code);
+   assert.deepEqual([...new Set(result.positions.map(item=>item.group))],groups);
+  }
+  const laptop={type:'eaeu',name:'Ноутбук',code:'8471300000'};
+  const result=classify(laptop,2026);
+  assert.deepEqual(classify({...laptop,code:'8471 30 000 0'},2026),result);
+  assert.ok(result.positions.length>0&&result.positions.every(item=>item.group===10));
+  assert.equal(classify({type:'production',name:'Неопознанная позиция',code:'63.01'},2026).status,'needs_review');
+  const named=classify({type:'production',name:'Одеяла',code:''},2026);
+  assert.equal(named.status,'needs_review');
+  assert.ok(named.positions.some(item=>item.group===1));
+  assert.equal(classify({type:'eaeu',name:'Упаковка',code:'PP / 05'},2026).positions[0].group,38);
+  assert.equal(classify({type:'production',name:'Неопознанная позиция',code:'99.99.99.999'},2026).status,'needs_review');
+ });

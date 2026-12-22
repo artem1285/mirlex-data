@@ -1,4 +1,4 @@
-import {tnvedMatch,okpdMatch,section3NumericMatch,section3MarkingMatch,applySemanticFilter} from './rop-check-predicates.mjs';
+import {tnvedMatch,okpdMatch,section3NumericMatch,section3MarkingMatch,textMatch,applySemanticFilter} from './rop-check-predicates.mjs';
 import semantic from '../../../tnved-semantic-map.json' with {type:'json'};
 import catalog from '../../../rop-2414.json' with {type:'json'};
 
@@ -8,16 +8,32 @@ const nameKey=value=>value.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').
 const sameName=(a,b)=>nameKey(a)===nameKey(b);
 export const goodsTnved=/^[0-9]{10}$/;
 export const materialMark=/^[A-Z-]{1,10}\/[0-9]{1,2}$/;
-const okpd=/^[0-9]{2}\.[0-9]{2}(?:\.[0-9]{1,2}){1,2}(?:\.[0-9]{3})?$/;
-const domestic=new Map(),foreign=new Map();
+const okpd=/^\d{2}\.\d{2}(?:\.(?:\d|\d{2}(?:\.\d{3})?))?$/;
+const tnved=/^(?:\d{4}|\d{6}|\d{8,10})$/;
 const materials=catalog.data.filter(position=>position.section===3);
+const goods=catalog.data.filter(position=>position.section!==3);
+const domestic=new Map(),foreign=new Map();
 const append=(index,key,value)=>index.set(key,[...(index.get(key)??[]),value]);
-for(const position of catalog.data){
- if(position.section===3)continue;
+for(const position of goods){
  if(position.okpd)append(domestic,position.section+':'+position.okpd,position);
  for(const rule of position.tnRules??[])append(foreign,rule.codeDigits,position);
 }
 const prefixes=[...new Set([...foreign.keys()].map(code=>code.length))];
+// One canonical identifier for manual entry, Excel and stored catalogue records.
+export function normalizeRopCode(type,value){
+ if(typeof value!=='string')return value;
+ if(!activities.includes(type))return value.trim();
+ const raw=value.trim().toUpperCase();
+ const imported=type==='eaeu'||type==='nonEaeu';
+ if(imported){
+  const mark=/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/.exec(raw);
+  if(mark)return mark[1]+'/'+Number(mark[2]);
+  if(/^\d[\d\s.-]*\d$/.test(raw))return raw.replace(/[\s.-]/g,'');
+ }else if(['production','packaging'].includes(type)&&/^\d{4,9}$/.test(raw)){
+  return [raw.slice(0,2),raw.slice(2,4),raw.slice(4,6),raw.slice(6)].filter(Boolean).join('.');
+ }
+ return raw;
+}
 const noteNumbers=(position,rules=[])=>[...new Set([
  ...(position.section===3?[]:[1]),...(position.rowFootnotes??[]),
  ...rules.flatMap(rule=>rule.footnotes??[]),
@@ -33,14 +49,17 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
  if(typeof code!=='string'||typeof name!=='string'||!name.trim()||
     packagingMark!=null&&typeof packagingMark!=='string')return needs('IDENTITY_REQUIRED');
  const imported=type==='eaeu'||type==='nonEaeu';
- const mark=packagingMark?.trim().toUpperCase()||'';
- const normalizedCode=code.trim();
+ let mark=normalizeRopCode(type,packagingMark??'');
+ let normalizedCode=normalizeRopCode(type,code);
+ if(imported&&!mark&&materialMark.test(normalizedCode)){mark=normalizedCode;normalizedCode='';}
+ const byName=!mark&&!normalizedCode;
  if((mark&&(!imported||normalizedCode||!materialMark.test(mark)))||
-    (!mark&&!(imported?goodsTnved:okpd).test(normalizedCode)))return needs('IDENTIFIER_REQUIRED');
+    (!mark&&!byName&&!(imported?tnved:okpd).test(normalizedCode)))return needs('IDENTIFIER_REQUIRED');
  const canonicalMark=mark?mark.replace(/\/(\d+)$/,(_,digits)=>'/'+Number(digits)):'';
+ const section=type==='production'?1:2;
  const relevant=mark?materials:imported?
-  [...new Set(prefixes.flatMap(length=>foreign.get(normalizedCode.slice(0,length))??[]))]:
-  domestic.get((type==='production'?1:2)+':'+normalizedCode)??[];
+  goodsTnved.test(normalizedCode)?[...new Set(prefixes.flatMap(length=>foreign.get(normalizedCode.slice(0,length))??[]))]:goods:
+  domestic.get(section+':'+normalizedCode)??goods.filter(item=>item.section===section);
  const matches=[];
  for(const item of relevant){
   if(mark){
@@ -50,14 +69,18 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
    const match=section3NumericMatch(item,number);
    if(match)matches.push(match);
   }else{
-   const match=imported?tnvedMatch(item,normalizedCode):okpdMatch(item,normalizedCode);
+   const match=byName?textMatch(item,name):imported?tnvedMatch(item,normalizedCode):okpdMatch(item,normalizedCode);
    if(match)matches.push(match);
   }
  }
  const candidates=applySemanticFilter(matches,semantic.codes?.[normalizedCode])
-  .map(({item,rule})=>({position:item,rules:rule?[rule]:[]}));
+  .map(({item,rule,certainty})=>({position:item,rules:rule?[rule]:[],certainty}));
+ // A failed search is not proof of exemption from ROP. Only a related, explicitly
+ // excluded full TN VED subposition can produce a negative result automatically.
+ const related=imported&&!mark&&!byName?relevant.filter(item=>item.tnRules?.some(rule=>normalizedCode.startsWith(rule.codeDigits))):[];
  if(!candidates.length)return mark&&packagingGroup?needs('PACKAGING_GROUP_MISMATCH'):
-  result('not_listed',imported&&!mark&&relevant.length?'EXCLUDED_SUBPOSITION':'IDENTIFIER_NOT_IN_LIST');
+  imported&&!mark&&goodsTnved.test(normalizedCode)&&related.length?result('not_listed','EXCLUDED_SUBPOSITION'):
+  needs(byName?'IDENTIFIER_REQUIRED':'IDENTIFIER_NOT_IN_LIST');
  const describe=({position,rules})=>{
   const group=catalog.groups[position.group];
   return {section:position.section,group:position.group,groupName:group.name,norm:group.type==='product'?group.norms?.[year]:catalog.meta.packaging_rule[year],
@@ -68,12 +91,14 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
    notes:noteNumbers(position,rules).map(number=>({number,text:catalog.footnotes[number]}))};
  };
  const positions=candidates.map(describe);
+ if(byName||(!mark&&imported&&!goodsTnved.test(normalizedCode))||(!mark&&!imported&&candidates.every(candidate=>candidate.certainty!=='confirmed')))
+  return needs('IDENTIFIER_REQUIRED',positions);
  const named=candidates.filter(({position})=>sameName(position.name,name));
  const chosen=named.length===1?named[0]:candidates.length===1?candidates[0]:null;
  if(!chosen)return needs('AMBIGUOUS_LIST_POSITION',positions);
  const {position,rules}=chosen;
  // A source name cannot override a subposition excluded by the reference matcher.
- if(imported&&!mark&&relevant.length>matches.length&&!sameName(position.name,name))
+ if(imported&&!mark&&related.length>matches.length&&!sameName(position.name,name))
   return needs('RESTRICTION_NEEDS_EVIDENCE',positions);
  const notes=noteNumbers(position,rules);
  if((rules.some(rule=>rule.isFrom)&&!sameName(position.name,name))||

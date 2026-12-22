@@ -154,6 +154,51 @@ test('Nomenclature saves catalogue entries independently of ROP match',{timeout:
  }finally{await browser.close();}
 });
 
+test('ROP classification agrees for manual and Excel nomenclature',{timeout:45000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const {page,area,tab,button,state}=await open(browser,'ООО Единая классификация',profiles.mixed);
+  const organizationId=(await state()).profile.id;
+  const rows=[['Одежда','6204','eaeu'],['Одеяла','63.01','eaeu'],['Ноутбук','8471 30 000 0','eaeu'],
+   ['Неопознанная позиция','99.99.99.999','production'],['Упаковка','PP / 05','eaeu'],
+   ['Ноутбук','8471300000','eaeu']];
+  const file=draftXlsx([{name:'Номенклатура',rows:[['Наименование','Код','Тип'],...rows]}]).toString('base64');
+  const compare=await page.evaluate(async({rows,file,organizationId})=>{
+   const call=async(path,data,method='POST')=>{
+    const response=await fetch('/api/'+path+'?scenario=training&year=2026',{method,
+     headers:{'Content-Type':'application/json','X-Mirlex-Organization':organizationId},body:JSON.stringify(data)});
+    return {status:response.status,body:await response.json()};
+   };
+   const preview=await call('nomenclature-import',{name:'classification.xlsx',file});
+   const manual=await Promise.all(rows.slice(0,-1).map(([name,code,type])=>call('rop-classification',{name,code,type})));
+   const saved=await call('nomenclature',{name:'Ноутбук',code:'8471 30 000 0',type:'eaeu',version:0},'PUT');
+   const duplicate=await call('nomenclature',{name:'Ноутбук',code:'8471300000',type:'eaeu',version:0},'PUT');
+   return {preview,manual,saved,duplicate};
+  },{rows,file,organizationId});
+  assert.equal(compare.preview.status,200);
+  const parsed=compare.preview.body.rows;
+  for(const [index,result] of compare.manual.entries()){
+   assert.equal(result.status,200);
+   assert.equal(parsed[index].reason,undefined);
+   assert.deepEqual(parsed[index].classification,result.body.classification);
+  }
+  assert.equal(parsed[5].reason,'DUPLICATE_NOMENCLATURE');
+  assert.equal(compare.saved.status,201);
+  assert.equal(compare.saved.body.item.code,'8471300000');
+  assert.equal(compare.duplicate.status,409);
+  await page.reload();await tab('Номенклатура');await button('Добавить позицию').click();
+  const form=area.locator('.mx-nom-compact-form');
+  await form.locator('[name=type]').selectOption('eaeu');
+  await form.locator('[name=name]').fill('Одеяла');
+  await form.locator('[name=code]').fill('6301');
+  await form.getByText('Требуется уточнение',{exact:true}).waitFor();
+  await button('Сохранить позицию').click();
+  await area.locator('.mx-nomenclature-card').filter({hasText:'Одеяла'}).waitFor();
+  assert.equal((await state()).state.operations.length,0);
+  await page.close();
+ }finally{await browser.close();}
+});
+
 test('Organization through all eight accounting tabs, persisted operations and report download',{timeout:120000},async()=>{
  const pool=new Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL,
   ...(process.env.MIRLEX_STAGING_SCHEMA==='cabinet2_staging'?{options:'-c search_path=cabinet2_staging'}:{})});

@@ -1,7 +1,7 @@
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
 import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
-import {goodsTnved,materialMark,workingRopClassification} from '../core/working-rop-classification.mjs';
+import {goodsTnved,materialMark,workingRopClassification,normalizeRopCode} from '../core/working-rop-classification.mjs';
 import {year} from './scenario.mjs';
 
 export const activities=['production','packaging','eaeu','nonEaeu'];
@@ -153,10 +153,8 @@ export function validJournalSourceLine(line){
 
 const importTypes=['eaeu','nonEaeu'];
 function journalCodes(input){
- let code=input.code.trim();
- if((input.type==='production'||input.type==='packaging')&&/^\d{6,9}$/.test(code))
-  code=[code.slice(0,2),code.slice(2,4),code.slice(4,6),code.slice(6)].filter(Boolean).join('.');
- const declared=(input.packagingMark??'').trim().toUpperCase();
+ const code=normalizeRopCode(input.type,input.code);
+ const declared=normalizeRopCode(input.type,input.packagingMark??'');
  // Older clients used CODE/NUMBER in the code column. Store it separately.
  if(importTypes.includes(input.type)&&!declared&&materialMark.test(code.toUpperCase()))
   return {code:'',packagingMark:code.toUpperCase()};

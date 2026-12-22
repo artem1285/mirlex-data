@@ -1,6 +1,6 @@
 import {draftXlsx} from '../core/draft-xlsx.mjs';
 import {specializedTypes,exportSpecializedLedger} from '../server/specialized-accounting.mjs';
-import {workingRopClassification} from '../core/working-rop-classification.mjs';
+import {workingRopClassification,normalizeRopCode} from '../core/working-rop-classification.mjs';
 import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
@@ -314,6 +314,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    }
    const rows=[],seen=new Set();
    for(const {row,candidate} of parsed.rows){
+    candidate.code=normalizeRopCode(candidate.type,candidate.code);
     const checked=await saveNomenclature(pool,organizationId,{...candidate,version:0},
      {uuid,activities,findProductionGoods,year,preview:true});
     const identity=JSON.stringify([candidate.type,candidate.code.trim().toUpperCase(),candidate.name.normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ')]);
