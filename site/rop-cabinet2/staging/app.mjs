@@ -4725,10 +4725,14 @@ function productionStatementEditor(procedure){
   dateField,node('label','Техническая заявка',technicalVersions),
   node('h4','Приложения'),attachments,button('Добавить приложение',()=>{if(!busy)addAttachment();}),
   action,node('label','История заявлений',versions),reopen,exports,status);
- refresh();showExports();return form;
+ refresh();showExports();return {form,refresh};
+}
+function materialReportEditors(procedure){
+ const production=productionStatementEditor(procedure);
+ return [technicalDossierEditor(procedure,production.refresh),production.form];
 }
 
-function technicalDossierEditor(lockedProcedure){
+function technicalDossierEditor(lockedProcedure,onSaved){
  const selected=kind,year=workingYear,owner=current.profile.id;
  const sameScope=()=>selected===kind&&year===workingYear&&current?.profile.id===owner;
  const procedure=selectField('technicalProcedure',[['ROP','Понижающий коэффициент РОП'],['SHARE','Подтверждение доли вторсырья']],lockedProcedure??'ROP');
@@ -4959,6 +4963,7 @@ function technicalDossierEditor(lockedProcedure){
      current.history.unshift({report_id:formId,version:saved.revision.version,created_at:saved.revision.created_at??new Date().toISOString()});
     }
     refreshVersions();versions.value=String(saved.revision.version);showTechnicalExports();
+    onSaved();
     const gaps=saved.prepared.draft.fields;
     status.textContent='Сохранена версия '+saved.revision.version+'. Можно продолжить редактирование; следующее сохранение создаст новую версию. Недостающих приложений: '+gaps.missingAttachments.length+'; площадок без реестровых номеров лицензий: '+(gaps.missingLicenseRegistrySiteIds??[]).length+'. Это черновик, не ведомственное подтверждение.';
    }
@@ -5023,7 +5028,7 @@ function reporting({forms,history,year}){
     node('span',null,node('strong',title),node('small',law+' · '+office)));
    const details=styled('details','mx-card mx-report',null,summary,
     ...available.map(prepareReport),
-    ...(['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[technicalDossierEditor(key==='share'?'SHARE':'ROP'),productionStatementEditor(key==='share'?'SHARE':'ROP')]:[]),
+    ...(['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?materialReportEditors(key==='share'?'SHARE':'ROP'):[]),
     ...(isWorking()&&available.length<ids.length?reportingSourceNotes(key,ids.filter(id=>!forms.includes(id))):
      available.length||['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);

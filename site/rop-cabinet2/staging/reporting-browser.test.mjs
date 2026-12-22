@@ -500,15 +500,20 @@ test('Mixed browser organization exports reviewed applications, release security
   // Editing a catalogue card does not retroactively alter the journal line.
   await app.go('accounting');
   await tab('Номенклатура');
-  const productionCard=app.area.locator('article').filter({hasText:production.name}).filter({hasText:'Код: '+production.code});
+  const productionCard=app.area.locator('.mx-nomenclature-card').filter({hasText:production.name})
+   .filter({hasText:'ОКПД 2: '+production.code});
   await app.button('Изменить позицию',productionCard).click();
   await app.fill({code:'13.92.11.120'});
+  const catalogueSave=app.page.waitForResponse(r=>r.url().includes('/api/nomenclature?')&&r.request().method()==='PUT');
   await app.button('Сохранить позицию').click();
+  const catalogueResponse=await catalogueSave;
+  assert.ok(catalogueResponse.ok(),await catalogueResponse.text());
   await app.button('Сохранить позицию').waitFor({state:'detached'});
   const updatedCard=app.area.locator('.mx-nomenclature-card').filter({hasText:production.name})
-   .filter({hasText:'Код: 13.92.11.120'});
+   .filter({hasText:'ОКПД 2: 13.92.11.120'});
   await updatedCard.locator(':scope > details > summary').click();
-  await updatedCard.getByText(/Код: 13\.92\.11\.120/).waitFor();
+  await updatedCard.getByText(/ОКПД 2: 13\.92\.11\.120/).waitFor();
+  assert.ok((await app.state()).nomenclature.some(item=>item.name===production.name&&item.code==='13.92.11.120'));
   assert.equal((await app.state()).state.operations.find(op=>op.id===production.id).code,production.code);
   await tab('Документы');
   await app.area.getByLabel('Первичный документ').setInputFiles({name:'Уточнённая накладная.pdf',mimeType:'application/pdf',
@@ -736,6 +741,23 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
   await app.button('Сохранить документы').click();
   await app.page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
   const original=(await app.state()).documents.find(d=>d.name==='Паспорт линии.pdf');
+  await app.button('Журнал').click();
+  const production=await app.entry('production',{quantity:'1000',reference:'Ведомость технической оценки',original:original.id});
+  for(const procedure of ['ROP','SHARE']){
+   await app.button('Добавить запись').click();
+   await app.area.locator('.mx-jrn-add-details > summary').click();
+   await app.area.locator('select[name=type]').selectOption('secondary');
+   await app.fill({date:'2026-03-04',quantity:'30',name:'Вторичное сырьё',reference:'Баланс технической оценки '+procedure,code:''});
+   await app.area.locator('select[name=sourceOperationId]').selectOption(production.id);
+   await app.area.locator('select[name=materialProcedure]').selectOption(procedure);
+   await app.fill({material_sourceLineId:procedure+'-1',material_secondaryName:'Вторсырьё',material_secondaryOkpd2:'38.32.33',material_totalRawMassKg:'100',material_openingStockKg:'10',material_receivedKg:'30',material_otherInKg:'0',material_otherOutKg:'0',material_closingStockKg:'10'});
+   if(procedure==='ROP')await app.fill({material_ropBaseMassKg:'1000',material_totalUsedSecondaryKg:'30',material_eligibleUsedSecondaryKg:'20'});
+   else await app.fill({material_usedEligibleSecondaryKg:'30'});
+   const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
+   await app.button(/^Сохранить (?:операцию|запись)$/).click();
+   const response=await pending;assert.equal(response.status(),200,await response.text());
+   await app.page.getByText('Операция сохранена.',{exact:true}).waitFor();
+  }
   await app.go('reports');
   for(const procedure of ['ROP','SHARE']){
    const reportTitle=procedure==='ROP'?'Подтверждение использования вторсырья для РОП':'Подтверждение доли вторичного сырья';
@@ -775,10 +797,37 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
     return r.status;
    },{form,original:'00000000-0000-4000-8000-000000000000'});
    assert.equal(invalid,404);
+   // A saved technical dossier must be selectable immediately, without reloading the cabinet.
+   const statement=card.locator('article').filter({has:app.page.getByRole('button',{name:'Сохранить заявление о производстве',exact:true})});
+   const technical=statement.getByLabel('Сохранённая версия технической заявки');
+   await technical.selectOption('1');
+   await statement.getByRole('button',{name:'Добавить приложение',exact:true}).click();
+   await statement.locator('select[name=productionOriginal]').selectOption(original.id+':'+original.version);
+   const productionForm='PP1991_'+procedure+'_PRODUCTION';
+   const productionPending=app.page.waitForResponse(r=>r.url().includes('form='+productionForm)&&r.request().method()==='POST');
+   await statement.getByRole('button',{name:'Сохранить заявление о производстве',exact:true}).click();
+   const productionResponse=await productionPending;
+   assert.equal(productionResponse.status(),201,await productionResponse.text());
+   const declaration=await productionResponse.json();
+   assert.equal(declaration.prepared.draft.technicalDossier.version,1);
+   assert.equal(declaration.prepared.draft.technicalDossier.digest,saved.revision.digest);
+   assert.equal(declaration.prepared.draft.attachments[0].sha256,original.sha256);
+   assert.equal(declaration.prepared.journalSources.find(row=>row.id===production.id).original.sha256,original.sha256);
+   assert.equal(declaration.prepared.canFileWithAuthority,false);
+   await statement.getByText(/Сохранена версия 1\. Ведомственное подтверждение/).waitFor();
+   assert.equal(declaration.prepared.journalSources.find(row=>row.id===production.id).quantity,'1000');
+   assert.ok(draftCell(declaration.prepared,'totalRawMassKg').includes('100'));
+   await checkDeliverables(app,declaration,{name:'ООО Техническая оценка',quantity:'100'});
+   await statement.getByRole('button',{name:'Открыть сохранённое заявление',exact:true}).click();
+   await statement.getByText(/Открыта версия 1/).waitFor();
+   assert.equal(await technical.inputValue(),'1');
+   assert.equal(await statement.locator('select[name=productionOriginal]').inputValue(),original.id+':'+original.version);
   }
   await app.page.reload();
   await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
-  assert.equal((await app.state()).history.filter(x=>x.report_id.endsWith('_TECHNICAL')).length,2);
+  const history=(await app.state()).history;
+  assert.equal(history.filter(x=>x.report_id.endsWith('_TECHNICAL')).length,2);
+  assert.equal(history.filter(x=>x.report_id.endsWith('_PRODUCTION')).length,2);
  }finally{await browser.close();}
 });
 
