@@ -12,10 +12,10 @@ const require=createRequire(import.meta.url);
 const {Pool}=require(process.env.MIRLEX_PG_PACKAGE||'pg');
 const {chromium}=await import(process.env.MIRLEX_PLAYWRIGHT_PACKAGE||'playwright');
 const base=process.env.MIRLEX_STAGING_TEST_URL||'http://127.0.0.1:3075';
-const all=['Журнал','Номенклатура','Документы','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи'];
+const all=['Номенклатура','Документы','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи','Журнал'];
 const profiles={mixed:[['production','packaging','eaeu','nonEaeu'],['export','secondary','recycling'],all],
- importer:[['nonEaeu'],[],[...all.slice(0,4),'Платежи']],
- packaging:[['packaging'],['recycling'],[...all.slice(0,4),'Утилизация','Платежи']]};
+ importer:[['nonEaeu'],[],['Номенклатура','Документы','Поставки','Платежи','Журнал']],
+ packaging:[['packaging'],['recycling'],['Номенклатура','Документы','Поставки','Утилизация','Платежи','Журнал']]};
 const blanket='Одеяла (кроме электрических одеял)';
 
 async function open(browser,name,profile){
@@ -56,6 +56,23 @@ function sample(traces){
  }
  return [...selection].map(index=>traces[index]);
 }
+
+test('Approved accounting tab order and conditional visibility',{timeout:45000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  for(const [name,profile] of Object.entries(profiles)){
+   const {page,nav,tab,state}=await open(browser,'ООО Порядок вкладок '+name,profile);
+   const before=await state();
+   assert.deepEqual(await nav.getByRole('button').allTextContents(),profile[2]);
+   await tab('Номенклатура');
+   await tab('Журнал');
+   await tab('Документы');
+   assert.deepEqual(await nav.getByRole('button').allTextContents(),profile[2]);
+   assert.deepEqual((await state()).state.operations,before.state.operations);
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
 
 test('Accounting tab state model on three distinct PostgreSQL-backed profiles',{timeout:120000},async t=>{
  const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});

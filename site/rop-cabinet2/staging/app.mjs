@@ -4299,7 +4299,7 @@ function workingAccounting({profile,state},children,supplyImport){
  return children;
 }
 function accounting({record,calculation,supplyImport}){
- let tabs=['Журнал','Номенклатура','Документы','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи'];
+ let tabs=['Номенклатура','Документы','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи','Журнал'];
  if(isWorking()&&current.state.visited){
   const available=new Set([...current.profile.activities,...current.profile.flags,'payment',...current.state.operations.map(op=>op.type)]);
   tabs=tabs.filter(tab=>!accountingTypes[tab]||accountingTypes[tab].some(type=>available.has(type)));
