@@ -199,6 +199,81 @@ test('ROP classification agrees for manual and Excel nomenclature',{timeout:4500
  }finally{await browser.close();}
 });
 
+test('Shared catalogue and originals feed specialist operations and one journal without duplicates',{timeout:90000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
+ try{
+  const {page,area,button,tab,state}=await open(browser,'ООО Единый учёт',profiles.mixed);
+  await tab('Номенклатура');await button('Добавить позицию').click();
+  const catalogue=area.locator('.mx-nom-compact-form');
+  await catalogue.locator('[name=type]').selectOption('production');
+  for(const [key,value] of Object.entries({name:blanket,code:'13.92.11.110',unitMassKg:'0,125'}))await catalogue.locator('[name='+key+']').fill(value);
+  await button('Сохранить позицию').click();await page.getByText('Позиция сохранена.').waitFor();
+  const position=(await state()).nomenclature[0];
+  await tab('Документы');await button('Загрузка').click();
+  await area.getByLabel('Первичный документ').setInputFiles({name:'Накладная.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% shared source\n%%EOF')});
+  const row=area.locator('.mx-doc-upload-row');
+  await row.locator('details > summary').filter({hasText:'Реквизиты документа'}).click();
+  await row.locator('select[name=kind]').selectOption('delivery');
+  await row.locator('input[name=number]').fill('УПД-42');
+  await row.locator('input[name=date]').fill('2026-03-01');
+  await button('Сохранить документы').click();await page.getByText('Сохранено документов: 1.',{exact:true}).waitFor();
+  const original=(await state()).documentRegistry[0];
+  assert.equal((await state()).state.operations.length,0);
+  const input=key=>area.locator('input[name='+key+']');
+  async function save(expected){
+   const pending=page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
+   await button(/^Сохранить (?:операцию|запись)$/).click();
+   const response=await pending;assert.equal(response.status(),expected,await response.text());
+   return response.json();
+  }
+  await tab('Поставки');await area.getByRole('button',{name:/^＋ Добавить(?: операцию)?$/}).click();
+  await area.getByLabel('Сохранённая позиция').selectOption(position.id);
+  assert.equal(await input('name').inputValue(),position.name);assert.equal(await input('code').inputValue(),position.code);
+  assert.equal(await input('quantity').inputValue(),'');assert.equal(await input('date').inputValue(),'');
+  await area.locator('select[name=documentId]').selectOption(original.id);
+  assert.equal(await input('reference').inputValue(),'УПД-42');
+  await input('date').fill('2026-03-02');await input('quantity').fill('1000');
+  await save(200);await page.getByText('Операция сохранена.').waitFor();
+  const supply=(await state()).state.operations[0];
+  assert.equal(supply.documentId,original.id);assert.equal(supply.primaryDocumentType,'delivery');assert.equal(supply.primaryDocumentDate,'2026-03-01');
+  assert.equal(supply.date,'2026-03-02');assert.equal(supply.quantity,'1000');
+  await tab('Журнал');await button('Добавить запись').click();
+  await area.getByLabel('Сохранённая позиция').selectOption(position.id);
+  await input('date').fill('2026-03-02');await input('quantity').fill('1000');
+  await area.locator('.mx-jrn-add-details > summary').click();await area.locator('select[name=documentId]').selectOption(original.id);
+  assert.equal(await input('reference').inputValue(),'УПД-42');
+  const rejected=await save(422);assert.equal(rejected.reason,'DUPLICATE_OPERATION_LINE');
+  assert.deepEqual(rejected.existingIds,[supply.id]);assert.equal((await state()).state.operations.length,1);
+  await button('Открыть существующую операцию').click();await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
+  await tab('Журнал');await button('Добавить запись').click();
+  await area.getByLabel('Сохранённая позиция').selectOption(position.id);
+  await input('date').fill('2026-03-04');await input('quantity').fill('200');
+  await area.locator('.mx-jrn-add-details > summary').click();await input('reference').fill('Выпуск-43');
+  await save(200);await page.getByText('Операция сохранена.').waitFor();
+  await tab('Поставки');await checkSupply(area,'production','2026-03-04','Выпуск-43');
+  assert.equal((await state()).state.operations.length,2);
+  await tab('Экспорт');await button('Ручной ввод').click();
+  await area.getByLabel('Исходная операция').selectOption(supply.id);
+  assert.equal(await input('name').inputValue(),position.name);assert.equal(await input('code').inputValue(),position.code);
+  assert.equal(await input('quantity').inputValue(),'');assert.equal(await input('date').inputValue(),'');assert.equal(await input('reference').inputValue(),'');
+  assert.equal(await area.locator('select[name=documentId]').inputValue(),'');
+  await area.getByLabel('Исходная операция').selectOption('');
+  assert.equal(await input('name').inputValue(),'');assert.equal(await input('code').inputValue(),'');
+  await area.getByLabel('Исходная операция').selectOption(supply.id);
+  await input('reference').fill('Вывоз-42');await area.locator('select[name=documentId]').selectOption(original.id);
+  assert.equal(await input('reference').inputValue(),'Вывоз-42');
+  await input('date').fill('2026-03-03');await input('quantity').fill('100');await input('destinationCountry').fill('Казахстан');
+  await save(200);await page.getByText('Операция сохранена.').waitFor();
+  await page.reload();await tab('Журнал');
+  const result=await state();assert.equal(result.nomenclature.length,1);assert.equal(result.documentRegistry.length,1);
+  assert.equal(result.state.operations.length,3);assert.deepEqual(result.state.operations.find(op=>op.id===supply.id),supply);
+  const exported=result.state.operations.find(op=>op.type==='export');
+  assert.equal(exported.sourceOperationId,supply.id);assert.equal(exported.documentId,original.id);assert.equal(exported.primaryDocumentDate,'2026-03-01');
+  assert.equal(exported.reference,'Вывоз-42');assert.equal(exported.quantity,'100');
+  await page.close();
+ }finally{await browser.close();}
+});
+
 test('Organization through all eight accounting tabs, persisted operations and report download',{timeout:120000},async()=>{
  const pool=new Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL,
   ...(process.env.MIRLEX_STAGING_SCHEMA==='cabinet2_staging'?{options:'-c search_path=cabinet2_staging'}:{})});

@@ -2819,10 +2819,10 @@ function operationEditor(entry,allowed,cancel){
   if(!documentType.value||documentType.value===suggestedType)documentType.value=suggestedType=head?.kind||unique('primaryDocumentType');
   if(!documentDateInput.value||documentDateInput.value===suggestedDate){documentDateInput.value=suggestedDate=head?.date||unique('primaryDocumentDate');refreshJournalDate(documentDate);}
  };
+ document.addEventListener('change',suggestDocumentReference);
+ if(!entry?.id&&document.value)suggestDocumentReference();
  const journalDocumentUpload=[];
  if(journal){
-  document.addEventListener('change',suggestDocumentReference);
-
   const file=node('input');Object.assign(file,{type:'file',accept:primaryDocumentFormats});
   const result=node('p');result.setAttribute('role','status');
   const upload=button('Загрузить первичный документ',async()=>{
@@ -3111,6 +3111,15 @@ function operationEditor(entry,allowed,cancel){
  const operationType=node('label',compactAdd?'Что учитываем':'Вид операции',select);
  if(journalReference&&!compactAdd)operationType.append(node('small','Доступные операции определяются видами деятельности, указанными в разделе «Организация».'));
  const operationName=field('Наименование','name',entry?.name??'');
+ let suggestedSourceName='',suggestedSourceCode='';
+ const suggestSourcePosition=()=>{
+  const selected=select.value==='export'?current.state.operations.find(item=>item.id===source.value):undefined;
+  const nameInput=operationName.querySelector('input');
+  if(!nameInput.value.trim()||nameInput.value===suggestedSourceName)nameInput.value=suggestedSourceName=selected?.name??'';
+  if(!codeInput.value.trim()||codeInput.value===suggestedSourceCode)codeInput.value=suggestedSourceCode=selected?.code||selected?.packagingMark||'';
+ };
+ source.addEventListener('change',()=>{if(select.value==='export')suggestSourcePosition();});
+ select.addEventListener('change',()=>{if(suggestedSourceName||suggestedSourceCode)suggestSourcePosition();});
  if(compactAdd){operationName.querySelector('input').placeholder='Введите наименование';codeInput.placeholder='Введите код';}
  const original=node('label','Сохранённый оригинал',document);
  const contractField=node('label','Договор по операции',contract);
@@ -3222,6 +3231,11 @@ function operationEditor(entry,allowed,cancel){
     return;
    }
    const values=Object.fromEntries(new FormData(form));
+   // Specialized editors use the same selected original, although its metadata fields are not displayed.
+   if(!journal){
+    values.primaryDocumentType=documentType.value;
+    values.primaryDocumentDate=documentDateInput.value;
+   }
    if(values.type==='payment')values.quantity=values.quantity.replace(',','.');
    if(draftPackaging?.rows.length)values.packagingRows=draftPackaging.rows;
    if(!values.distinctOperationReason?.trim())delete values.distinctOperationReason;
