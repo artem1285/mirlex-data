@@ -38,10 +38,9 @@ export async function reportJournalSources({pool,organizationId,year,operations,
  const rows=operations.filter(operation=>included.has(operation.id)&&!operation.archived);
  const ids=[...new Set(rows.map(operation=>operation.documentId).filter(Boolean))];
  const {rows:documents}=ids.length?await pool.query(
-  `select distinct on (document_id) document_id as id,version,file_name as name,sha256
-     from mirlex2_act_original where organization_id=$1 and report_year=$2 and document_id=any($3::uuid[])
-     order by document_id,version desc`,[organizationId,year,ids]):{rows:[]};
- const originals=new Map(documents.map(document=>[document.id,document]));
+  `select document_id as id,version,file_name as name,sha256
+     from mirlex2_act_original where organization_id=$1 and report_year=$2 and document_id=any($3::uuid[])`,[organizationId,year,ids]):{rows:[]};
+ const originals=new Map(documents.map(document=>[document.id+':'+document.version,document]));
  const transferRefs=[...new Set(rows.flatMap(op=>op.exportDetails?.transferDocumentRefs??[]))];
  const copyIds=[...new Set([...transferRefs.map(ref=>ref.split(':')[0]),...rows.flatMap(op=>op.securityOriginal?[op.securityOriginal.id]:[])])];
  const {rows:copies}=copyIds.length?await pool.query(
@@ -49,9 +48,9 @@ export async function reportJournalSources({pool,organizationId,year,operations,
    where organization_id=$1 and report_year=$2 and document_id=any($3::uuid[])`,
   [organizationId,year,copyIds]):{rows:[]};
  const copiesByRef=new Map(copies.map(d=>[d.id+':'+d.version,d]));
- return rows.map(({id,type,date,name,code,quantity,reference,documentId,contract,sourceOperationId,exportDetails,sourceLine,securityOriginal,recyclingAct,packagingGroup,packagingMaterial,actualMarking,packagingParentId})=>({
+ return rows.map(({id,type,date,name,code,quantity,reference,documentId,documentVersion,contract,sourceOperationId,exportDetails,sourceLine,securityOriginal,recyclingAct,packagingGroup,packagingMaterial,actualMarking,packagingParentId})=>({
   id,type,date,name,code,quantity,reference,...(sourceLine?{sourceLine}:{}),
-  ...(documentId?{original:originals.get(documentId)??{id:documentId,unavailable:true}}:{}),
+  ...(documentId?{original:originals.get(documentId+':'+(documentVersion??1))??{id:documentId,version:documentVersion??1,unavailable:true}}:{}),
   ...(securityOriginal?{submittedSecurityOriginal:copiesByRef.get(securityOriginal.id+':'+securityOriginal.version)??securityOriginal}:{}),
   ...(packagingGroup?{packagingGroup}:{}),...(packagingMaterial?{packagingMaterial}:{}),...(actualMarking?{actualMarking}:{}),
   ...(packagingParentId?{packagingParentId}:{}),

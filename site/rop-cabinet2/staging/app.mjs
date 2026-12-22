@@ -755,6 +755,19 @@ period.addEventListener('change',async()=>{
   showError(error instanceof TypeError?Error('Нет связи с сервером. Отчётный год не изменён.'):error);
  }finally{period.disabled=!isWorking();}
 });
+const supplyPackaging=op=>op.type==='packaging'||Boolean(op.packagingGroup||op.packagingMaterial||op.packagingMark||op.code.includes('/'));
+const isPlannedSupply=op=>!op.archived&&['production','packaging','eaeu','nonEaeu'].includes(op.type)&&
+ Boolean(current.calculation.asOf&&op.date>current.calculation.asOf);
+function plannedSupplyNotice(){
+ const rows=current.state.operations.filter(isPlannedSupply);
+ if(!rows.length)return [];
+ const sum=items=>items.reduce((mass,op)=>mass+BigInt(op.quantity),0n);
+ return [node('p','Запланировано: товары '+kg(sum(rows.filter(op=>!supplyPackaging(op))))+
+  ', упаковка '+kg(sum(rows.filter(supplyPackaging)))+'.'),
+  node('small','Даты позже '+current.calculation.asOf.split('-').reverse().join('.')+
+   ' не входят в текущий расчёт и годовую массу.'),
+  button('Открыть запланированные операции',()=>openJournalSources(rows.map(op=>op.id)))];
+}
 const overviewExpanded=new Set();
 function overview({record,calculation,year,totals,massByKind,records=[]},amount,remaining){
  const required=Number(calculation.requiredKg),recycled=Number(calculation.recycledKg);
@@ -828,6 +841,7 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
     ...(available.has('secondary')?[line('Вторичное сырьё по журналу',kg(totals.secondary??0))]:[]),
     ...(available.has('recycling')?[line('Зачтено утилизации',incomplete?'Нет полного расчёта':kg(recycled))]:[])
    ]:[]),
+   ...(isWorking()?plannedSupplyNotice():[]),
    line('Осталось утилизировать',incomplete?'Нет полного расчёта':kg(remaining)),
    line(isWorking()?'Начисленный экологический сбор':'Экологический сбор по примеру',amount),
    ...(isWorking()?[
@@ -3424,7 +3438,7 @@ function specializedOverview(scope,operations){
  const card=(title,value)=>styled('article','mx-card',null,node('p',title),node('strong',value));
  const grid=(...cards)=>styled('div','mx-grid',null,...cards);
  const active=operations.filter(op=>!op.archived);
- const packaging=op=>op.type==='packaging'||Boolean(op.packagingGroup||op.packagingMaterial||op.packagingMark||op.code.includes('/'));
+ const packaging=supplyPackaging;
  const sum=rows=>rows.reduce((total,row)=>total+Number(row.quantity),0);
  if(scope==='supply'){
   const total=card('Всего операций',String(active.filter(op=>!op.packagingParentId).length));
@@ -3435,6 +3449,12 @@ function specializedOverview(scope,operations){
   const overview=grid(total,card('Масса товаров',kg(sum(active.filter(op=>!packaging(op))))),
    card('Масса упаковки',unknown&&!materials.length?'Не указана':kg(sum(materials))));
   overview.classList.add('mx-supply-overview');
+  const planned=active.filter(isPlannedSupply);
+  if(planned.length){
+   const goods=planned.filter(op=>!packaging(op)),packs=planned.filter(packaging);
+   if(goods.length)overview.children[1].append(node('small','Из них запланировано: '+kg(sum(goods))+'.'));
+   if(packs.length)overview.children[2].append(node('small','Из них запланировано: '+kg(sum(packs))+'.'));
+  }
   if(unknown)overview.lastElementChild.append(node('small','По части операций сведения об упаковке отсутствуют.'));
   return overview;
  }
@@ -4077,6 +4097,7 @@ function workingAccounting({profile,state},children,supplyImport){
      node('span','Код '+(entry.packagingMark||entry.code||'—')),node('span','Группа РОП '+group));
     identity.replaceChildren(node('strong',entry.name||operationLabels[entry.type]),meta);
     if(entry.archived&&entry.ropStatus)meta.append(node('strong','В архиве'));
+    if(isPlannedSupply(entry))meta.append(node('span','Запланировано'));
     for(const action of [...actions.children]){
      if(action.tagName==='BUTTON'&&!['Изменить','Архивировать','Восстановить','История изменений'].includes(action.textContent))info.append(action);
     }
@@ -4159,7 +4180,8 @@ function workingAccounting({profile,state},children,supplyImport){
     const packageLabel=packaging?kg(entry.quantity):childIds.length?kg(String(linkedMass)):entry.packagingStatus==='none'?'Без упаковки':'Не указана';
     const summary=node('summary',null,node('strong',entry.name),
      node('small',entry.date.split('-').reverse().join('.')+' · '+supplyOperationLabel(entry.type)),
-     node('span','Товары: '+kg(packaging?0:entry.quantity)+' · Упаковка: '+packageLabel));
+     node('span','Товары: '+kg(packaging?0:entry.quantity)+' · Упаковка: '+packageLabel),
+     ...(isPlannedSupply(entry)?[node('small','Запланировано')]:[]));
     const contract=supplyContract(entry);
     if(contract){
      const {number,date,partyName}=contract;
@@ -4426,6 +4448,7 @@ function settlement({record,calculation,year,totals},amount,remaining){
    node('p','Норматив группы № '+record.group+' на '+year+' год · '+calculation.normPercent+' %.'));
  }
  if(isWorking()){
+  card.append(...plannedSupplyNotice());
   const messages={
    VERIFIED_JOURNAL_EVIDENCE_OUTDATED:'Подтверждение относится к прежней версии операции. В расчёте оно не учтено.',
    VERIFIED_JOURNAL_EVIDENCE_AMBIGUOUS:'В учёте несколько активных подтверждений. Уточните применимую версию.',
@@ -4992,7 +5015,7 @@ function reporting({forms,history,year}){
  }else{
   const agencies=pills('Ведомства',['Все','Росприроднадзор','Минпромторг'],agency,value=>{agency=value;});
   agencies.classList.add('mx-agencies');
-  children.push(agencies);
+  children.push(agencies,...(isWorking()?plannedSupplyNotice():[]));
   for(const [key,title,law,office,ids] of reportCatalog){
    if(agency!=='Все'&&agency!==office)continue;
    const available=ids.filter(id=>forms.includes(id));

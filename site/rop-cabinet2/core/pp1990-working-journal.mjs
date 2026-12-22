@@ -125,7 +125,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  const fail=(reason,operationId=null)=>issues.push({reason,operationId});
  const operationScope={},massByKind={producedGoodsKg:'0',importedGoodsKg:'0',packagingKg:'0'};
  const empty={profile,records,operationScope,massByKind,record:{grossKg:'0',exportKg:'0'},
-  calculation:{requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
+  calculation:{asOf,requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
   reports,reportSources,releaseQuotes,releaseReports,releaseChoices,massReleaseReports,massReleaseChoices};
  if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
  const classificationById=new Map();
