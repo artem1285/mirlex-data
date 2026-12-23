@@ -42,10 +42,36 @@ function positionFields(edit){
 }
 export async function changeNomenclature(pool,organizationId,edit,uuid){
  const action=edit?.action;
- if(!['archive','restore','edit'].includes(action)||!Array.isArray(edit.items)||!edit.items.length||edit.items.length>10000||
+ if(!['archive','restore','edit','purge'].includes(action)||!Array.isArray(edit.items)||!edit.items.length||edit.items.length>10000||
     edit.items.some(item=>!item||typeof item.id!=='string'||!uuid.test(item.id)||!Number.isSafeInteger(item.version)||item.version<1)||
     new Set(edit.items.map(item=>item.id)).size!==edit.items.length)
   return {status:422,reason:'INVALID_NOMENCLATURE'};
+ // No deletion of a position represented in the current or historical journal.
+ // Lock the organization journal first, in the same order as journal writes.
+ if(action==='purge'){
+  const client=await pool.connect();
+  try{
+   await client.query('BEGIN');
+   const {rows:[state]}=await client.query('select operations from mirlex2_demo_scenario where organization_id=$1 for update',[organizationId]);
+   const selected=await client.query(`select n.id,n.type,n.code,n.name from mirlex2_nomenclature n
+    join jsonb_to_recordset($2::jsonb) i(id uuid,version int) using(id,version)
+    where n.organization_id=$1 and n.archived_at is not null for update of n`,[organizationId,JSON.stringify(edit.items)]);
+   if(!state||selected.rowCount!==edit.items.length){await client.query('ROLLBACK');return {status:409,reason:'STATE_CONFLICT'};}
+   const {rows:history}=await client.query('select snapshot from mirlex2_operation_history where organization_id=$1',[organizationId]);
+   const codes=new Set(),names=new Set();
+   for(const op of [...state.operations,...history.map(entry=>entry.snapshot)]){
+    if(!['production','packaging','eaeu','nonEaeu'].includes(op.type))continue;
+    codes.add(JSON.stringify([op.type,normalizeRopCode(op.type,op.packagingMark||op.code||'')]));
+    names.add(JSON.stringify([op.type,key(op.name??'')]));
+   }
+   const linked=selected.rows.some(item=>codes.has(JSON.stringify([item.type,normalizeRopCode(item.type,item.code)]))||
+    names.has(JSON.stringify([item.type,key(item.name)])));
+   if(linked){await client.query('ROLLBACK');return {status:409,reason:'NOMENCLATURE_LINKED'};}
+   const deleted=await client.query('delete from mirlex2_nomenclature where organization_id=$1 and id=any($2::uuid[]) and archived_at is not null',[organizationId,selected.rows.map(item=>item.id)]);
+   if(deleted.rowCount!==edit.items.length){await client.query('ROLLBACK');return {status:409,reason:'STATE_CONFLICT'};}
+   await client.query('COMMIT');return {status:200,count:deleted.rowCount};
+  }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
+ }
  const fields=action==='edit'?positionFields(edit):{};
  if(!fields||action==='edit'&&Object.values(fields).every(value=>value===undefined))
   return {status:422,reason:'INVALID_NOMENCLATURE'};

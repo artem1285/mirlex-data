@@ -136,6 +136,10 @@ test('confirmed secondary-material record uses PP1901 and routes to Appendix 1 t
   ['p','decision','m1','m2'])});
  assert.equal(output.calculation.issues.length,0,JSON.stringify(output.calculation.issues));
  assert.equal(output.calculation.requiredKg,150);
+ const position=output.calculation.positions[0];
+ assert.equal(position.secondary.share,'0.5');
+ assert.equal(position.secondary.confirmation,'Решение');
+ assert.equal(Number(position.secondary.coefficient.numerator)/Number(position.secondary.coefficient.denominator),0.5);
  const result=await report(output,'PP1990_APP1');
  assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);
  assert.equal(result.draft.tables[1].rows.length,1);
@@ -162,6 +166,9 @@ test('2027 packaging uses full mass and its own rate year; out-of-period operati
  const output=prepare([source],{year:2027,asOf:'2027-12-01'});
  assert.equal(output.calculation.requiredKg,1000);
  assert.equal(output.calculation.positions[0].year,2027);
+ assert.equal(output.calculation.positions[0].normPercent,100);
+ assert.match(output.calculation.positions[0].normBasis.label,/89-ФЗ/);
+ assert.match(output.calculation.positions[0].coefficientBasis.url,/^https:/);
  assert.equal(prepare([source]).calculation.issues[0].reason,'INVALID_OPERATION_MASS_OR_PERIOD');
 });
 
@@ -213,6 +220,8 @@ test('official tyre evidence may distinguish coefficients within one catalog cla
  const output=prepare(entries,{verifiedEvidence:reviewed([],['a','b','certificate-a','certificate-b'],{classifications})});
  assert.equal(output.calculation.issues.length,0);
  assert.deepEqual(output.calculation.positions.map(r=>r.coefficient),[1,18]);
+ assert.match(output.calculation.positions[0].coefficientRule.label,/2392/);
+ assert.notEqual(output.calculation.positions[0].coefficientRule.explanation,output.calculation.positions[1].coefficientRule.explanation);
  assert.deepEqual(output.calculation.positions.map(r=>r.sourceIds),[['a'],['b']]);
 });
 

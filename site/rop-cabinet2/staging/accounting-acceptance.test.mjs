@@ -300,12 +300,12 @@ test('Organization through all eight accounting tabs, persisted operations and r
   for(const [index,mass] of [[0,'0,125'],[1,'']]){
    await packagingEditor.getByRole('button',{name:'Добавить упаковку',exact:true}).click();
    await packagingEditor.getByLabel('Материал и группа по ПП № 2414').selectOption(String(index));
-   await packagingEditor.getByLabel('Справочная маркировка').selectOption({index:1});
+   await packagingEditor.getByLabel('Обозначение по перечню').selectOption({index:1});
    await packagingEditor.getByLabel('Масса упаковки на единицу продукции, кг').fill(mass);
    await packagingEditor.getByRole('button',{name:'Сохранить упаковку',exact:true}).click();
   }
   assert.equal((await state()).nomenclature.length,0);
-  assert.equal(await packagingEditor.getByText(/^Группа № /).count(),2);
+  assert.equal(await packagingEditor.getByText(/^Группа N /).count(),2);
   if(process.env.MIRLEX_SCREENSHOTS){
    const initialViewport=page.viewportSize();
    await mkdir(process.env.MIRLEX_SCREENSHOTS,{recursive:true});
@@ -908,7 +908,7 @@ test('Documents: queue, metadata, deduplication, version-pinned links, archives 
   assert.equal((await state()).documentRegistry.length,3);
   await button('Реестр документов').click();
   await shot('documents-register-full');
-  assert.equal(await area.locator('.mx-doc-archive > summary').evaluate(el=>getComputedStyle(el,'::before').content),'none');
+  assert.equal(await area.locator('.mx-doc-archive > summary').count(),0);
   await area.locator('select[name=documentKind]').selectOption('contract');
   assert.equal(await area.locator('.mx-doc-registry-reference').count(),1);
   await area.locator('select[name=documentKind]').selectOption('');
@@ -1212,4 +1212,124 @@ test('Utilization multi-site intake preserves independent masses and versions in
   await foreign.page.close();
   await page.close();
  }finally{await browser.close();await pool.end();}
+});
+
+test('Complex calculation register, nomenclature cleanup and compact document controls',{timeout:90000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,nav,button,tab,go,state}=await open(browser,'ООО Комплекс расчёта',profiles.mixed);
+  const api=(path,method='GET',data,year=2026)=>page.evaluate(async({path,method,data,year})=>{
+   const response=await fetch('/api/'+path+(path.includes('?')?'&':'?')+'scenario=training&year='+year,
+    {method,...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});
+   return {status:response.status,body:await response.json()};
+  },{path,method,data,year});
+  await tab('Номенклатура');
+  await button('Добавить позицию').click();
+  const form=area.locator('.mx-nom-compact-form');
+  await form.locator('[name=name]').fill(blanket);
+  const lookup=area.locator('.mx-nom-form-lookup');await lookup.locator('summary').click();
+  await lookup.locator('input[type=search]').fill('13.92.11.110');
+  await lookup.getByRole('button',{name:'Найти в справочнике'}).click();
+  const check=lookup.getByRole('checkbox').first();await check.check();
+  assert.equal(await form.locator('[name=code]').inputValue(),'13.92.11.110');
+  await check.uncheck();assert.equal(await form.locator('[name=code]').inputValue(),'');
+  await check.check();
+  const packaging=form.locator('.mx-nom-packaging');
+  await packaging.locator('summary').click();
+  await packaging.getByRole('button',{name:'Добавить упаковку',exact:true}).click();
+  await packaging.getByLabel('Поиск упаковки по ПП № 2414').fill('PETE 33');
+  const material=packaging.getByLabel('Материал и группа по ПП № 2414');
+  assert.equal(await material.locator('option').count(),2);
+  await material.selectOption({index:1});
+  await packaging.getByText('PET или PETE · 01 или 1',{exact:true}).waitFor();
+  await packaging.getByLabel('Обозначение по перечню').selectOption({index:1});
+  await packaging.getByLabel('Маркировка на упаковке',{exact:true}).fill('PET 01');
+  await packaging.getByRole('button',{name:'Сохранить упаковку'}).click();
+  await button('Сохранить позицию').click();await page.getByText('Позиция сохранена.').waitFor();
+  const position=(await state()).nomenclature[0];
+  assert.equal((await state()).state.operations.length,0);
+  assert.equal(position.details.packaging[0].group,33);
+  await area.locator('.mx-nomenclature-card summary').getByText(/Упаковка: Группа N 33 «Упаковка из полиэтилентерефталата бесцветная и голубая»/).waitFor();
+  await area.locator('.mx-nom-total summary').click();await area.locator('.mx-nom-total').getByRole('button',{name:new RegExp('13.92.11.110')}).waitFor();
+  const duplicate=await api('nomenclature','PUT',{name:blanket,code:'13.92.11.110',type:'production',version:0});
+  assert.equal(duplicate.status,409);
+  const unused=await api('nomenclature','PUT',{name:'Независимая позиция для очистки',code:'17.23.13.140',type:'production',version:0});
+  assert.equal(unused.status,201);
+  await page.reload();await tab('Номенклатура');
+  await area.getByRole('searchbox').first().fill('Независимая позиция');
+  assert.equal(await area.locator('.mx-nomenclature-card').count(),1);
+  page.once('dialog',dialog=>dialog.accept());
+  await area.locator('.mx-nomenclature-card').getByRole('button',{name:'Архивировать позицию'}).click();
+  const archive=area.locator('.mx-nom-archive');await archive.waitFor();await archive.locator(':scope > summary').click();
+  page.once('dialog',dialog=>dialog.accept());await archive.getByRole('button',{name:'Очистить архив'}).click();
+  await archive.waitFor({state:'hidden'});
+  assert.equal((await state()).nomenclature.length,1);
+  await tab('Документы');await button('Загрузка').click();
+  await area.getByLabel('Первичный документ').setInputFiles({name:'Накладная комплекс.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% complex fixture\n%%EOF')});
+  await button('Сохранить документы').click();await page.getByText('Сохранено документов: 1.').waitFor();
+  await button('Реестр документов').click();
+  const registry=area.locator('.mx-doc-registry-reference');await registry.waitFor();
+  assert.equal(await area.locator('.mx-doc-archive').count(),0);
+  const original=page.waitForEvent('download');await registry.getByRole('link',{name:'Скачать оригинал Накладная комплекс.pdf'}).click();
+  assert.equal((await original).suggestedFilename(),'Накладная комплекс.pdf');
+  await area.getByLabel('Вид реестра').selectOption('Таблица');
+  await area.getByRole('row').filter({hasText:'Накладная комплекс.pdf'}).waitFor();
+  await area.getByLabel('Выбрать Накладная комплекс.pdf').check();
+  await button('Редактировать выбранные').waitFor();await button('Удалить выбранные').waitFor();
+  const navGeometry=()=>nav.locator('button').evaluateAll(elements=>elements.map(e=>{const r=e.getBoundingClientRect();return [r.width,r.height];}));
+  const documentGeometry=await navGeometry();await tab('Поставки');assert.deepEqual(await navGeometry(),documentGeometry);
+  await area.getByRole('button',{name:/^＋ Добавить(?: операцию)?$/}).click();
+  await area.getByLabel('Сохранённая позиция').selectOption(position.id);
+  for(const [key,value] of Object.entries({date:'2026-03-02',quantity:'1000',reference:'Расчёт комплекс № 1'}))await area.locator('input[name='+key+']').fill(value);
+  await button(/^Сохранить (?:операцию|запись)$/).click();await page.getByText('Операция сохранена.').waitFor();
+  const calculated=await state();
+  assert.equal(calculated.calculation.requiredKg,300);
+  assert.ok(BigInt(calculated.calculation.feeKopecks)>0n);
+  await go('calculation');
+  const card=area.locator('.mx-calc-position');assert.equal(await card.count(),1);
+  assert.equal(await card.getAttribute('open'),null);
+  await card.locator('summary').click();
+  await card.getByRole('link',{name:'ПП № 2414'}).waitFor();
+  assert.equal(await card.getByRole('link',{name:'ПП № 1041'}).count(),2);
+  await card.getByText('30 %',{exact:true}).waitFor();
+  assert.ok(calculated.calculation.positions[0].feeMassKg);
+  await card.getByText('Масса для уплаты экосбора',{exact:true}).waitFor();
+  for(const width of [390,777,1366]){
+   await page.setViewportSize({width,height:900});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Calculation fits '+width);
+   if(process.env.MIRLEX_SCREENSHOTS)await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'calculation-'+width+'.png'),fullPage:true});
+  }
+  await button('Сохранить версию').click();await page.getByText('Версия расчёта сохранена.').waitFor();
+  const saved=await api('calculation?version=1');
+  assert.equal(saved.status,200);assert.equal(saved.body.calculation.feeKopecks,calculated.calculation.feeKopecks);
+  assert.equal((await api('calculation?version=1','GET',undefined,2027)).status,404);
+  assert.equal((await state()).history.length,0);assert.equal((await state()).calculationHistory.length,1);
+  const exportFile=page.waitForEvent('download');await area.locator('.mx-calc-toolbar').getByRole('link',{name:'Скачать Excel'}).click();
+  assert.match((await exportFile).suggestedFilename(),/mirlex-calculation-2026\.xlsx/);
+  const change=await state();const row=change.nomenclature.find(item=>item.id===position.id);
+  const archived=await api('nomenclature','PUT',{action:'archive',items:[{id:row.id,version:row.version}]});
+  assert.equal(archived.status,200);
+  const blocked=await api('nomenclature','PUT',{action:'purge',items:[{id:row.id,version:row.version+1}]});
+  assert.equal(blocked.status,409);assert.equal(blocked.body.reason,'NOMENCLATURE_LINKED');
+  await page.reload();await go('calculation');await area.locator('.mx-calc-position summary').click();
+  await button('Открыть исходные операции').click();await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
+  assert.equal((await state()).state.operations.length,1);
+  // A stale client cannot save a different calculation, and the original saved
+  // revision remains unchanged after a journal correction.
+  const before=await state(),operation=before.state.operations[0];
+  const corrected=await api('operation','PUT',{...operation,quantity:'2000',version:before.state.version});
+  assert.equal(corrected.status,200,JSON.stringify(corrected.body));
+  const stale=await api('calculation','POST',{version:1,digest:before.calculationDigest});
+  assert.equal(stale.status,409);
+  await page.reload();await go('calculation');
+  assert.equal((await state()).calculation.requiredKg,600);
+  await button('Сохранить версию').click();await page.getByText('Версия расчёта сохранена.').waitFor();
+  assert.equal((await state()).calculationHistory.length,2);
+  assert.deepEqual((await api('calculation?version=1')).body,saved.body);
+  const second=await api('calculation?version=2');assert.equal(second.body.calculation.requiredKg,600);
+  const other=await open(browser,'ООО Другая организация расчёт',profiles.mixed);
+  const foreign=await other.page.evaluate(async()=> (await fetch('/api/calculation?scenario=training&year=2026&version=1')).status);
+  assert.equal(foreign,404);await other.page.close();
+  await go('reports');assert.equal(await area.getByText('MIRLEX_CALCULATION',{exact:true}).count(),0);
+ }finally{await browser.close();}
 });

@@ -300,9 +300,6 @@
 
 /* Nomenclature — owner-approved visual references 05/06. Presentation only. */
 #mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) {gap:12px}
-#mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] {gap:4px;padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin-bottom:8px}
-#mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] button {min-height:34px;border:1px solid #e2e2e2;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff}
-#mirlex-cabinet2 .mx-panel:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent)}
 #mirlex-cabinet2 .mx-nom-heading h3 {font-size:18px;margin:0 0 12px;color:#171717}
 #mirlex-cabinet2 .mx-nom-heading p {font-size:14px;line-height:1.5;color:#171717}
 #mirlex-cabinet2 .mx-nom-heading .mx-nom-note {color:#666;margin-top:10px}
@@ -593,24 +590,6 @@
 
 
 /* Journal navigation: approved 2026-12-14 reference, no form or behavior changes. */
-#mirlex-cabinet2 .mx-accounting-visual:has(> nav[aria-label="Подразделы журнала"]) > nav[aria-label="Подразделы учёта"] {
- gap:.25rem;
-}
-#mirlex-cabinet2 .mx-accounting-visual:has(> nav[aria-label="Подразделы журнала"]) > nav[aria-label="Подразделы учёта"] > button {
- border:1px solid transparent;
- background:transparent;
- border-radius:6px;
- color:#171717;
- font-weight:400;
- padding:8px;
- min-height:36px;
-}
-#mirlex-cabinet2 .mx-accounting-visual:has(> nav[aria-label="Подразделы журнала"]) > nav[aria-label="Подразделы учёта"] > button[aria-pressed=true] {
- background:var(--mx-accent);
- border-color:var(--mx-accent);
- color:var(--mx-ink);
- font-weight:600;
-}
 #mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы журнала"] {
  gap:.375rem;
 }
@@ -746,9 +725,6 @@
 
 /* Nomenclature only: approved registry references 05–06. */
 #mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) {gap:12px}
-#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] {gap:4px;padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin:0 0 8px}
-#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] > button {min-height:34px;border:1px solid #dedede;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff;box-shadow:none}
-#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-nom-heading) > nav[aria-label="Подразделы учёта"] > button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent)}
 #mirlex-cabinet2 .mx-accounting-visual .mx-nom-heading h3 {font-weight:600;line-height:1.35}
 #mirlex-cabinet2 .mx-accounting-visual .mx-nom-heading p {margin:0;line-height:1.45}
 #mirlex-cabinet2 .mx-accounting-visual .mx-nom-heading .mx-nom-note {margin-top:10px}
@@ -806,9 +782,6 @@
 
 /* Documents only — approved references 08–12, no changes to Journal or Nomenclature. */
 #mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) {gap:12px}
-#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) > nav[aria-label="Подразделы учёта"] {gap:4px;padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin:0 0 8px}
-#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) > nav[aria-label="Подразделы учёта"] > button {min-height:34px;border:1px solid #dedede;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff;box-shadow:none}
-#mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) > nav[aria-label="Подразделы учёта"] > button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent)}
 #mirlex-cabinet2 .mx-docs-heading h3 {margin:0 0 12px;font-size:18px;font-weight:600}
 #mirlex-cabinet2 .mx-docs-heading p {margin:0;line-height:1.45}
 #mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) > nav[aria-label="Подразделы документов"] {gap:5px}
@@ -1132,3 +1105,49 @@
 #mirlex-cabinet2 .mx-nom-form-actions > button {border-radius:6px;min-height:40px}
 #mirlex-cabinet2 .mx-nom-form-actions > button[type=submit] {background:#3cb371;border-color:#3cb371;color:#163627;font-weight:650}
 @media(max-width:560px){#mirlex-cabinet2 .mx-nom-form-grid {grid-template-columns:minmax(0,1fr)}#mirlex-cabinet2 .mx-nom-compact-panel {padding:12px}}
+
+/* Common accounting navigation: identical geometry for each register. */
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] {gap:4px;padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin:0 0 8px}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] > button {min-height:34px;border:1px solid #dedede;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff;box-shadow:none}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] > button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent);font-weight:400}
+#mirlex-cabinet2 .mx-nom-total > summary {cursor:pointer}
+#mirlex-cabinet2 .mx-nom-total > summary > p {font-size:13px;color:#666;margin:0 0 6px}
+#mirlex-cabinet2 .mx-nom-total > summary > strong {font-size:24px}
+#mirlex-cabinet2 .mx-nom-total > div {max-height:210px;overflow:auto;display:grid;gap:4px;margin-top:8px}
+#mirlex-cabinet2 .mx-nom-total > div > button {text-align:left;overflow-wrap:anywhere;white-space:normal}
+#mirlex-cabinet2 .mx-nom-stats > [hidden],#mirlex-cabinet2 .mx-nom-archive[hidden] {display:none}
+#mirlex-cabinet2 .mx-doc-toolbar {display:grid;grid-template-columns:auto minmax(160px,1fr) minmax(130px,.7fr) auto;align-items:center;gap:8px}
+#mirlex-cabinet2 .mx-doc-toolbar > * {margin:0;min-width:0}
+#mirlex-cabinet2 .mx-doc-card-actions {flex-wrap:wrap;justify-content:flex-end}
+#mirlex-cabinet2 .mx-doc-card-actions > a {font-size:12px;padding:7px 4px;white-space:nowrap}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference {min-height:0;margin:0 0 6px;padding-top:8px;padding-bottom:8px}
+#mirlex-cabinet2 .mx-doc-registry-list .mx-scroll details {min-width:180px;border:0;padding:0}
+#mirlex-cabinet2 .mx-calc-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#mirlex-cabinet2 .mx-calc-totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#mirlex-cabinet2 .mx-calc-totals > article {margin:0;display:grid;gap:6px;min-height:70px}
+#mirlex-cabinet2 .mx-calc-totals > article:first-child {border-left:3px solid var(--mx-accent)}
+#mirlex-cabinet2 .mx-calc-totals strong {font-size:clamp(15px,2.4vw,22px);overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-calc-register {display:grid;gap:6px}
+#mirlex-cabinet2 .mx-calc-register > h3 {margin:0}
+#mirlex-cabinet2 .mx-calc-position {margin:0;padding:10px 12px}
+#mirlex-cabinet2 .mx-calc-position > summary {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;cursor:pointer;padding-right:24px}
+#mirlex-cabinet2 .mx-calc-position-title,#mirlex-cabinet2 .mx-calc-position-amount {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-calc-position-amount {text-align:right}
+#mirlex-cabinet2 .mx-calc-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px 0}
+#mirlex-cabinet2 .mx-calc-field {display:grid;gap:3px;align-content:start;min-width:0;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-calc-field strong {font-size:14px}
+#mirlex-cabinet2 .mx-calc-position small,#mirlex-cabinet2 .mx-calc-field small,#mirlex-cabinet2 .mx-calc-totals small {color:#666;font-size:12px}
+#mirlex-cabinet2 .mx-calc-form {border-top:1px solid #dedede;padding-top:8px;margin-top:8px}
+@media(max-width:780px){
+ #mirlex-cabinet2 .mx-doc-toolbar {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #mirlex-cabinet2 .mx-calc-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:480px){
+ #mirlex-cabinet2 .mx-calc-totals {grid-template-columns:repeat(2,minmax(0,1fr))}
+ #mirlex-cabinet2 .mx-calc-position > summary {grid-template-columns:minmax(0,1fr)}
+ #mirlex-cabinet2 .mx-calc-position-amount {text-align:left}
+ #mirlex-cabinet2 .mx-doc-toolbar {grid-template-columns:1fr}
+}
+#mirlex-cabinet2 .mx-calc-toolbar {align-items:center}
+#mirlex-cabinet2 .mx-calc-toolbar > a {display:inline-flex;align-items:center;min-height:40px;padding:8px 10px;border:1px solid #dedede;border-radius:8px;text-decoration:none}
+#mirlex-cabinet2 .mx-calc-toolbar > a:hover {border-color:var(--mx-accent)}

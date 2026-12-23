@@ -1,3 +1,4 @@
+import {calculationRegisterId,calculationSnapshot,calculationWorkbook,completeCalculation,saveCalculationRevision} from '../server/calculation-register.mjs';
 import {draftXlsx} from '../core/draft-xlsx.mjs';
 import {specializedTypes,exportSpecializedLedger} from '../server/specialized-accounting.mjs';
 import {workingRopClassification,normalizeRopCode} from '../core/working-rop-classification.mjs';
@@ -884,6 +885,34 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    return {...context,exportCategories,verifiedExports,confirmedPaymentIds:context.calculation.paymentBalance?.status==='RECONCILED'?
     [...new Set(payments.filter(item=>item.verified===true&&item.accountingReconciled===true).map(item=>item.operationId))]:[]};
   };
+  if(working&&url.pathname==='/api/calculation'&&['GET','POST'].includes(req.method)){
+   if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
+   const scope={organizationId,year,reportId:calculationRegisterId,subjectId:session.subjectId};
+   const version=url.searchParams.get('version');
+   let model;
+   if(version!==null){
+    if(req.method!=='GET'||!/^\d+$/.test(version)||!Number.isSafeInteger(Number(version))||Number(version)<1)throw blocked('INVALID_INPUT',422);
+    const saved=await database.readSavedRevision({...scope,version:Number(version)});
+    if(!saved)throw blocked('REPORT_NOT_FOUND',404);
+    model=JSON.parse(saved.prepared.snapshot);
+   }else{
+    const snapshot=calculationSnapshot(await context(),workingPeriod(state,year),year);
+    model=snapshot.model;
+    if(req.method==='POST'){
+     const input=await body(req);
+     if(!Number.isSafeInteger(input?.version)||input.version<0||typeof input.digest!=='string')throw blocked('INVALID_INPUT',422);
+     const {status,...result}=await saveCalculationRevision(database,scope,snapshot,input.version,input.digest);
+     return reply(res,status,result);
+    }
+   }
+   if(!completeCalculation(model))throw blocked('CALCULATION_INCOMPLETE',422);
+   if(url.searchParams.get('format')==='xlsx'){
+    res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+     'Content-Disposition':'attachment; filename="mirlex-calculation-'+year+(version?'-v'+version:'')+'.xlsx"','Cache-Control':'no-store'});
+    return res.end(calculationWorkbook(model));
+   }
+   return reply(res,200,model);
+  }
   if((url.pathname==='/api/state'&&['GET','PUT'].includes(req.method))||(working&&['/api/operation','/api/journal-status'].includes(url.pathname)&&req.method==='PUT')){
    const {profile,record,records,calculation,reports,totals,releaseQuotes,releaseChoices,massReleaseChoices,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories}=await context();
    const {rows:history}=await pool.query(`select report_id,version,created_at,
@@ -902,9 +931,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     const review=workingRopClassification({...item,code:item.packagingMark?'':item.code},year);
     if(review)journalRop[item.id]={status:review.status,positions:review.positions.map(({group,norm})=>({group,norm}))};
    }
-   return reply(res,200,{journalRop,state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history,year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
+   const snapshot=working?calculationSnapshot({profile,record,calculation,totals},workingPeriod(state,year),year):null;
+   const calculationHistory=history.filter(item=>item.report_id===calculationRegisterId);
+   return reply(res,200,{calculationHistory,calculationDigest:snapshot?.digest,journalRop,state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history:history.filter(item=>item.report_id!==calculationRegisterId),year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
-    mirlexAuthenticated:Boolean(identity),training,nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],contractRegistry:working?await contracts(true):[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+    mirlexAuthenticated:Boolean(identity),training,packagingMaterials:working?packagingMaterials():[],nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],contractRegistry:working?await contracts(true):[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
   }

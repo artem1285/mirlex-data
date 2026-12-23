@@ -354,12 +354,29 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   required=addMoney(required,norm);credited=addMoney(credited,credit);prepaid=addMoney(prepaid,payment);
   const rate=lookupRate(rates,year,row.group,row.tyreEvidence);
   const mass=fraction=>({numerator:String(fraction[0]),denominator:String(fraction[1])});
-  return {id:position.id,name:position.name,group:row.group,origin:position.origin,formId:row.formId,
+  const group=catalog.groups[row.group];
+  const massDetail=settlement.massDetails?.find(item=>item.id===row.id);
+  const secondary=massDetail?.secondaryFields;
+  return {id:position.id,name:position.name,group:row.group,groupName:group.name,groupType:group.type,
+   code:position.code,materialName:position.materialName??null,
+   origin:position.origin,formId:row.formId,
+   normBasis:group.type==='product'?{label:'ПП № 2414',url:catalog.meta.official_source}:year===2026?
+    {label:'Часть 5 статьи 7 Федерального закона № 451-ФЗ',url:'https://www.consultant.ru/document/cons_doc_LAW_453992/6a73a7e61adc45fc3dd224c0e7194a1392c8b071/'}:
+    {label:'Пункт 4 статьи 24.2 Федерального закона № 89-ФЗ',url:'https://www.consultant.ru/document/cons_doc_LAW_19109/5becb664d19d0c893e59dc3501754b0f828ed269/'},
+   rateBasis:{label:'ПП № 1041',url:rates.source.base},
+   coefficientBasis:{label:'ПП № 1041',url:year===2027?rates.source.coeff_2027:rates.source.coeff_2025_2026},
+   coefficientRule:row.group===5?{label:'Пункт 8 ПП № 2392',url:rates.source.method,
+    explanation:!row.tyreEvidence.specialRuleApplies?'Специальное правило для шин не применяется':
+     row.tyreEvidence.officialCertificateData==='present'?'Сведения о сертификате подтверждены':'Подтверждено отсутствие сведений о сертификате'}:null,
+   secondary:secondary?{coefficient:secondary.coefficient,baseKg:secondary.baseKg,share:actual.secondaryShare,
+    confirmation:actual.secondaryDocs}:null,
    sourceIds:position.sourceRefs,evidenceIds:approved.sourceIds,year,normPercent:position.normPercent,
-   grossKg:position.grossKg,exportKg:actual.exportKg,requiredKg:mass(norm),creditedKg:mass(credit),
+   grossKg:position.grossKg,exportKg:actual.exportKg,normBaseKg:massDetail?.baseKg??null,
+   priorExportReductionGrams:massDetail?.priorExportReductionGrams??null,feeMassKg:detail.feeBasisKgExact??detail.remainingKgExact??null,
+   requiredKg:mass(norm),creditedKg:mass(credit),
    prepaidKg:mass(payment),remainingKg:mass(subtractMoney(subtractMoney(norm,credit),payment)),
    baseRubPerTonne:rate.baseRubPerTonne,coefficient:rate.coefficient,rateRevision:rate.revision,
-   accrued:detail.grossFeeKopecks??detail.gross,nextYearCandidateKg:detail.nextYearCandidateKgExact??null};
+   accrued:detail.grossFeeKopecks??detail.gross,deduction:detail.deduction??null,feeAfterDeduction:detail.feeAfterDeduction??null,nextYearCandidateKg:detail.nextYearCandidateKgExact??null};
  });
  const display=([n,d])=>Number(n)/Number(d);
  calculation.requiredKg=display(required);

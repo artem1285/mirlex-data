@@ -57,7 +57,7 @@ export function findImportGoods(query,reportYear){
 
 export function packagingMaterials(){
  return catalog.data.filter(row=>row.section===3).map(row=>({name:row.name,group:row.group,
-  groupName:catalog.groups[row.group].name,markings:row.markings??[],codes:row.packagingCodes??[],ranges:row.packagingRanges??[]}));
+  groupName:catalog.groups[row.group].name,markingText:row.packagingMarkingText,codeText:row.packagingCodeText,markings:row.markings??[],codes:row.packagingCodes??[],ranges:row.packagingRanges??[]}));
 }
 export function normalizePackagingDetails(input,operation){
  const group=input.packagingGroup;
