@@ -1,3 +1,4 @@
+import calculationRates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
 import {calculationRegisterId,calculationSnapshot,calculationWorkbook,completeCalculation,saveCalculationRevision} from '../server/calculation-register.mjs';
 import {draftXlsx} from '../core/draft-xlsx.mjs';
 import {specializedTypes,exportSpecializedLedger} from '../server/specialized-accounting.mjs';
@@ -933,7 +934,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    }
    const snapshot=working?calculationSnapshot({profile,record,calculation,totals},workingPeriod(state,year),year):null;
    const calculationHistory=history.filter(item=>item.report_id===calculationRegisterId);
-   return reply(res,200,{calculationHistory,calculationDigest:snapshot?.digest,journalRop,state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history:history.filter(item=>item.report_id!==calculationRegisterId),year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
+   const calculationBaseRates=working?Object.fromEntries([...new Set((calculation.positions??[]).map(p=>p.group))].map(group=>[group,calculationRates.groups[group].base])):undefined;
+   return reply(res,200,{calculationBaseRates,calculationHistory,calculationDigest:snapshot?.digest,journalRop,state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history:history.filter(item=>item.report_id!==calculationRegisterId),year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
     mirlexAuthenticated:Boolean(identity),training,packagingMaterials:working?packagingMaterials():[],nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],contractRegistry:working?await contracts(true):[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])

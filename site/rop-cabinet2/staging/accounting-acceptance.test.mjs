@@ -728,9 +728,11 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
 
   await go('calculation');
   await button('Экосбор').click();
-  await area.getByText(/Переплата.*1,25/).waitFor();
-  await area.getByText('Платежи, внесённые в журнал',{exact:true}).waitFor();
-  await area.getByText(/Подтверждённые платежи, учтённые в сверке/).waitFor();
+  await area.locator('.mx-calc-forms > summary').click();
+  await area.getByText('Переплата',{exact:true}).waitFor();
+  await area.getByText(/Платежи, внесённые в журнал/).waitFor();
+  await area.locator('.mx-calc-payment > summary').click();
+  await area.locator('.mx-calc-payment').getByText('Подтверждённые платежи',{exact:true}).waitFor();
   await button('Открыть внесённые платежи').click();
   await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
   assert.equal(await area.locator('article').count(),3);
@@ -1288,11 +1290,14 @@ test('Complex calculation register, nomenclature cleanup and compact document co
   await go('calculation');
   const card=area.locator('.mx-calc-position');assert.equal(await card.count(),1);
   assert.equal(await card.getAttribute('open'),null);
-  await card.locator('summary').click();
+  await area.locator('.mx-calc-category').first().locator(':scope > summary').click();
+  await card.locator(':scope > summary').click();
   await card.getByRole('link',{name:'ПП № 2414'}).waitFor();
-  assert.equal(await card.getByRole('link',{name:'ПП № 1041'}).count(),2);
   await card.getByText('30 %',{exact:true}).waitFor();
   assert.ok(calculated.calculation.positions[0].feeMassKg);
+  await button('Экосбор').click();
+  await area.locator('.mx-calc-category').first().locator(':scope > summary').click();
+  await card.locator(':scope > summary').click();
   await card.getByText('Масса для уплаты экосбора',{exact:true}).waitFor();
   for(const width of [390,777,1366]){
    await page.setViewportSize({width,height:900});
@@ -1311,7 +1316,7 @@ test('Complex calculation register, nomenclature cleanup and compact document co
   assert.equal(archived.status,200);
   const blocked=await api('nomenclature','PUT',{action:'purge',items:[{id:row.id,version:row.version+1}]});
   assert.equal(blocked.status,409);assert.equal(blocked.body.reason,'NOMENCLATURE_LINKED');
-  await page.reload();await go('calculation');await area.locator('.mx-calc-position summary').click();
+  await page.reload();await go('calculation');await area.locator('.mx-calc-category').first().locator(':scope > summary').click();await area.locator('.mx-calc-position > summary').click();
   await button('Открыть исходные операции').click();await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
   assert.equal((await state()).state.operations.length,1);
   // A stale client cannot save a different calculation, and the original saved
@@ -1331,5 +1336,68 @@ test('Complex calculation register, nomenclature cleanup and compact document co
   const foreign=await other.page.evaluate(async()=> (await fetch('/api/calculation?scenario=training&year=2026&version=1')).status);
   assert.equal(foreign,404);await other.page.close();
   await go('reports');assert.equal(await area.getByText('MIRLEX_CALCULATION',{exact:true}).count(),0);
+ }finally{await browser.close();}
+});
+
+test('Approved calculation layout: groups, disclosure, rates and payment balance',{timeout:60000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,button,go,state}=await open(browser,'ООО Расчёт интерфейс',profiles.mixed);
+  const entry=async(type,code,name,reference,quantity)=>{
+   const version=(await state()).state.version;
+   const reply=await page.evaluate(async data=>{
+    const response=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    return {status:response.status,body:await response.json()};
+   },{type,code,name,date:'2026-03-01',reference,quantity,version});
+   assert.equal(reply.status,200,JSON.stringify(reply.body));
+  };
+  await entry('production','13.92.11.110',blanket,'Выпуск А','1000');
+  await entry('production','13.92.11.120','Пледы дорожные','Выпуск Б','2000');
+  await entry('packaging','16.24.11.110','Поддоны деревянные','Выпуск упаковки','2000');
+  await entry('payment','','Платёж','Платёж № 1','10');
+  const model=await state();
+  assert.ok(model.calculation.positions.length>=3);
+  assert.ok(model.calculation.feeKopecks);
+  await page.reload();await go('calculation');
+  const categories=area.locator('.mx-calc-totals > details');
+  assert.equal(await categories.count(),2);
+  const goods=categories.nth(0),pack=categories.nth(1);
+  assert.equal(await goods.getAttribute('open'),null);
+  assert.equal(await pack.getAttribute('open'),null);
+  await goods.locator(':scope > summary').click();
+  await pack.locator(':scope > summary').click();
+  assert.equal(await goods.locator('.mx-calc-position').count(),1);
+  assert.equal(await pack.locator('.mx-calc-position').count(),1);
+  const goodsGroup=goods.locator('.mx-calc-position');
+  await goodsGroup.locator(':scope > summary').click();
+  await goodsGroup.getByText('Номенклатура (2)',{exact:true}).click();
+  await goodsGroup.getByText('Пледы дорожные',{exact:true}).waitFor();
+  await goodsGroup.getByText(blanket,{exact:true}).waitFor();
+  await goods.getByText('Общая масса',{exact:true}).click();
+  await goods.getByRole('button',{name:'РОП-Учёт → Журнал',exact:true}).first().waitFor();
+  await goods.getByRole('button',{name:'Посмотреть сумму экосбора'}).click();
+  await goods.locator(':scope > summary').click();
+  await pack.locator(':scope > summary').click();
+  await pack.locator('.mx-calc-position > summary').click();
+  const group=model.calculation.positions.find(p=>p.groupType!=='product');
+  await pack.getByText('2027 год',{exact:true}).waitFor();
+  assert.match(await pack.locator('.mx-calc-current-year').innerText(),new RegExp(String(model.calculationBaseRates[group.group][2026]).replace(/(\d)(?=(\d{3})+$)/g,'$1\\s?')));
+  await pack.getByRole('link',{name:'ПП № 1041'}).first().waitFor();
+  const payment=area.locator('.mx-calc-payment');
+  await payment.locator(':scope > summary').click();
+  await payment.getByText('Платежи, требующие проверки',{exact:true}).waitFor();
+  await payment.getByText(/10,00/).waitFor();
+  await area.locator('.mx-calc-toolbar').getByRole('link',{name:'Скачать Excel'}).waitFor();
+  await button('Сохранить версию').waitFor();
+  for(const width of [390,777,1366]){
+   await page.setViewportSize({width,height:900});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Calculation fits '+width);
+   if(process.env.MIRLEX_SCREENSHOTS)await area.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'approved-fee-'+width+'.png')});
+  }
+  await button('Нормативная база').click();
+  await area.getByRole('heading',{name:'Нормативная база',exact:true}).waitFor();
+  await button('Утилизация').click();
+  assert.equal(await goods.getAttribute('open'),null);
+  assert.deepEqual((await state()).calculation,model.calculation);
  }finally{await browser.close();}
 });

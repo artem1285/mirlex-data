@@ -240,7 +240,8 @@ test('Annual mass reconciles planned supplies and traces each original revision'
   await app.go('calculation');
   await area.getByText('Запланировано: товары 100 кг, упаковка 10 кг.',{exact:true}).waitFor();
   const calcCard=area.locator('.mx-calc-position').filter({hasText:actual.reference});
-  await calcCard.locator('summary').click();
+  await calcCard.locator('xpath=ancestor::details[contains(@class,"mx-calc-category")]').locator(':scope > summary').click();
+  await calcCard.locator(':scope > summary').click();
   await calcCard.getByRole('button',{name:'Открыть исходные операции',exact:true}).click();
   await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
   const traced=area.locator('article').filter({hasText:actual.reference});

@@ -1123,29 +1123,45 @@
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference {min-height:0;margin:0 0 6px;padding-top:8px;padding-bottom:8px}
 #mirlex-cabinet2 .mx-doc-registry-list .mx-scroll details {min-width:180px;border:0;padding:0}
 #mirlex-cabinet2 .mx-calc-heading {display:flex;align-items:center;justify-content:space-between;gap:8px}
-#mirlex-cabinet2 .mx-calc-totals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-#mirlex-cabinet2 .mx-calc-totals > article {margin:0;display:grid;gap:6px;min-height:70px}
-#mirlex-cabinet2 .mx-calc-totals > article:first-child {border-left:3px solid var(--mx-accent)}
-#mirlex-cabinet2 .mx-calc-totals strong {font-size:clamp(15px,2.4vw,22px);overflow-wrap:anywhere}
-#mirlex-cabinet2 .mx-calc-register {display:grid;gap:6px}
-#mirlex-cabinet2 .mx-calc-register > h3 {margin:0}
-#mirlex-cabinet2 .mx-calc-position {margin:0;padding:10px 12px}
-#mirlex-cabinet2 .mx-calc-position > summary {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;cursor:pointer;padding-right:24px}
-#mirlex-cabinet2 .mx-calc-position-title,#mirlex-cabinet2 .mx-calc-position-amount {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
-#mirlex-cabinet2 .mx-calc-position-amount {text-align:right}
+#mirlex-cabinet2 .mx-accounting-visual .mx-calc-tabs button {border:1px solid var(--mx-line)}
+#mirlex-cabinet2 .mx-accounting-visual .mx-calc-tabs button[aria-pressed=true] {background:var(--mx-accent);color:var(--mx-ink);border-color:var(--mx-accent)}
+#mirlex-cabinet2 .mx-calc-payment-line {padding:6px 0}
+#mirlex-cabinet2 .mx-calc-totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+#mirlex-cabinet2 .mx-calc-category,#mirlex-cabinet2 .mx-calc-position {min-width:0;margin:0;padding:12px}
+#mirlex-cabinet2 :is(.mx-calc-category,.mx-calc-position,.mx-calc-expand) > summary {display:block;position:relative;cursor:pointer;list-style:none;padding-inline-end:18px;text-align:start}
+#mirlex-cabinet2 :is(.mx-calc-category,.mx-calc-position,.mx-calc-expand) > summary::-webkit-details-marker {display:none}
+#mirlex-cabinet2 :is(.mx-calc-category,.mx-calc-position,.mx-calc-expand) > summary::after {content:"";position:absolute;right:2px;top:7px;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+#mirlex-cabinet2 :is(.mx-calc-category,.mx-calc-position,.mx-calc-expand)[open] > summary::after {transform:rotate(225deg)}
+#mirlex-cabinet2 .mx-calc-summary,#mirlex-cabinet2 .mx-calc-position-title {display:grid;gap:8px;min-width:0}
+#mirlex-cabinet2 .mx-calc-summary > strong {font-size:16px}
+#mirlex-cabinet2 .mx-calc-summary .mx-calc-field strong {font-size:clamp(20px,3vw,26px)}
+#mirlex-cabinet2 .mx-calc-summary progress {height:6px;background:var(--mx-line)}
+#mirlex-cabinet2 .mx-calc-summary progress::-webkit-progress-bar {background:var(--mx-line)}
+#mirlex-cabinet2 :is(.mx-calc-category,.mx-calc-position,.mx-calc-expand)[open] > summary {margin-bottom:12px}
+#mirlex-cabinet2 :is(.mx-calc-category,.mx-calc-position) > :not(summary) {margin-top:12px;text-align:start}
+#mirlex-cabinet2 :is(.mx-calc-category,.mx-calc-position) > button {width:100%}
+#mirlex-cabinet2 .mx-calc-register {display:grid;gap:8px;border-top:1px solid var(--mx-line);padding-top:12px}
+#mirlex-cabinet2 .mx-calc-register > h3 {margin:0;font-size:15px}
+#mirlex-cabinet2 .mx-calc-expand {text-align:start;border-top:1px solid var(--mx-line);padding-top:10px}
+#mirlex-cabinet2 .mx-calc-expand > :not(summary) {margin-top:8px}
+#mirlex-cabinet2 .mx-calc-source {display:grid;gap:6px;background:#f2f6f3;padding:10px;border-radius:8px;min-width:0}
+#mirlex-cabinet2 .mx-calc-source > button {text-align:start;min-height:0;padding:4px 0;border:0;background:transparent;color:var(--mx-muted)}
+#mirlex-cabinet2 .mx-calc-source > button:hover {color:var(--mx-ink);text-decoration:underline}
+#mirlex-cabinet2 .mx-calc-rate-history {display:grid;gap:8px;border-top:1px solid var(--mx-line);padding-top:12px}
+#mirlex-cabinet2 .mx-calc-current-year {outline:1px solid var(--mx-accent)}
 #mirlex-cabinet2 .mx-calc-fields {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:10px 0}
-#mirlex-cabinet2 .mx-calc-field {display:grid;gap:3px;align-content:start;min-width:0;overflow-wrap:anywhere}
-#mirlex-cabinet2 .mx-calc-field strong {font-size:14px}
-#mirlex-cabinet2 .mx-calc-position small,#mirlex-cabinet2 .mx-calc-field small,#mirlex-cabinet2 .mx-calc-totals small {color:#666;font-size:12px}
+#mirlex-cabinet2 .mx-calc-field {display:grid;gap:4px;align-content:start;min-width:0;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-calc-field strong {font-size:16px}
+#mirlex-cabinet2 .mx-calc-credit strong {color:#237a53}
 #mirlex-cabinet2 .mx-calc-form {border-top:1px solid #dedede;padding-top:8px;margin-top:8px}
 @media(max-width:780px){
  #mirlex-cabinet2 .mx-doc-toolbar {grid-template-columns:repeat(2,minmax(0,1fr))}
  #mirlex-cabinet2 .mx-calc-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+@media(max-width:560px){
+ #mirlex-cabinet2 .mx-calc-totals {grid-template-columns:1fr}
+}
 @media(max-width:480px){
- #mirlex-cabinet2 .mx-calc-totals {grid-template-columns:repeat(2,minmax(0,1fr))}
- #mirlex-cabinet2 .mx-calc-position > summary {grid-template-columns:minmax(0,1fr)}
- #mirlex-cabinet2 .mx-calc-position-amount {text-align:left}
  #mirlex-cabinet2 .mx-doc-toolbar {grid-template-columns:1fr}
 }
 #mirlex-cabinet2 .mx-calc-toolbar {align-items:center}

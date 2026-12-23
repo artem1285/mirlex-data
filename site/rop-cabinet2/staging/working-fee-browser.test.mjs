@@ -98,7 +98,10 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await page.reload();
   const navigation=page.getByRole('navigation',{name:'Разделы кабинета',exact:true});
   await navigation.locator('[data-section="calculation"]').click();
-  await workspace.locator('.mx-calc-totals').getByText('Остаток к уплате',{exact:true}).waitFor();
+  await workspace.getByRole('button',{name:'Экосбор',exact:true}).click();
+  await workspace.locator('.mx-calc-payment > summary').click();
+  await workspace.locator('.mx-calc-payment').getByText('Остаток к уплате',{exact:true}).waitFor();
+  await workspace.getByRole('button',{name:'Утилизация',exact:true}).click();
   await navigation.locator('[data-section="reports"]').click();
   const prepare=async(name,card,formId,releaseReference)=>{
    const details=workspace.locator('details').filter({has:page.locator('summary').getByText(card,{exact:true})});
@@ -196,7 +199,8 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await page.reload();
   await navigation.locator('[data-section="calculation"]').click();
   const productionCard=workspace.locator('.mx-calc-position').filter({hasText:'Выпуск товаров № 42'});
-  await productionCard.locator('summary').click();
+  await productionCard.locator('xpath=ancestor::details[contains(@class,"mx-calc-category")]').locator(':scope > summary').click();
+  await productionCard.locator(':scope > summary').click();
   await productionCard.getByText('Выпуск товаров № 42',{exact:true}).waitFor();
   const reviewed=await (await authenticatedGet(base+'/api/state?scenario=work')).json();
   assert.equal(reviewed.record.exportKg,'100');
@@ -296,10 +300,12 @@ test('Non-EAEU importer uploads an Excel original, calculates the fee and downlo
   assert.deepEqual(await readFile(await (await originalDownload).path()),workbook);
   await go('calculation');
   const breakdown=area.locator('.mx-calc-position').filter({hasText:reference});
-  await breakdown.locator('summary').click();
+  await breakdown.locator('xpath=ancestor::details[contains(@class,"mx-calc-category")]').locator(':scope > summary').click();
+  await breakdown.locator(':scope > summary').click();
   await breakdown.getByText(reference,{exact:true}).waitFor();
   const fee=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:2}).format(6075);
-  await area.getByText(fee,{exact:true}).first().waitFor();
+  await area.getByRole('button',{name:'Экосбор',exact:true}).click();
+  await area.locator('.mx-calc-totals > details').first().getByText(fee,{exact:true}).first().waitFor();
   await area.getByRole('button',{name:'Перейти к отчётности'}).click();
   const reports=area.locator('details.mx-report').filter({hasText:'Документы эксперимента'});
   await reports.locator('summary').click();
