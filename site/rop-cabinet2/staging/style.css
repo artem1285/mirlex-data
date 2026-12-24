@@ -10,6 +10,11 @@
  --mx-inset:clamp(.75rem,3vw,1.5rem);
  --mx-control-height:2.5rem;
  --mx-control-radius:.4375rem;
+ --mx-section-gap:12px;
+ --mx-card-padding:12px;
+ --mx-card-radius:8px;
+ --mx-tab-height:34px;
+ --mx-tab-gap:4px;
  box-sizing:border-box;
  max-width:1200px;
  margin:1rem auto;
@@ -42,7 +47,8 @@
 #mirlex-cabinet2 .mx-body {padding:0 var(--mx-inset) 1.5rem}
 #mirlex-cabinet2 .mx-main-nav,#mirlex-cabinet2 .mx-pills {display:flex;flex-wrap:wrap;gap:.5rem}
 #mirlex-cabinet2 .mx-main-nav {padding:.75rem 0 1rem;border-bottom:1px solid var(--mx-line)}
-#mirlex-cabinet2 .mx-main-nav button {border-color:transparent}
+#mirlex-cabinet2 .mx-main-nav button {border-color:transparent;font-weight:400}
+#mirlex-cabinet2 .mx-main-nav button[aria-current="page"] {font-weight:400}
 #mirlex-cabinet2 svg {width:1em;height:1em;vertical-align:-2px;flex:none}
 #mirlex-cabinet2 .mx-main-nav button svg {margin-right:2px}
 #mirlex-cabinet2 .mx-card-action button {width:100%}
@@ -50,7 +56,7 @@
 #mirlex-cabinet2 .mx-card .mx-row > strong + p {margin-top:8px}
 #mirlex-cabinet2 .mx-panel {padding-top:1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:1rem}
 #mirlex-cabinet2 .mx-panel > h2,#mirlex-cabinet2 .mx-line > h2 {margin-bottom:0}
-#mirlex-cabinet2 .mx-card {border:1px solid var(--mx-line);border-radius:11px;padding:clamp(.75rem,2vw,1rem)}
+#mirlex-cabinet2 .mx-card {border:1px solid var(--mx-line);border-radius:var(--mx-card-radius);padding:var(--mx-card-padding)}
 #mirlex-cabinet2 .mx-card p {margin-bottom:5px}
 #mirlex-cabinet2 .mx-card .mx-row:last-child {padding-bottom:0}
 #mirlex-cabinet2 .mx-row {border-top:1px solid var(--mx-line);padding:.625rem 0;margin-top:.5rem}
@@ -306,7 +312,7 @@
 #mirlex-cabinet2 .mx-nom-stats {gap:8px}
 #mirlex-cabinet2 .mx-nom-stats .mx-card {padding:12px;border-radius:8px;min-height:84px}
 #mirlex-cabinet2 .mx-nom-stats p {font-size:13px;color:#666;margin:0 0 8px}
-#mirlex-cabinet2 .mx-nom-stats strong {display:block;font-size:24px;font-weight:650;line-height:1.3;color:#171717}
+#mirlex-cabinet2 .mx-nom-stats strong {display:block;font-size:24px;font-weight:600;line-height:1.3;color:#171717}
 #mirlex-cabinet2 .mx-nom-toolbar {gap:4px;align-items:center}
 #mirlex-cabinet2 .mx-nom-toolbar :is(button,a) {display:inline-flex;align-items:center;justify-content:center;min-height:38px;border:1px solid #dedede;border-radius:8px;padding:8px;font:inherit;font-size:14px;color:#171717;text-decoration:none;background:#fff}
 #mirlex-cabinet2 .mx-nom-toolbar .mx-nom-add {background:var(--mx-accent);border-color:var(--mx-accent);font-weight:550}
@@ -370,7 +376,7 @@
  border-color:var(--mx-account-line);
  background-color:white;
 }
-#mirlex-cabinet2 .mx-accounting-visual .mx-card {border-radius:.5rem;padding:.75rem}
+#mirlex-cabinet2 .mx-accounting-visual .mx-card {border-radius:var(--mx-card-radius);padding:var(--mx-card-padding)}
 #mirlex-cabinet2 .mx-accounting-visual :is(button,input,select,textarea,a,summary):focus-visible {
  outline:2px solid var(--mx-account-focus);
  outline-offset:2px;
@@ -1093,8 +1099,8 @@
 @media(max-width:560px){#mirlex-cabinet2 .mx-nom-form-grid {grid-template-columns:minmax(0,1fr)}#mirlex-cabinet2 .mx-nom-compact-panel {padding:12px}}
 
 /* Common accounting navigation: identical geometry for each register. */
-#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] {gap:4px;padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin:0 0 8px}
-#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] > button {min-height:34px;border:1px solid #dedede;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff;box-shadow:none}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] {gap:var(--mx-tab-gap);padding-bottom:20px;border-bottom:1px solid #e2e2e2;margin:0 0 8px}
+#mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] > button {min-height:var(--mx-tab-height);border:1px solid #dedede;border-radius:8px;font-size:13px;font-weight:400;padding:7px 8px;color:#171717;background:#fff;box-shadow:none}
 #mirlex-cabinet2 .mx-accounting-visual > nav[aria-label="Подразделы учёта"] > button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent);font-weight:400}
 #mirlex-cabinet2 .mx-nom-total > summary {cursor:pointer}
 #mirlex-cabinet2 .mx-nom-total > summary > p {font-size:13px;color:#666;margin:0 0 6px}
@@ -1278,4 +1284,33 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
  #mirlex-cabinet2 #workspace select::picker-icon {flex:none;margin-inline-start:auto;line-height:1;color:#555e59}
  #mirlex-cabinet2 #workspace select::picker(select) {max-width:calc(100vw - 24px)}
  #mirlex-cabinet2 #workspace select option {white-space:normal;overflow-wrap:anywhere}
+}
+
+/* Nomenclature visual standard: same section rhythm, headings and navigation.
+   Registry actions, calendar cells and special compact controls retain their sizes. */
+#mirlex-cabinet2 #workspace {gap:var(--mx-section-gap);min-width:0}
+#mirlex-cabinet2 #workspace > h2,#mirlex-cabinet2 #workspace > :is(.mx-line,.mx-calc-heading) > h2 {font-size:22px;font-weight:500;line-height:1.35;margin:0}
+#mirlex-cabinet2 #workspace > h3,#mirlex-cabinet2 #workspace > .mx-line > h3,#mirlex-cabinet2 #workspace > :is(.mx-nom-heading,.mx-docs-heading) > h3 {font-size:18px;font-weight:600;line-height:1.35}
+#mirlex-cabinet2 #workspace > p,#mirlex-cabinet2 #workspace > :is(.mx-nom-heading,.mx-docs-heading) > p {font-size:14px;line-height:1.45}
+#mirlex-cabinet2 #workspace > nav.mx-pills[aria-label] {gap:var(--mx-tab-gap)}
+#mirlex-cabinet2 #workspace > nav.mx-pills[aria-label] > button[aria-pressed] {
+ min-height:var(--mx-tab-height);border:1px solid #dedede;border-radius:var(--mx-card-radius);
+ font-size:13px;font-weight:400;line-height:1.25;padding:7px 8px;color:#171717;background:#fff;box-shadow:none;
+}
+#mirlex-cabinet2 #workspace > nav.mx-pills[aria-label] > button[aria-pressed=true],
+#mirlex-cabinet2 #workspace > nav.mx-pills[aria-label] > button:not(:disabled):is(:hover,:active) {
+ background:var(--mx-accent);border-color:var(--mx-accent);color:var(--mx-ink);font-weight:400;
+}
+#mirlex-cabinet2 #workspace :is(button,input,select,textarea,summary,a):focus-visible {outline:2px solid #28764d;outline-offset:2px}
+#mirlex-cabinet2 #workspace button:not(:disabled):is(:hover,:active) {background-color:var(--mx-accent);border-color:var(--mx-accent);color:var(--mx-ink)}
+#mirlex-cabinet2 #workspace :is(.mx-nom-stats,.mx-doc-stats,.mx-supply-overview,.mx-utilization-overview) {gap:8px}
+#mirlex-cabinet2 #workspace :is(.mx-nom-stats,.mx-doc-stats,.mx-supply-overview,.mx-utilization-overview) > .mx-card {
+ border:1px solid #dedede;border-radius:var(--mx-card-radius);padding:var(--mx-card-padding);min-height:84px;min-width:0;align-content:start;
+}
+#mirlex-cabinet2 #workspace :is(.mx-nom-stats,.mx-doc-stats,.mx-supply-overview,.mx-utilization-overview) > .mx-card > p {font-size:13px;font-weight:400;color:#666;margin:0 0 8px;line-height:1.45}
+#mirlex-cabinet2 #workspace :is(.mx-nom-stats,.mx-doc-stats,.mx-supply-overview,.mx-utilization-overview) > .mx-card > strong {
+ font-size:24px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+@media(max-width:480px){
+ #mirlex-cabinet2 #workspace :is(.mx-nom-stats,.mx-doc-stats,.mx-supply-overview,.mx-utilization-overview) > .mx-card {padding:10px}
 }

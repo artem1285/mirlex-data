@@ -1836,3 +1836,69 @@ test('Shared cabinet fields, filters and compact calendar use one geometry',{tim
   t.diagnostic('Checked at 390/777/1366 px: '+screens.join(', '));
  }finally{await browser.close();}
 });
+
+test('Cabinet visual standard preserves shell geometry and common section rhythm',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,go,state}=await open(browser,'ООО Визуальный стандарт',profiles.mixed);
+  const before=await state();
+  const checked=[];
+  for(const width of [1366,777]){
+   await page.setViewportSize({width,height:900});
+   await go('accounting');await tab('Номенклатура');
+   const geometry=()=>page.evaluate(()=>{
+    const rect=e=>{const r=e.getBoundingClientRect();return [r.x,r.width,r.height].map(n=>Math.round(n*10)/10);};
+    return {root:rect(document.querySelector('#mirlex-cabinet2')).slice(0,2),
+     body:rect(document.querySelector('.mx-body')).slice(0,2),
+     workspace:rect(document.querySelector('#workspace')).slice(0,2),
+     main:[...document.querySelectorAll('.mx-main-nav button')].map(rect)};
+   });
+   const baseline=await geometry();
+   const validate=async label=>{
+    assert.deepEqual(await geometry(),baseline,label+' shell geometry '+width);
+    const defects=await area.evaluate(root=>{
+     const issues=[],visible=e=>e.getClientRects().length;
+     const css=e=>getComputedStyle(e);
+     const heading=root.querySelector(':scope > h2,:scope > .mx-line > h2,:scope > .mx-calc-heading > h2');
+     if(!heading||css(heading).fontSize!=='22px'||css(heading).fontWeight!=='500')issues.push('section heading');
+     if(css(root).rowGap!=='12px')issues.push('section gap='+css(root).rowGap);
+     for(const nav of root.querySelectorAll(':scope > nav.mx-pills[aria-label]')){
+      if(css(nav).gap!=='4px')issues.push(nav.getAttribute('aria-label')+' gap');
+      for(const b of nav.querySelectorAll('button[aria-pressed]')){
+       const s=css(b);
+       if(s.fontSize!=='13px'||s.fontWeight!=='400'||s.minHeight!=='34px'||s.borderRadius!=='8px')
+        issues.push(b.textContent+' tab typography '+[s.fontSize,s.fontWeight,s.minHeight,s.borderRadius]);
+       if(b.getAttribute('aria-pressed')==='true'&&s.backgroundColor!=='rgb(60, 179, 113)')issues.push(b.textContent+' selected color');
+      }
+     }
+     for(const card of root.querySelectorAll(':is(.mx-nom-stats,.mx-doc-stats,.mx-supply-overview,.mx-utilization-overview) > .mx-card')){
+      if(!visible(card))continue;
+      const s=css(card);
+      if(s.borderRadius!=='8px'||s.padding!=='12px'||s.minHeight!=='84px')issues.push('stat card '+card.textContent);
+     }
+     return issues;
+    });
+    assert.deepEqual(defects,[],label+' @ '+width);
+    if(process.env.MIRLEX_SCREENSHOTS&&width===1366&&['Номенклатура','Документы','Поставки','Расчёт','Отчётность'].includes(label))
+     await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'standard-'+label+'.png')});
+    checked.push(label+' @ '+width);
+   };
+   await go('organization');await validate('Организация');
+   await go('overview');await validate('Обзор');
+   await go('accounting');
+   for(const name of all){
+    await tab(name);
+    if(name==='Документы')await area.getByRole('button',{name:/^Реестр документов/}).click();
+    await validate(name);
+   }
+   await go('calculation');await validate('Расчёт');
+   await go('reports');await validate('Отчётность');
+   const inactive=area.locator('nav[aria-label="Подразделы отчётности"] button[aria-pressed=false]').first();
+   const box=await inactive.boundingBox();await inactive.hover();
+   assert.equal(await inactive.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(60, 179, 113)');
+   assert.deepEqual(await inactive.boundingBox(),box);
+  }
+  assert.deepEqual((await state()).state.operations,before.state.operations);
+  t.diagnostic('Visual standard and unchanged shell: '+checked.join(', '));
+ }finally{await browser.close();}
+});
