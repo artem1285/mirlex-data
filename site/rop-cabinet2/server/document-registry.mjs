@@ -28,7 +28,7 @@ export async function listDocumentRegistry(client,organizationId,year){
  ) select o.document_id as id,o.version,o.file_name as "fileName",o.mime_type as mime,o.sha256,o.size,o.created_at as "uploadedAt",
   coalesce(h.revision,0) as revision,coalesce(h.snapshot,'{}'::jsonb) as metadata,h.created_at as "changedAt"
   from originals o left join head h using(document_id) order by o.created_at desc,o.document_id`,[organizationId,year]);
- return rows.map(({metadata,...row})=>({...row,title:metadata.title||row.fileName,kind:metadata.kind??'',number:metadata.number??'',date:metadata.date??'',archived:metadata.archived===true}));
+ return rows.map(({metadata,...row})=>({...row,title:metadata.title||row.fileName,kind:metadata.kind??'',number:metadata.number??'',date:metadata.date??'',archived:metadata.archived===true,cleared:metadata.archived===true&&metadata.cleared===true}));
 }
 export async function documentRegistryHistory(client,organizationId,year,id){
  if(!uuid.test(id??''))throw deny('DOCUMENT_NOT_FOUND',404);
@@ -61,7 +61,7 @@ export async function registryDuplicate(client,org,year,digest,metadata){
  return rows.map(row=>row.id);
 }
 export async function changeDocumentRegistry({pool,organizationId,year,edit,authorize,session}){
- if(!['edit','archive','restore'].includes(edit?.action)||!Array.isArray(edit.items)||!edit.items.length||edit.items.length>500||
+ if(!['edit','archive','restore','clear'].includes(edit?.action)||!Array.isArray(edit.items)||!edit.items.length||edit.items.length>500||
  edit.items.some(item=>!item||!uuid.test(item.id??'')||!Number.isSafeInteger(item.revision)||item.revision<0)||
  new Set(edit.items.map(item=>item.id)).size!==edit.items.length)throw deny('INVALID_DOCUMENT_METADATA');
  const fields=edit.action==='edit'?documentMetadata(edit.metadata,{partial:true}):{};
@@ -72,20 +72,20 @@ export async function changeDocumentRegistry({pool,organizationId,year,edit,auth
   if((await c.query('select current_database() as name')).rows[0].name!=='mirlex_cabinet2_test')throw deny('TEST_DATABASE_REQUIRED');
   if(await authorize(c,{organizationId,year,subjectId:session.subjectId,permission:'rop:document:write'})!==true)throw deny('FORBIDDEN',403);
   // Share the existing optimistic journal version: archiving must not race a new operation link.
-  if(edit.action==='archive')await c.query('update mirlex2_demo_scenario set version=version+1 where organization_id=$1',[organizationId]);
+  if(['archive','clear'].includes(edit.action))await c.query('update mirlex2_demo_scenario set version=version+1 where organization_id=$1',[organizationId]);
   const items=[...edit.items].sort((a,b)=>a.id.localeCompare(b.id));
   for(const item of items)await lockDocument(c,organizationId,year,item.id);
   for(const item of items){
    const head=await documentHead(c,organizationId,year,item.id);
-   if(!head||head.revision!==item.revision||Boolean(head.snapshot.archived)!==(edit.action==='restore'))throw deny('STATE_CONFLICT',409);
-   if(edit.action==='archive'){
+   if(!head||head.revision!==item.revision||Boolean(head.snapshot.archived)!==['restore','clear'].includes(edit.action)||edit.action==='clear'&&head.snapshot.cleared===true)throw deny('STATE_CONFLICT',409);
+   if(['archive','clear'].includes(edit.action)){
     // Do not hide evidence used by any saved operation or contract. Originals are never deleted.
     const {rows}=await c.query(`select exists(select 1 from mirlex2_demo_scenario s cross join lateral jsonb_array_elements(s.operations) op
      where s.organization_id=$1 and (op->>'documentId'=$2 or op#>>'{securityOriginal,id}'=$2 or op::text like '%'||$2||'%'))
      or exists(select 1 from mirlex2_contract_revision where organization_id=$1 and snapshot#>>'{original,id}'=$2) as linked`,[organizationId,item.id]);
     if(rows[0].linked)throw deny('DOCUMENT_HAS_LINKS',409);
    }
-   await appendDocumentMetadata(c,organizationId,year,item.id,head.version,head.revision+1,{...head.snapshot,...fields,...(edit.action==='edit'?{}:{archived:edit.action==='archive'})});
+   await appendDocumentMetadata(c,organizationId,year,item.id,head.version,head.revision+1,{...head.snapshot,...fields,...(edit.action==='edit'?{}:{archived:edit.action!=='restore',cleared:edit.action==='clear'})});
   }
   await c.query('COMMIT');return {count:items.length};
  }catch(error){try{await c.query('ROLLBACK');}catch{}throw error;}finally{c.release();}

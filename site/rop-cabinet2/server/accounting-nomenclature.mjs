@@ -58,14 +58,15 @@ export async function changeNomenclature(pool,organizationId,edit,uuid){
     where n.organization_id=$1 and n.archived_at is not null for update of n`,[organizationId,JSON.stringify(edit.items)]);
    if(!state||selected.rowCount!==edit.items.length){await client.query('ROLLBACK');return {status:409,reason:'STATE_CONFLICT'};}
    const {rows:history}=await client.query('select snapshot from mirlex2_operation_history where organization_id=$1',[organizationId]);
-   const codes=new Set(),names=new Set();
+   // The catalogue identity is type + code + normalized name, not either field alone.
+   // Shared classifier codes must not prevent cleanup of unrelated positions.
+   const identity=(type,code,name)=>JSON.stringify([type,normalizeRopCode(type,code),key(name)]);
+   const positions=new Set();
    for(const op of [...state.operations,...history.map(entry=>entry.snapshot)]){
     if(!['production','packaging','eaeu','nonEaeu'].includes(op.type))continue;
-    codes.add(JSON.stringify([op.type,normalizeRopCode(op.type,op.packagingMark||op.code||'')]));
-    names.add(JSON.stringify([op.type,key(op.name??'')]));
+    positions.add(identity(op.type,op.packagingMark||op.code||'',op.name??''));
    }
-   const linked=selected.rows.some(item=>codes.has(JSON.stringify([item.type,normalizeRopCode(item.type,item.code)]))||
-    names.has(JSON.stringify([item.type,key(item.name)])));
+   const linked=selected.rows.some(item=>positions.has(identity(item.type,item.code,item.name)));
    if(linked){await client.query('ROLLBACK');return {status:409,reason:'NOMENCLATURE_LINKED'};}
    const deleted=await client.query('delete from mirlex2_nomenclature where organization_id=$1 and id=any($2::uuid[]) and archived_at is not null',[organizationId,selected.rows.map(item=>item.id)]);
    if(deleted.rowCount!==edit.items.length){await client.query('ROLLBACK');return {status:409,reason:'STATE_CONFLICT'};}
