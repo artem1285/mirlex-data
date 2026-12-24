@@ -1184,3 +1184,27 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-reuse-hint > :empty {display:none}
 #mirlex-cabinet2 .mx-reuse-hint:has(> p:empty):has(> div:empty) {display:none}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-card-actions > button.mx-doc-icon-action:not(:disabled):hover,#mirlex-cabinet2 .mx-accounting-visual .mx-nom-card-actions > button:not(:disabled):hover {background:#3cb371;border-color:#3cb371;color:#163627}
+
+/* Расчёт: тот же регистр с раскрытием, компактные поля вместо вертикальной простыни. */
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-calc-category,.mx-calc-position,.mx-calc-expand,.mx-calc-forms,.mx-calc-history) > summary {font-weight:400}
+#mirlex-cabinet2 .mx-accounting-visual :is(.mx-calc-summary,.mx-calc-position-title) :is(small,span) {font-weight:400}
+#mirlex-cabinet2 .mx-accounting-visual .mx-calc-tabs button {font-weight:400}
+#mirlex-cabinet2 .mx-accounting-visual .mx-calc-tabs.mx-pills[aria-label="Подразделы расчёта"] button[aria-pressed=true] {background:#3cb371;border-color:#3cb371;font-weight:400}
+#mirlex-cabinet2 .mx-calc-position-title > span:first-child {color:var(--mx-muted);font-size:13px}
+#mirlex-cabinet2 .mx-calc-summary,#mirlex-cabinet2 .mx-calc-position-title {gap:5px}
+#mirlex-cabinet2 .mx-calc-identity {display:grid;gap:4px;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-calc-category .mx-calc-fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:8px 0}
+#mirlex-cabinet2 .mx-calc-position .mx-calc-fields + .mx-calc-fields {border-top:1px solid var(--mx-line);margin-top:4px}
+#mirlex-cabinet2 .mx-calc-field strong {font-variant-numeric:tabular-nums}
+#mirlex-cabinet2 .mx-calc-rate-history {display:block}
+#mirlex-cabinet2 .mx-calc-rate-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.5fr);gap:8px;align-items:center;padding:7px 8px;border-radius:6px;background:#f2f6f3;font-size:13px}
+#mirlex-cabinet2 .mx-calc-rate-row > :last-child {text-align:right}
+#mirlex-cabinet2 .mx-calc-rate-row > :nth-child(2) {text-align:right}
+#mirlex-cabinet2 .mx-calc-payment .mx-calc-payment-line {margin-top:4px;padding-block:4px;min-height:0}
+#mirlex-cabinet2 .mx-calc-toolbar > a:hover {background:#3cb371;border-color:#3cb371;color:#163627}
+@media(min-width:781px){#mirlex-cabinet2 .mx-calc-payment > .mx-calc-fields {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){#mirlex-cabinet2 .mx-calc-category .mx-calc-fields {grid-template-columns:minmax(0,1fr)}}
+
+#mirlex-cabinet2 .mx-calc-rate-row,#mirlex-cabinet2 .mx-calc-source,#mirlex-cabinet2 .mx-calc-rate-note {text-align:start}
+#mirlex-cabinet2 .mx-calc-rate-note {display:grid;gap:4px}
+#mirlex-cabinet2 .mx-calc-source > :is(span,small,strong) {text-align:start}

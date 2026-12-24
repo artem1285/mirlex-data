@@ -682,6 +682,19 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   const reduced=await state();
   assert.ok(reduced.calculation.feeKopecks!==null,JSON.stringify(reduced.calculation));
   assert.ok(BigInt(reduced.calculation.feeKopecks)<originalFee);
+  await page.reload();await go('calculation');await button('Экосбор').click();
+  const goods=area.locator('.mx-calc-totals > details').first();
+  await goods.locator(':scope > summary').click();
+  const group=goods.locator('.mx-calc-position');
+  await group.locator(':scope > summary').click();
+  const secondaryPosition=group.locator('details.mx-calc-expand').filter({has:page.locator('summary').getByText(/Одеяла.*13\.92\.11\.110/)}).first();
+  await secondaryPosition.locator(':scope > summary').click();
+  const secondaryShare=secondaryPosition.locator('.mx-calc-field').filter({has:page.getByText('Доля вторичного сырья',{exact:true})});
+  await secondaryShare.getByText('20 %',{exact:true}).waitFor();
+  const reduction=secondaryPosition.locator('.mx-calc-field').filter({has:page.getByText('Понижающий коэффициент',{exact:true})});
+  await reduction.getByText('0,8',{exact:true}).waitFor();
+  await reduction.getByRole('link',{name:'ПП № 1901'}).waitFor();
+  await secondaryPosition.getByText('Подтверждение #1',{exact:true}).waitFor();
 
   const recycled=await entry('recycling','13.92.11.110',blanket,'2026-02-04','Акт подтверждения','300',production.id);
   const actId='reviewed-recycling-document';
@@ -718,7 +731,7 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   assert.equal(excess.remainingKopecks,'0');
   assert.equal(excess.forms[0].overpayment.numerator,'125');
   await page.reload();
-  await tab('Платежи');
+  await go('accounting');await tab('Платежи');
   await area.locator('.mx-registry-entry summary').getByText('Оплата П3',{exact:true}).waitFor();
   await area.locator('select[name=payment-status]').selectOption('confirmed');
   await area.locator('.mx-registry-entry summary').getByText('Оплата П3',{exact:true}).waitFor();
@@ -733,6 +746,7 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await area.getByText(/Платежи, внесённые в журнал/).waitFor();
   await area.locator('.mx-calc-payment > summary').click();
   await area.locator('.mx-calc-payment').getByText('Подтверждённые платежи',{exact:true}).waitFor();
+  await area.locator('.mx-calc-payment').getByText('Переплата по отдельным формам',{exact:true}).waitFor();
   await button('Открыть внесённые платежи').click();
   await area.getByRole('heading',{name:'Операции из выбранного источника'}).waitFor();
   assert.equal(await area.locator('article').count(),3);
@@ -1372,8 +1386,8 @@ test('Approved calculation layout: groups, disclosure, rates and payment balance
   const goodsGroup=goods.locator('.mx-calc-position');
   await goodsGroup.locator(':scope > summary').click();
   await goodsGroup.getByText('Номенклатура (2)',{exact:true}).click();
-  await goodsGroup.getByText('Пледы дорожные',{exact:true}).waitFor();
-  await goodsGroup.getByText(blanket,{exact:true}).waitFor();
+  await goodsGroup.locator('.mx-calc-source').getByText('Пледы дорожные',{exact:true}).waitFor();
+  await goodsGroup.locator('.mx-calc-source').getByText(blanket,{exact:true}).waitFor();
   await goods.getByText('Общая масса',{exact:true}).click();
   await goods.getByRole('button',{name:'РОП-Учёт → Журнал',exact:true}).first().waitFor();
   await goods.getByRole('button',{name:'Посмотреть сумму экосбора'}).click();
@@ -1381,13 +1395,18 @@ test('Approved calculation layout: groups, disclosure, rates and payment balance
   await pack.locator(':scope > summary').click();
   await pack.locator('.mx-calc-position > summary').click();
   const group=model.calculation.positions.find(p=>p.groupType!=='product');
+  const norm=pack.locator('.mx-calc-field').filter({has:page.getByText('Норматив утилизации',{exact:true})});
+  await norm.getByText('75 %',{exact:true}).waitFor();
+  await norm.getByRole('link',{name:/451-ФЗ/}).waitFor();
+  await pack.locator('.mx-calc-rate-history > summary').click();
   await pack.getByText('2027 год',{exact:true}).waitFor();
   assert.match(await pack.locator('.mx-calc-current-year').innerText(),new RegExp(String(model.calculationBaseRates[group.group][2026]).replace(/(\d)(?=(\d{3})+$)/g,'$1\\s?')));
   await pack.getByRole('link',{name:'ПП № 1041'}).first().waitFor();
   const payment=area.locator('.mx-calc-payment');
   await payment.locator(':scope > summary').click();
-  await payment.getByText('Платежи, требующие проверки',{exact:true}).waitFor();
-  await payment.getByText(/10,00/).waitFor();
+  await payment.getByText('Платежи, требующие проверки',{exact:true}).click();
+  await payment.getByText('Платёж № 1',{exact:true}).waitFor();
+  await payment.locator('.mx-calc-source').getByText(/10,00/).waitFor();
   await area.locator('.mx-calc-toolbar').getByRole('link',{name:'Скачать Excel'}).waitFor();
   await button('Сохранить версию').waitFor();
   for(const width of [390,777,1366]){
@@ -1505,5 +1524,54 @@ test('Manual acceptance fixes: local validation, compact calendar, catalogue sea
   assert.equal((await call({action:'purge',items:[{id:independent.id,version:independent.version+1}]})).status,200);
   assert.equal((await call({action:'archive',items:[{id:position.id,version:position.version}]})).status,200);
   assert.equal((await call({action:'purge',items:[{id:position.id,version:position.version+1}]})).status,409);
+ }finally{await browser.close();}
+});
+
+test('Calculation 2027: period, full packaging norm, coefficient and Excel download',{timeout:60000},async()=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,button,go}=await open(browser,'ООО Приёмка расчёта 2027',profiles.mixed);
+  await page.locator('#period').selectOption('2027');
+  const model=()=>page.evaluate(async()=>await (await fetch('/api/state?scenario=training&year=2027')).json());
+  await page.waitForFunction(()=>document.querySelector('#period').value==='2027'&&!document.querySelector('#period').disabled);
+  const api=async data=>{
+   const version=(await model()).state.version;
+   const reply=await page.evaluate(async data=>{
+    const response=await fetch('/api/operation?scenario=training&year=2027',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    return {status:response.status,body:await response.json()};
+   },{...data,version});
+   assert.equal(reply.status,200,JSON.stringify(reply.body));
+  };
+  await api({type:'eaeu',code:'',packagingMark:'PET/1',packagingGroup:33,name:'Полиэтилентерефталат',date:'2027-03-01',reference:'Поставка ПЭТ',quantity:'1000'});
+  const data=await model();
+  await page.reload();await go('calculation');
+  if(data.calculation.asOf<'2027-03-01'){
+   assert.equal(data.calculation.feeKopecks,null);
+   await area.getByText(/Запланировано: товары 0 кг, упаковка 1.?000 кг/).waitFor();
+   return;
+  }
+  assert.equal(data.calculation.positions[0].group,33);
+  assert.equal(data.calculation.positions[0].normPercent,100);
+  assert.equal(data.calculation.positions[0].baseRubPerTonne,4965);
+  assert.equal(data.calculation.positions[0].coefficient,2);
+  assert.equal(data.calculation.feeKopecks,'993000');
+  await button('Экосбор').click();
+  const pack=area.locator('.mx-calc-totals > details').nth(1);
+  await pack.locator(':scope > summary').click();
+  const group=pack.locator('.mx-calc-position');
+  await group.locator(':scope > summary').click();
+  await group.getByText('Упаковка из полиэтилентерефталата бесцветная и голубая',{exact:true}).first().waitFor();
+  const norm=group.locator('.mx-calc-field').filter({has:page.getByText('Норматив утилизации',{exact:true})});
+  await norm.getByText('100 %',{exact:true}).waitFor();
+  await norm.getByRole('link',{name:/89-ФЗ/}).waitFor();
+  const coeff=group.locator('.mx-calc-field').filter({has:page.getByText('Повышающий коэффициент',{exact:true})});
+  await coeff.getByText('2',{exact:true}).waitFor();
+  assert.equal(await coeff.getByRole('link',{name:'ПП № 1041'}).getAttribute('href'),data.calculation.positions[0].coefficientBasis.url);
+  assert.equal(await coeff.getByRole('link',{name:'ПП № 1041'}).getAttribute('target'),'_blank');
+  await area.locator('.mx-calc-payment > summary').getByText(/9.930,00/).waitFor();
+  assert.equal(await button('Нормативная база').count(),0);
+  assert.equal(await area.locator('.mx-calc-category input:not([type=hidden])').count(),0);
+  const exported=page.waitForEvent('download');await area.locator('.mx-calc-toolbar').getByRole('link',{name:'Скачать Excel'}).click();
+  assert.match((await exported).suggestedFilename(),/mirlex-calculation-2027\.xlsx/);
  }finally{await browser.close();}
 });

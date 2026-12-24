@@ -121,11 +121,15 @@ function requiredText(kg,percent){
 }
 
 export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],verifiedEvidence,asOf=new Date().toISOString().slice(0,10)}){
- const issues=[],records=[],reports={},reportSources={},releaseQuotes={},releaseReports={},releaseChoices=[],massReleaseReports={},massReleaseChoices=[];
- const fail=(reason,operationId=null)=>issues.push({reason,operationId});
+ const issues=[],plannedIssues=[],records=[],reports={},reportSources={},releaseQuotes={},releaseReports={},releaseChoices=[],massReleaseReports={},massReleaseChoices=[];
+ const planned=entry=>typeof entry.date==='string'&&entry.date.startsWith(year+'-')&&/^\d{4}-\d{2}-\d{2}$/.test(entry.date)&&
+  Number.isFinite(Date.parse(entry.date))&&new Date(entry.date).toISOString().slice(0,10)===entry.date&&entry.date>asOf;
+ const actualIds=new Set(Array.isArray(operations)?operations.filter(entry=>!planned(entry)).map(entry=>entry.id):[]);
+ const plannedIds=new Set(Array.isArray(operations)?operations.filter(entry=>Object.hasOwn(origin,entry.type)&&planned(entry)&&!actualIds.has(entry.id)).map(entry=>entry.id):[]);
+ const fail=(reason,operationId=null)=>(plannedIds.has(operationId)?plannedIssues:issues).push({reason,operationId});
  const operationScope={},massByKind={producedGoodsKg:'0',importedGoodsKg:'0',packagingKg:'0'};
  const empty={profile,records,operationScope,massByKind,record:{grossKg:'0',exportKg:'0'},
-  calculation:{asOf,requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues},
+  calculation:{asOf,requiredKg:0,requiredKgExact:'0',feeKopecks:null,recycledKg:'0',sourceRevision:rates.revision,issues,plannedIssues},
   reports,reportSources,releaseQuotes,releaseReports,releaseChoices,massReleaseReports,massReleaseChoices};
  if(!Object.hasOwn(packagingNorm,year)||!Array.isArray(operations))return empty;
  const classificationById=new Map();
@@ -145,7 +149,9 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  const seenIds=new Set(),recordSource=workingSourceIndex(),lines=[];
  const attachedParents=new Set(operations.map(entry=>entry.packagingParentId).filter(Boolean));
  const goodsScope=new Map();
- for(const entry of operations){
+ // Reserve actual journal references before planned ones. Planned duplicates
+ // remain visible for correction, but must not suppress a valid annual row.
+ for(const entry of [...operations].sort((a,b)=>Number(plannedIds.has(a.id))-Number(plannedIds.has(b.id)))){
   if(!Object.hasOwn(origin,entry.type))continue;
   const review=needsGroup40Reclassification(entry)?
    (entry.ropStatus?{status:entry.packagingGroup?'needs_review':'not_listed'}:null):
@@ -285,7 +291,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const releaseDate=rows[0].releaseDate;
   const massInput={...context,appendix:2,rows,releaseDate};
   const massReport=build741Draft(massInput);
-  if(massReport.status==='BLOCKED')continue;
+  if(massReport.status==='BLOCKED'){for(const row of rows)fail(massReport.reason,row.id);continue;}
   const releaseId=rows[0].id;
   const choice={id:releaseId,reference:rows[0].releaseReference,date:releaseDate};
   const sourceIds=[...new Set(rows.flatMap(row=>row.sourceRefs))];
@@ -294,7 +300,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const input={...context,submissionDate:asOf,massReport,rateData:rates,
    rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,tyreEvidence:row.tyreEvidence,preReleasePaymentRouteVerified:true}))};
   const quote=build1990App2Draft(input);
-  if(quote.status==='BLOCKED'){fail(quote.reason,quote.rowId);continue;}
+  if(quote.status==='BLOCKED'){for(const row of rows)fail(quote.reason,row.id);continue;}
   const kopecks=quote.tables.reduce((sum,t)=>{
    const [rubles,fraction='']=t.summary.payableRub.split('.');
    return sum+BigInt(rubles)*100n+BigInt(fraction.padEnd(2,'0'));
@@ -371,7 +377,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    secondary:secondary?{coefficient:secondary.coefficient,baseKg:secondary.baseKg,share:actual.secondaryShare,
     confirmation:actual.secondaryDocs}:null,
    sourceIds:position.sourceRefs,evidenceIds:approved.sourceIds,year,normPercent:position.normPercent,
-   grossKg:position.grossKg,exportKg:actual.exportKg,normBaseKg:massDetail?.baseKg??null,
+   grossKg:position.grossKg,exportKg:actual.exportKg,normBaseKg:massDetail?.baseKg??(exp?position.grossKg:null),
    priorExportReductionGrams:massDetail?.priorExportReductionGrams??null,feeMassKg:detail.feeBasisKgExact??detail.remainingKgExact??null,
    requiredKg:mass(norm),creditedKg:mass(credit),
    prepaidKg:mass(payment),remainingKg:mass(subtractMoney(subtractMoney(norm,credit),payment)),

@@ -100,7 +100,7 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await navigation.locator('[data-section="calculation"]').click();
   await workspace.getByRole('button',{name:'Экосбор',exact:true}).click();
   await workspace.locator('.mx-calc-payment > summary').click();
-  await workspace.locator('.mx-calc-payment').getByText('Остаток к уплате',{exact:true}).waitFor();
+  await workspace.locator('.mx-calc-payment').getByText('Осталось уплатить',{exact:true}).waitFor();
   await workspace.getByRole('button',{name:'Утилизация',exact:true}).click();
   await navigation.locator('[data-section="reports"]').click();
   const prepare=async(name,card,formId,releaseReference)=>{

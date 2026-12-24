@@ -32,7 +32,7 @@ export async function saveCalculationRevision(database,scope,snapshot,expectedVe
   return result.accepted?{status:201,revision}:{status:409,reason:'STATE_CONFLICT'};
  });
 }
-const fraction=value=>value?value.denominator==='1'?value.numerator:value.numerator+'/'+value.denominator:'';
+const fraction=value=>value==null?'':typeof value==='object'?value.denominator==='1'?value.numerator:value.numerator+'/'+value.denominator:String(value);
 export function calculationWorkbook({year,organization,record,calculation:c,totals,sources}){
  const balance=c.paymentBalance;
  const sourceById=new Map(sources.map(op=>[op.id,op]));

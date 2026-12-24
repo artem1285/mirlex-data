@@ -4,6 +4,7 @@ import {prepareWorkingFee} from './pp1990-working-journal.mjs';
 import {reconcile1990Payments} from './pp1990-payment-balance.mjs';
 import {prepareProtectedReport} from './protected-report-preparation.mjs';
 import {random} from '../staging/stress-fixtures.mjs';
+import {calculationWorkbook} from '../server/calculation-register.mjs';
 
 const organizationId='test-org',year=2026,asOf='2026-12-02';
 const profile={id:organizationId,type:'legal',name:'Организация',legalForm:'ООО',inn:'1234567890',
@@ -35,6 +36,7 @@ test('working origins use different statutory tables and a planned release is ou
  assert.equal(context.calculation.issues.length,0);
  assert.deepEqual(context.reportSources.PP1990_APP2,['f']);
  assert.deepEqual(context.reportSources.PP1990_APP3,['x']);
+ assert.equal(context.calculation.positions.find(p=>p.formId==='APP3_T1').normBaseKg,'1000');
  for(const formId of ['PP1990_APP1','PP1990_APP2','PP1990_APP3','PP750_APP2']){
   const result=await report(context,formId);
   assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);
@@ -269,4 +271,36 @@ test('Previously excluded group 40 rows do not enter a calculation until deliber
  const confirmed=prepare([{...entry,ropStatus:'listed'}]);
  assert.equal(confirmed.massByKind.packagingKg,'1000');
  assert.equal(confirmed.calculation.requiredKgExact,'750');
+});
+
+test('planned supply errors are isolated from the annual calculation until the operation date',()=>{
+ const actual=operation('actual','production','13.92.11.110',goods);
+ const invalid=operation('future','production','99.99.99.999','Не определено','2026-12-20');
+ const duplicate=operation('planned-copy','production',actual.code,actual.name,'2026-12-21',actual.reference);
+ const baseline=prepare([actual]);
+ const checked=prepare([duplicate,invalid,actual]);
+ assert.equal(checked.calculation.feeKopecks,baseline.calculation.feeKopecks);
+ assert.equal(checked.record.grossKg,'1000');
+ assert.deepEqual(checked.calculation.issues,[]);
+ assert.deepEqual(checked.calculation.plannedIssues.map(i=>i.operationId).sort(),['future','planned-copy']);
+ const occurred=prepare([duplicate,invalid,actual],{asOf:'2026-12-22'});
+ assert.equal(occurred.calculation.feeKopecks,null);
+ assert.ok(occurred.calculation.issues.some(issue=>issue.reason==='CLASSIFICATION_REQUIRED'));
+ const reusedId=prepare([actual,{...actual,date:'2026-12-20'}]);
+ assert.equal(reusedId.calculation.feeKopecks,null);
+ assert.ok(reusedId.calculation.issues.some(issue=>issue.reason==='DUPLICATE_OPERATION_LINE'));
+});
+
+test('experiment fee mass is preserved exactly in the calculation workbook',()=>{
+ const source=operation('fractional','nonEaeu','6103490001',experiment,'2026-10-01','ДТ', '1');
+ const model=prepare([source]);
+ const position=model.calculation.positions[0];
+ assert.equal(position.formId,'APP3_T1');
+ assert.equal(position.normBaseKg,'1');
+ assert.equal(position.feeMassKg,'0.3');
+ const bytes=calculationWorkbook({...model,year,organization:profile.name,sources:[source],totals:{}});
+ // Stored ZIP sheets contain the exact decimal string in the fee-mass column.
+ const xml=bytes.toString('utf8');
+ assert.match(xml,/<c r="Q3" t="inlineStr"><is><t xml:space="preserve">0\.3<\/t>/);
+ assert.doesNotMatch(xml,/undefined\/undefined/);
 });

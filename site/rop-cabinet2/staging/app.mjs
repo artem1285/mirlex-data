@@ -4543,30 +4543,39 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  const valid=c.feeKopecks!=null&&c.positions?.length>0&&!c.issues?.length&&!c.evidenceWarning&&!c.moneyRoundingReviewRequired;
  const hasMass=c.feeKopecks!=null&&c.positions?.length>0;
  const ratio=value=>value?Number(value.numerator)/Number(value.denominator):null;
+ const fraction=value=>{
+  if(value!==null&&typeof value==='object')return {numerator:BigInt(value.numerator),denominator:BigInt(value.denominator)};
+  const [whole,decimal='']=String(value).split('.');
+  return {numerator:BigInt(whole+decimal),denominator:10n**BigInt(decimal.length)};
+ };
  const exactRatio=value=>{
-  if(!value)return '—';
-  const n=BigInt(value.numerator),d=BigInt(value.denominator);
+  if(value==null)return '—';
+  let {numerator:n,denominator:d}=fraction(value);
+  let a=n<0n?-n:n,b=d;while(b){[a,b]=[b,a%b]}if(a){n/=a;d/=a;}
   const sign=n<0n?'−':'',abs=n<0n?-n:n;
   let remainder=abs%d,digits='';
   while(remainder&&digits.length<20){remainder*=10n;digits+=String(remainder/d);remainder%=d;}
-  return remainder?value.numerator+'/'+value.denominator:sign+numbers.format(abs/d)+(digits?','+digits:'');
+  return remainder?String(n)+'/'+String(d):sign+numbers.format(abs/d)+(digits?','+digits:'');
  };
- const mass=value=>value==null?'—':typeof value==='object'?exactRatio(value)+' кг':kg(value);
+ const mass=value=>value==null?'—':exactRatio(value)+' кг';
  const fee=value=>value==null?'—':exactPaymentRubles(BigInt(value));
  const exactFee=value=>{
   if(!value)return '—';
   const n=BigInt(value.numerator),d=BigInt(value.denominator);
   return fee((n*2n+d)/(2n*d));
  };
+ const legalLink=basis=>{const anchor=link(basis.label,basis.url);anchor.target='_blank';anchor.rel='noopener noreferrer';return anchor;};
  const detail=(label,value,basis)=>styled('div','mx-calc-field'+(['Учтено утилизации','Подтверждённые платежи'].includes(label)?' mx-calc-credit':''),null,node('small',label),node('strong',value),
-  ...(basis?[node('small',null,link(basis.label,basis.url))]:[]));
+  ...(basis?[node('small',null,legalLink(basis))]:[]));
+ const fields=(...items)=>styled('div','mx-calc-fields',null,...items);
+ const normDetail=p=>detail('Норматив утилизации',p.normPercent+' %',p.normBasis);
  const route=form=>form.startsWith('APP3_')?'ПП № 750 · годовой расчёт':'Общий порядок РОП · ПП № 1990';
  const origin={production_rf:'Производство в России',import_eaeu:'Импорт из ЕАЭС',import_non_eaeu:'Импорт вне ЕАЭС'};
  const balance=c.paymentBalance;
  const operations=new Map(current.state.operations.map(op=>[op.id,op]));
  const confirmed=balance?.status==='RECONCILED'?balance.forms.reduce((sum,item)=>sum+BigInt(item.paidKopecks),0n):null;
  const head=styled('div','mx-calc-heading',null,node('h2','РОП-Расчёт'));
- const content=[head,node('p','MIRLEX автоматически рассчитывает обязательства по утилизации и экологическому сбору на основании данных РОП-Учёта. Здесь можно проверить результаты, нормативные основания и остаток обязательств. Повторный ввод данных не требуется.'),
+ const content=[head,node('p','Расчёт по сохранённым операциям РОП-Учёта. Данные на '+c.asOf.split('-').reverse().join('.')+'.'),
   pills('Подразделы расчёта',['Утилизация','Экосбор'],calcSection,value=>{calcSection=value;})];
  content[2].classList.add('mx-calc-tabs');
  if(c.moneyRoundingReviewRequired)content.push(node('p','Округление суммы требует проверки перед выпуском формы.'));
@@ -4582,7 +4591,8 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  };
  const reasons=new Set([c.evidenceWarning,c.reportWarning,...(c.issues??[]).map(issue=>issue.reason)].filter(Boolean));
  const planned=plannedSupplyNotice();
- if(reasons.size||planned.length||!hasMass){
+ const plannedIssues=c.plannedIssues??[];
+ if(reasons.size||planned.length||plannedIssues.length||!hasMass){
   const review=styled('article','mx-card mx-calc-review',null,node('h3','Данные расчёта'));
   if(!hasMass)review.append(node('p','Нет завершённого расчёта по активным операциям журнала.'));
   for(const reason of reasons){
@@ -4591,6 +4601,11 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
    if(sources.length)review.append(button('Открыть операции с замечанием',()=>openJournalSources(sources)));
   }
   review.append(...planned);
+  for(const reason of new Set(plannedIssues.map(issue=>issue.reason))){
+   const sourceIds=plannedIssues.filter(issue=>issue.reason===reason&&operations.has(issue.operationId)).map(issue=>issue.operationId);
+   review.append(node('p','Запланированные операции: '+(messages[reason]??'Требуется проверка ('+reason+').')));
+   if(sourceIds.length)review.append(button('Уточнить запланированные операции',()=>openJournalSources(sourceIds)));
+  }
   content.push(review);
  }
  const toolbar=styled('div','mx-pills mx-calc-toolbar',null,button('Перейти к отчётности',()=>{reportSection='Формы';navigate('reports');}));
@@ -4606,7 +4621,6 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  }
  const positions=c.positions??[];
  const eco=calcSection==='Экосбор';
- const fraction=value=>typeof value==='object'?{numerator:BigInt(value.numerator),denominator:BigInt(value.denominator)}:{numerator:BigInt(value),denominator:1n};
  const sum=(rows,get)=>{
   let n=0n,d=1n;
   for(const row of rows){
@@ -4632,7 +4646,13 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
   return box;
  };
  const ids=rows=>[...new Set(rows.flatMap(p=>p.sourceIds))].filter(id=>operations.has(id));
- const evidence=rows=>[...new Set(rows.flatMap(p=>p.evidenceIds??[]))].filter(id=>operations.has(id));
+ const evidence=rows=>{
+  const sources=new Set(ids(rows));
+  return [...new Set(rows.flatMap(p=>p.evidenceIds??[]))].filter(id=>{
+   const op=operations.get(id);
+   return op&&!op.archived&&sources.has(op.sourceOperationId)&&['recycling','export','secondary'].includes(op.type);
+  });
+ };
  const groups=rows=>{
   const map=new Map();
   for(const p of rows){const items=map.get(p.group)??[];items.push(p);map.set(p.group,items);}
@@ -4641,62 +4661,66 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  const grossField=(rows,key,label,section)=>{
   const originIds=ids(rows),exportIds=Object.entries(current.verifiedExports??{}).filter(([,v])=>originIds.includes(v.sourceOperationId)).map(([id])=>id);
   return collapsible('mx-calc-expand',detail(label,mass(total(rows,key))),
-   source('РОП-Учёт → '+section,key==='exportKg'?exportIds:originIds,
+   source(section==='Журнал'?'РОП-Учёт → Журнал':'РОП-Учёт → Журнал · '+section,key==='exportKg'?exportIds:originIds,
     key==='exportKg'?[node('small','В расчёте учитывается подтверждённый вывоз.')]:[]));
  };
  const rateHistory=p=>{
   const rates=current.calculationBaseRates?.[p.group];
   if(!rates)return node('span');
-  return styled('div','mx-calc-rate-history',null,node('strong','Базовые ставки по годам'),
+  return collapsible('mx-calc-expand mx-calc-rate-history',node('span','Базовые ставки по годам'),
    ...Object.entries(rates).map(([year,rate])=>{
     const previous=rates[Number(year)-1];
-    return styled('div','mx-calc-source'+(Number(year)===current.year?' mx-calc-current-year':''),null,
-     styled('div','mx-line',null,node('strong',year+' год'),...(previous?[node('small',numbers.format(Math.round((rate/previous-1)*1000)/10)+'%')]:[])),
-     node('strong',numbers.format(rate)+' руб./т'));
-   }),node('small','Изменение базовой ставки к предыдущему году.'),link(p.rateBasis.label,p.rateBasis.url));
+    return styled('div','mx-calc-rate-row'+(Number(year)===current.year?' mx-calc-current-year':''),null,
+     node('span',year+' год'),node('span',numbers.format(rate)+' руб./т'),
+     node('small',previous?numbers.format(Math.round((rate/previous-1)*1000)/10)+'%':'—'));
+   }),styled('div','mx-calc-rate-note',null,node('small','Изменение базовой ставки к предыдущему году.'),legalLink(p.rateBasis)));
  };
  const positionFields=p=>{
   const secondary=p.secondary;
-  const fields=[
-   ...(!eco?[detail('Масса для расчёта',mass(p.normBaseKg)),
-    detail('Норматив утилизации',p.normPercent+' %',p.normBasis),
-    detail('Необходимо утилизировать',mass(p.requiredKg)),detail('Учтено утилизации',mass(p.creditedKg))]:[]),
+  const normative=fields(
+   detail('Масса для расчёта',mass(p.normBaseKg)),normDetail(p),
+   detail('Необходимо утилизировать',mass(p.requiredKg)),detail('Учтено утилизации',mass(p.creditedKg)),
    ...(p.formId.startsWith('APP3_')?[detail('Масса с уплаченным экосбором',mass(p.prepaidKg))]:[]),
    ...(p.priorExportReductionGrams&&p.priorExportReductionGrams!=='0'?[detail('Зачтённый вывоз прошлых лет',mass({numerator:p.priorExportReductionGrams,denominator:'1000'}))]:[]),
-   ...(secondary?[detail('Доля вторичного сырья',secondary.share),
+   ...(secondary?[detail('Доля вторичного сырья',secondary.share==null?'—':exactRatio({numerator:String(fraction(secondary.share).numerator*100n),denominator:String(fraction(secondary.share).denominator)})+' %'),
     detail('Понижающий коэффициент',exactRatio(secondary.coefficient),{label:'ПП № 1901',url:'https://rpn.gov.ru/upload/iblock/5a6/eib6fdisma6out2u9pyujtm52stqo5ye/Postanovlenie-Pravitelstva-RF-ot-26.12.2024-N-1901-Ob-utve.pdf'}),
     detail('Подтверждение производства',secondary.confirmation,{label:'ПП № 1991',url:'https://www.consultant.ru/document/cons_doc_LAW_495351/89e999b92eebdeae977f3dcc1f1678541d060e91/'}),
-    detail('Масса без норматива',mass(secondary.baseKg))]:[])];
-  if(eco)fields.push(
+    detail('Масса продукции для понижения норматива',mass(secondary.baseKg))]:[]));
+  const result=[
+   styled('div','mx-calc-identity',null,node('small','Наименование по перечню ПП № 2414'),node('span',p.name),
+    node('small',[p.materialName,p.code,origin[p.origin]].filter(Boolean).join(' · '))),
+   normative];
+  if(eco)result.push(fields(
    detail('Неутилизированная масса',mass(p.remainingKg)),
-   ...(p.feeMassKg?[detail('Масса для уплаты экосбора',mass(p.feeMassKg))]:[]),
-   detail('Ставка экологического сбора',numbers.format(p.baseRubPerTonne*p.coefficient)+' руб./т'),
-   styled('div','mx-calc-source',null,detail('Базовая ставка',numbers.format(p.baseRubPerTonne)+' руб./т',p.rateBasis),
-    detail('Коэффициент',numbers.format(p.coefficient),p.coefficientBasis),
-    node('small','Учитывает сложность извлечения отходов, возможность их утилизации, изменение свойств материалов и востребованность вторичного сырья.'),
+   detail('Масса для уплаты экосбора',mass(p.feeMassKg)),
+   detail('Базовая ставка',numbers.format(p.baseRubPerTonne)+' руб./т',p.rateBasis),
+   detail(p.coefficient>1?'Повышающий коэффициент':'Коэффициент',exactRatio(p.coefficient),p.coefficientBasis),
+   detail('Ставка экологического сбора',exactRatio({numerator:String(BigInt(p.baseRubPerTonne)*fraction(p.coefficient).numerator),denominator:String(fraction(p.coefficient).denominator)})+' руб./т'),
+   detail('Начислено экосбора',valid?exactFee(p.accrued):'—'),
+   ...(p.deduction?[detail('Вычет расходов на гарантию или поручительство',valid?exactFee(p.deduction):'—'),detail('После вычета',valid?exactFee(p.feeAfterDeduction):'—')]:[])),
+   collapsible('mx-calc-expand',node('span','Основание ставки и коэффициента'),
+    node('p','Коэффициент учитывает сложность извлечения отходов, возможность их утилизации, изменение свойств материалов и востребованность вторичного сырья.'),
     ...(p.coefficientRule?[detail('Основание коэффициента для группы № 5',p.coefficientRule.explanation,p.coefficientRule)]:[]),
-    detail('Редакция ставок',p.rateRevision.split('-').reverse().join('.'))),
-   detail('Начислено экосбора',exactFee(p.accrued)),
-   ...(p.deduction?[detail('Вычет расходов на гарантию или поручительство',exactFee(p.deduction)),detail('После вычета',exactFee(p.feeAfterDeduction))]:[]));
-  fields.push(detail('Порядок расчёта',route(p.formId)));
-  return fields;
+    detail('Редакция ставок',p.rateRevision.split('-').reverse().join('.'))));
+  result.push(detail('Порядок расчёта',route(p.formId)));
+  return result;
  };
  const groupCard=rows=>{
   const p=rows[0],norms=[...new Set(rows.map(r=>r.normPercent))],sourceIds=ids(rows),proof=evidence(rows);
-  const title=styled('div','mx-calc-position-title',null,node('strong','Группа № '+p.group),node('span',p.groupName),
+  const title=styled('div','mx-calc-position-title',null,node('span','Группа № '+p.group),node('span',p.groupName),
    eco?detail('Начислено экосбора',valid?exactFee(accrued(rows)):'—'):
     node('small','Норматив утилизации — '+norms.join(' / ')+' %'),
    ...(!eco?[node('small','Осталось: '+mass(total(rows,'remainingKg')))]:[]));
   const result=collapsible('mx-card mx-calc-position',title);
   if(rows.length===1)result.append(...positionFields(p));
   else{
-   result.append(detail('Масса для расчёта',mass(total(rows,'normBaseKg'))),detail('Необходимо утилизировать',mass(total(rows,'requiredKg'))),detail('Учтено утилизации',mass(total(rows,'creditedKg'))));
-   for(const item of rows)result.append(collapsible('mx-calc-expand',node('strong',item.name+' · '+origin[item.origin]+' · '+item.code),...positionFields(item)));
+   result.append(fields(detail('Масса для расчёта',mass(total(rows,'normBaseKg'))),detail('Необходимо утилизировать',mass(total(rows,'requiredKg'))),detail('Учтено утилизации',mass(total(rows,'creditedKg')))));
+   for(const item of rows)result.append(collapsible('mx-calc-expand',node('span',item.name+' · '+origin[item.origin]+' · '+item.code),...positionFields(item)));
   }
   if(!eco){
    const related=proof.filter(id=>operations.get(id).type==='recycling'&&sourceIds.includes(operations.get(id).sourceOperationId));
    if(related.length)result.append(collapsible('mx-calc-expand',node('strong','Подтверждения утилизации'),
-    ...related.map(id=>source('РОП-Учёт → Утилизация',[id],[node('strong',operations.get(id).reference)]))));
+    ...related.map(id=>source('РОП-Учёт → Журнал · Утилизация',[id],[node('strong',operations.get(id).reference)]))));
   }
   const nomenclature=new Map();
   for(const id of sourceIds){
@@ -4705,21 +4729,15 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
   }
   if(nomenclature.size)result.append(collapsible('mx-calc-expand',node('strong','Номенклатура ('+nomenclature.size+')'),
    ...[...nomenclature.values()].map(({op,ids,kg:quantity})=>source('РОП-Учёт → Журнал',ids,[node('strong',op.name),node('small',op.packagingMark||op.code),detail('Масса по журналу',mass(String(quantity)))]))));
-  if(sourceIds.length)result.append(...sourceIds.map(id=>node('small',operations.get(id).reference)),
-   button('Открыть исходные операции',()=>openJournalSources(sourceIds)));
+  if(sourceIds.length)result.append(button('Открыть исходные операции',()=>openJournalSources(sourceIds)));
   if(proof.length)result.append(button('Открыть подтверждения расчёта',()=>openJournalSources(proof)));
   if(eco)result.append(rateHistory(p));
   else result.append(detail('Осталось утилизировать',mass(total(rows,'remainingKg'))));
   return result;
  };
  const kinds=[['Товары',positions.filter(p=>p.groupType==='product')],['Упаковка',positions.filter(p=>p.groupType!=='product')]];
- if(calcSection==='Нормативная база'){
-  const distinct=groups(positions);
-  content.push(styled('section','mx-card mx-calc-register',null,node('h3','Нормативная база'),
-   ...distinct.map(rows=>{const p=rows[0];return collapsible('mx-calc-expand',node('strong','Группа № '+p.group+' · '+p.groupName),
-    detail('Норматив утилизации',p.normPercent+' %',p.normBasis),rateHistory(p),detail('Коэффициент',numbers.format(p.coefficient),p.coefficientBasis));})));
- }else{
-  if(eco)content.push(node('p','Расчёт экологического сбора по товарам и упаковке с учётом выполненной утилизации. Сведения об уплате поступают из РОП-Учёта.'),node('small','Начисления по группам показаны до зачётов по формам. Итог к уплате — в сверке платежей.'));
+ {
+  if(eco)content.push(node('small','Начисления по группам до зачётов по формам. Итог к уплате — в сверке платежей.'));
   const cards=kinds.map(([label,rows])=>{
    const required=total(rows,'requiredKg'),credited=total(rows,'creditedKg'),remaining=total(rows,'remainingKg');
    const shown=value=>hasMass?mass(value):'—';
@@ -4728,9 +4746,9 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
     ...(eco?[node('small','Групп РОП: '+groups(rows).length)]:hasMass?[bar('Выполнено',ratio(credited),ratio(required))]:[])));
    if(!eco)section.append(grossField(rows,'grossKg','Общая масса','Журнал'),grossField(rows,'exportKg','Вывезено из России','Экспорт'),
     collapsible('mx-calc-expand',detail('Масса для расчёта РОП',shown(total(rows,'normBaseKg'))),node('small','Масса для норматива из действующего расчёта с учётом подтверждённых исключений.')));
-   if(eco)section.append(detail('Необходимо утилизировать',shown(required)),detail('Учтено утилизации',shown(credited)),detail('Неутилизированная масса',shown(remaining)));
+   if(eco)section.append(fields(detail('Необходимо утилизировать',shown(required)),detail('Учтено утилизации',shown(credited)),detail('Неутилизированная масса',shown(remaining))));
    section.append(styled('div','mx-calc-register',null,node('h3','Расчёт по группам'),...groups(rows).map(groupCard)));
-   if(!eco)section.append(detail('Всего необходимо утилизировать',shown(required)),detail('Учтено утилизации',shown(credited)),
+   if(!eco)section.append(fields(detail('Всего необходимо утилизировать',shown(required)),detail('Учтено утилизации',shown(credited))),
     button('Посмотреть сумму экосбора',()=>{calcSection='Экосбор';render();}));
    return section;
   });
@@ -4742,15 +4760,18 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
    const confirmedRows=payments.filter(op=>approved.has(op.id));
    const balanceValue=valid&&balance?.status==='RECONCILED'?fee(balance.remainingKopecks):'—';
    const gross=valid?exactFee(accrued(positions)):'—';
+   const covered=valid&&balance?.status==='RECONCILED'?BigInt(c.feeKopecks)-BigInt(balance.remainingKopecks):null;
+   const overpayment=balance?.status==='RECONCILED'?sum(balance.forms,item=>item.overpayment):null;
    const paymentCard=collapsible('mx-card mx-calc-category mx-calc-payment',styled('div','mx-calc-summary',null,node('strong','Расчёты по экологическому сбору'),
     detail('Осталось уплатить',balanceValue),
-    ...(valid&&confirmed!=null?[bar('Оплачено',Number(confirmed),Number(c.feeKopecks))]:[])),
+    ...(covered!=null?[bar('Оплачено по формам',Number(covered),Number(c.feeKopecks))]:[])),
     ...kinds.map(([label,rows])=>styled('div','mx-calc-payment-line mx-line',null,node('span',label),node('strong',valid?exactFee(accrued(rows)):'—'))),
-    detail('Всего начислено',gross),detail('Экосбор к уплате до сверки платежей',valid?fee(c.feeKopecks):'—'),
+    fields(detail('Всего начислено',gross),detail('Экосбор к уплате до сверки платежей',valid?fee(c.feeKopecks):'—')),
     collapsible('mx-calc-expand',detail('Подтверждённые платежи',confirmed==null?'—':fee(confirmed)),
-     ...confirmedRows.map(op=>source('РОП-Учёт → Платежи',[op.id],[node('strong',op.reference),node('small',op.date.split('-').reverse().join('.')+' · Отчётный период: '+current.year),node('strong',fee(paymentKopecks(op.quantity)))]))),
-    styled('div','mx-calc-payment-line mx-line',null,node('span','Платежи, требующие проверки'),node('strong',fee(pending.reduce((value,op)=>value+paymentKopecks(op.quantity),0n)))),
-    detail('Остаток к уплате',balanceValue));
+     ...confirmedRows.map(op=>source('РОП-Учёт → Журнал · Платежи',[op.id],[node('strong',op.reference),node('small',op.date.split('-').reverse().join('.')+' · Отчётный период: '+current.year),node('strong',fee(paymentKopecks(op.quantity)))]))),
+    collapsible('mx-calc-expand',detail('Платежи, требующие проверки',fee(pending.reduce((value,op)=>value+paymentKopecks(op.quantity),0n))),
+     ...pending.map(op=>source('РОП-Учёт → Журнал · Платежи',[op.id],[node('span',op.reference),node('small',op.date.split('-').reverse().join('.')),node('span',fee(paymentKopecks(op.quantity)))]))),
+    ...(overpayment&&BigInt(overpayment.numerator)!==0n?[detail('Переплата по отдельным формам',exactFee(overpayment))]:[]));
    content.push(paymentCard);
   }
  }
