@@ -14,7 +14,11 @@ export function checkAct762Accounting({act,accounting,sourceIds}){
      contract.date!==act.contractDate||contract.executorInn!==act.executorInn||contract.customerInn!==act.customerInn||
      contract.periodCovered!==true)throw Error('ACT_CONTRACT_EVIDENCE');
  }
- const expected=new Map(act.sites.flatMap(site=>site.rows.map(row=>[row.id,{row,site}])));
+ const allRows=act.sites.flatMap(site=>site.rows.map(row=>[row.id,{row,site}]));
+ // This exported check must reject ambiguous IDs even if structural validation was bypassed.
+ if(allRows.some(([id])=>!text(id))||new Set(allRows.map(([id])=>id)).size!==allRows.length)
+  throw Error('ACT_ACCOUNTING_DUPLICATE_ROW_ID');
+ const expected=new Map(allRows);
  if(accounting.rows.length!==expected.size)throw Error('ACT_ACCOUNTING_COVERAGE');
  const used=new Set();
  const consumed=new Map();

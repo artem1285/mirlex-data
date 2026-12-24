@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {verify1991ReplacementSnapshot as check} from './pp1991-replacement-snapshot.mjs';
+const c=(claimId,grams='40')=>({organizationId:'org',year:2026,procedure:'ROP_SECONDARY',claimId,decisionId:'d',revisionId:'r',sourceId:'s',lineId:'1',grams,evidenceVerified:true});
+const a=c('a'),b=c('b','30');
+const base={organizationId:'org',year:2026,procedure:'ROP_SECONDARY',decisionId:'d',revisionId:'r',activeClaims:[a,b],replacedClaims:[a],otherClaims:[b]};
+test('complete partition accepted only as staging',()=>{const r=check(base);assert.equal(r.status,'STAGING');assert.equal(r.requiresPersistentTransaction,true);});
+test('fabricated release blocked',()=>assert.equal(check({...base,replacedClaims:[c('fake')]}).reason,'CLAIM_NOT_ACTIVE'));
+test('omitted live claim blocked',()=>assert.equal(check({...base,otherClaims:[]}).reason,'UNACCOUNTED_ACTIVE_CLAIM'));
+test('modified released mass blocked',()=>assert.equal(check({...base,replacedClaims:[c('a','41')]}).reason,'CLAIM_SNAPSHOT_MISMATCH'));
+test('duplicate active claim blocked',()=>assert.equal(check({...base,activeClaims:[a,a]}).reason,'DUPLICATE_ACTIVE_CLAIM'));
+test('partition overlap blocked',()=>assert.equal(check({...base,otherClaims:[a,b]}).reason,'DUPLICATE_PARTITION_CLAIM'));
+test('foreign decision cannot be released',()=>assert.equal(check({...base,replacedClaims:[{...a,decisionId:'else'}]}).reason,'REPLACEMENT_DECISION_MISMATCH'));
+test('foreign organization blocked',()=>assert.equal(check({...base,activeClaims:[{...a,organizationId:'else'},b]}).reason,'UNVERIFIED_ACTIVE_CLAIM'));
+test('different procedure retained in other claims',()=>{const x={...b,procedure:'MANDATORY_SHARE'};assert.equal(check({...base,activeClaims:[a,x],otherClaims:[x]}).status,'STAGING')});
+test('large integer mass exact',()=>{const x=c('a','999999999999999999999999');assert.equal(check({...base,activeClaims:[x],replacedClaims:[x],otherClaims:[]}).status,'STAGING')});

@@ -452,7 +452,21 @@ def parse_import_table(table):
         ):
             material = vals[0]
             marking = vals[1]
-            numeric = vals[2]
+            # A <br> inside the code cell separates a range from the aliases
+            # on the preceding line. Preserve it until after tokenization.
+            code_lines = cells[2].get_text("\n", strip=True).splitlines()
+            numeric = "; ".join(clean(line) for line in code_lines if clean(line))
+            codes = []
+            ranges = []
+            for part in re.split(r"\s+или\s+|[,;]", numeric, flags=re.I):
+                part = clean(part)
+                code_range = parse_code_range(part)
+                if code_range:
+                    ranges.append(code_range)
+                elif re.fullmatch(r"[0-9]{1,2}", part):
+                    codes.append(part)
+                else:
+                    raise RuntimeError(f"Группа {group}, {material}: неизвестный код {part!r}")
 
             item = {
                 "section": 3,
@@ -461,35 +475,12 @@ def parse_import_table(table):
                 "name": material,
                 "material": material,
                 "markings": split_or(marking),
-                "packagingCodes": [],
-                "packagingRanges": [],
+                "packagingMarkingText": marking,
+                "packagingCodes": list(dict.fromkeys(codes)),
+                "packagingRanges": ranges,
+                "packagingCodeText": numeric,
                 "rowFootnotes": [10, 11],
             }
-
-            for part in re.split(
-                r"\s+или\s+|[,;]",
-                clean(numeric),
-                flags=re.I,
-            ):
-                part = clean(part)
-
-                if not part:
-                    continue
-
-                code_range = parse_code_range(part)
-
-                if code_range:
-                    item["packagingRanges"].append(code_range)
-
-                elif re.fullmatch(r"\d{1,2}", part):
-                    item["packagingCodes"].append(
-                        str(int(part))
-                    )
-
-            item["packagingCodes"] = sorted(
-                set(item["packagingCodes"]),
-                key=lambda x: int(x),
-            )
 
             out.append(item)
             last = item
@@ -500,6 +491,7 @@ def parse_import_table(table):
 
             if code_range:
                 last["packagingRanges"].append(code_range)
+                last["packagingCodeText"] += "; " + all_text
 
     return out
 
@@ -760,6 +752,22 @@ def self_test(data):
         errors.append(
             "70 / группа 50 не пройден"
         )
+
+    imported = [row for row in data if row["section"] == 3]
+    required_aliases = {group: number for group, number in
+                        ((33, 1), (34, 1), (35, 2), (36, 3), (37, 4), (38, 5), (39, 6), (40, 7))}
+    for group, number in required_aliases.items():
+        if not any(row["group"] == group and {str(number), f"{number:02d}"}
+                   <= set(row.get("packagingCodes", [])) for row in imported):
+            errors.append(f"Группа {group}: утрачены нормативные варианты записи кода")
+    if len(imported) != 41:
+        errors.append("Ожидалась 41 позиция раздела III; проверьте редакцию источника")
+    group_40 = [row for row in imported if row["group"] == 40]
+    if (len(group_40) != 1
+        or group_40[0]["name"] != "Другие виды пластмассы"
+        or set(group_40[0].get("markings", [])) != {"O", "OTHER"}
+        or [8, 19] not in group_40[0].get("packagingRanges", [])):
+        errors.append("Группа 40: не пройдена проверка материала, обозначений или диапазона 8–19")
 
     h6301 = tn_candidates(
         data,

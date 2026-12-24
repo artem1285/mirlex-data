@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {previewExport1486Recalculation as preview} from './export1486-recalculation.mjs';
+const base={organizationId:'org',year:2026,previousRevision:'r1',currentRevision:'r2'};
+const row=(grams,extra={})=>({organizationId:'org',year:2026,lotId:'lot',documentType:'DT',documentNumber:'123',documentLine:'1',grams,evidenceVerified:true,...extra});
+test('exact signed delta',()=>{const r=preview({...base,previousRows:[row('999999999999999999999999')],currentRows:[row('1')]});assert.equal(r.deltaGrams,'-999999999999999999999998');assert.equal(r.changes[0].kind,'CHANGED');});
+test('added and removed rows',()=>{const r=preview({...base,previousRows:[row('10')],currentRows:[row('5',{documentLine:'2'})]});assert.deepEqual(r.changes.map(x=>x.kind),['REMOVED','ADDED']);assert.equal(r.deltaGrams,'-5');});
+test('unchanged revision data',()=>assert.deepEqual(preview({...base,previousRows:[row('10')],currentRows:[row('10')]}).changes,[]));
+test('duplicate evidence blocked',()=>assert.equal(preview({...base,previousRows:[row('1'),row('2')],currentRows:[]}).reason,'DUPLICATE_ROW'));
+test('foreign organization blocked',()=>assert.equal(preview({...base,previousRows:[],currentRows:[row('1',{organizationId:'other'})]}).reason,'UNVERIFIED_ROW'));
+test('unverified evidence blocked',()=>assert.equal(preview({...base,previousRows:[],currentRows:[row('1',{evidenceVerified:false})]}).reason,'UNVERIFIED_ROW'));
+test('malformed mass blocked',()=>assert.equal(preview({...base,previousRows:[],currentRows:[row('1.5')]}).reason,'UNVERIFIED_ROW'));
+test('same revision ID blocked',()=>assert.equal(preview({...base,currentRevision:'r1',previousRows:[],currentRows:[]}).reason,'INVALID_CONTEXT'));
