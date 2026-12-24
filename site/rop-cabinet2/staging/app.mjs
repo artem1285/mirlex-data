@@ -1042,6 +1042,7 @@ function contractDocuments(){
    })));
   const controls=snapshot.archived?[documentRegistryIcon('Восстановить договор','restore',()=>archiveContract(entry,true))]:[
    documentRegistryIcon('Изменить договор','pencil',()=>editor.replaceChildren(formFor(entry))),documentRegistryIcon('Архивировать договор','trash',()=>archiveContract(entry))];
+  if(snapshot.archived)return compactRegistryCard('mx-doc-contract-card',null,details,controls);
   return styled('article','mx-card mx-doc-contract-card',null,details,styled('div','mx-doc-card-actions',null,...controls));
  }
  function draw(){
@@ -1055,7 +1056,7 @@ function contractDocuments(){
  const add=button('Добавить договор',()=>editor.replaceChildren(formFor()));add.className='mx-doc-add-contract';add.setAttribute('aria-label','Добавить договор');
  return styled('section','mx-card mx-document-contracts',null,node('h4','Договоры'),
   node('p','Ведите сведения о заключённых договорах и используйте их при заполнении связанных операций.'),
-  add,...(active.length?[query]:[]),editor,list,...(archived.length?[styled('details','mx-doc-archive',null,node('summary','Архив договоров ('+archived.length+')'),archiveList)]:[]));
+  add,...(active.length?[query]:[]),editor,list,...(archived.length?[styled('details','mx-doc-archive mx-nom-archive',null,compactArchiveSummary('Архив договоров ('+archived.length+')'),archiveList)]:[]));
 }
 
 function actMassMicros(text){
@@ -1745,6 +1746,23 @@ function documentRegistryIcon(label,kind,action){
  const control=button(label,action);control.className='mx-doc-icon-action';
  return registryIcon(control,kind,label);
 }
+// The approved nomenclature card is the common registry layout.
+function compactRegistryCard(classes,check,details,actions){
+ const controls=styled('div','mx-pills mx-nom-card-actions '+(classes.includes('mx-registry-entry')?'mx-registry-actions':''),null,...actions);
+ if(!check)check=styled('span','mx-registry-no-choice');
+ return styled('article','mx-card mx-compact-registry-card '+classes,null,check,details,controls);
+}
+function compactRegistrySelection(target,rows,selected,redraw,label,actions,emptyAction){
+ const matches=rows.filter(item=>selected.has(item.id));
+ const all=node('input');all.type='checkbox';all.disabled=!rows.length;
+ all.checked=rows.length>0&&matches.length===rows.length;
+ all.indeterminate=matches.length>0&&matches.length<rows.length;
+ all.addEventListener('change',()=>{for(const item of rows)if(all.checked)selected.add(item.id);else selected.delete(item.id);redraw();});
+ target.classList.add('mx-nom-selection');
+ target.replaceChildren(node('label',null,all,label),node('span','Выбрано: '+matches.length),
+  ...(matches.length?[...actions(matches),button('Снять выбор',()=>{for(const item of rows)selected.delete(item.id);redraw();})]:rows.length&&emptyAction?[emptyAction]:[]));
+}
+function compactArchiveSummary(label){return node('summary',null,journalReferenceIcon('archive'),node('span',label));}
 // Shared confirmation: preserve each register's own mutation and revision checks.
 function registryConfirm(action,message){
  const restoring=action==='restore',permanent=action==='purge'||action==='clear'||action==='hide-archived';
@@ -2031,9 +2049,11 @@ function primaryDocuments(){
   const matches=visible.filter(item=>selected.has(item.id));
   pickAll.checked=visible.length>0&&matches.length===visible.length;pickAll.indeterminate=matches.length>0&&matches.length<visible.length;pickAll.disabled=!visible.length;
   actions.replaceChildren(node('span','Выбрано: '+matches.length),...(matches.length?[button('Редактировать выбранные',()=>editMetadata(matches)),button('Удалить выбранные',()=>confirmChange('archive',matches)),button('Снять выбор',()=>{selected.clear();draw();}),...matches.map(item=>link('Скачать '+item.title,fileUrl(item)))]:[]));
-  const archivedMatches=archived.filter(item=>archiveSelected.has(item.id)),all=node('input');all.type='checkbox';all.checked=archived.length>0&&archivedMatches.length===archived.length;all.indeterminate=archivedMatches.length>0&&archivedMatches.length<archived.length;
-  all.addEventListener('change',()=>{for(const item of archived)if(all.checked)archiveSelected.add(item.id);else archiveSelected.delete(item.id);draw();});
-  archiveActions.replaceChildren(node('label',null,all,'Выбрать все архивные документы'),node('span','Выбрано: '+archivedMatches.length),...(archivedMatches.length?[button('Восстановить выбранные',()=>confirmChange('restore',archivedMatches)),button('Убрать выбранные из архива',()=>confirmChange('clear',archivedMatches)),button('Снять выбор',()=>{archiveSelected.clear();draw();})]:archived.length?[button('Очистить архив',()=>confirmChange('clear',archived))]:[]));
+  compactRegistrySelection(archiveActions,archived,archiveSelected,draw,'Выбрать все архивные документы',matches=>{
+   const restore=button('Восстановить выбранные',()=>confirmChange('restore',matches));restore.classList.add('mx-nom-restore');
+   const remove=button('Убрать выбранные из архива',()=>confirmChange('clear',matches));remove.classList.add('mx-nom-remove');
+   return [restore,remove];
+  },button('Очистить архив',()=>confirmChange('clear',archived)));
  }
  function card(item){
   const set=item.archived?archiveSelected:selected,check=node('input');check.type='checkbox';check.checked=set.has(item.id);
@@ -2059,6 +2079,7 @@ function primaryDocuments(){
   const download=link('Скачать',fileUrl(item));download.title='Скачать оригинал';download.setAttribute('aria-label','Скачать оригинал '+item.title);
   const controls=styled('div','mx-doc-card-actions',null,download,...(item.archived?[documentRegistryIcon('Восстановить документ','restore',()=>confirmChange('restore',[item])),...(!item.cleared?[documentRegistryIcon('Убрать из архива','trash',()=>confirmChange('clear',[item]))]:[])]:[
    documentRegistryIcon('Изменить документ','pencil',()=>editMetadata([item])),documentRegistryIcon('Архивировать документ','trash',()=>confirmChange('archive',[item]))]));
+  if(item.archived)return compactRegistryCard('mx-document-register-card mx-doc-registry-reference',check,details,[...controls.children]);
   return styled('article','mx-card mx-document-register-card mx-doc-registry-reference',null,node('label',null,check),details,controls);
  }
  function selectView(){
@@ -2084,7 +2105,7 @@ function primaryDocuments(){
  for(const control of [query,scope,kind,mime])control.addEventListener('input',draw);
  pickAll.addEventListener('change',()=>{for(const item of visible)if(pickAll.checked)selected.add(item.id);else selected.delete(item.id);draw();});
  draw();
- const archive=styled('details','mx-doc-archive mx-accounting-archive',null,node('summary',null,journalReferenceIcon('archive'),node('span','Архив удалённых документов ('+archived.length+')')),archiveActions,archiveFeedback,archiveList);
+ const archive=styled('details','mx-doc-archive mx-accounting-archive mx-nom-archive',null,compactArchiveSummary('Архив удалённых документов ('+archived.length+')'),archiveActions,archiveFeedback,archiveList);
  const retained=styled('details','mx-accounting-archive mx-doc-retained',null,node('summary','История скрытых документов'),...cleared.map(item=>styled('article','mx-card',null,node('p',item.title),styled('div','mx-pills',null,link('Скачать оригинал',fileUrl(item)),button('История версий',()=>versions(item)),documentRegistryIcon('Восстановить документ','restore',()=>confirmChange('restore',[item]))))));
  return {'Загрузка':[form,...(current.training?[styled('div','mx-pills',null,...[
   ['production.pdf','Накладная PDF'],['contract.pdf','Договор PDF'],['act.tsv','Строки акта TSV']
@@ -2501,7 +2522,7 @@ function nomenclature(){
  const selected=new Set(),opened=new Set();
  const controls=styled('div','mx-pills mx-nom-selection'), archiveControls=styled('div','mx-pills mx-nom-selection');
  const archiveList=node('div'),archiveFeedback=styled('p','mx-form-feedback');archiveFeedback.setAttribute('role','status');
- const archive=styled('details','mx-nom-archive mx-accounting-archive',null,node('summary',null,journalReferenceIcon('archive'),node('span','Архив удалённых позиций ('+archived.length+')')),archiveControls,archiveFeedback,archiveList);
+ const archive=styled('details','mx-nom-archive mx-accounting-archive',null,compactArchiveSummary('Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveFeedback,archiveList);
  async function apply(action,items,fields={}){
   if(action==='edit'&&!Object.keys(fields).length)return;
   try{
@@ -2533,20 +2554,12 @@ function nomenclature(){
   editor.replaceChildren(form);
  }
  function selection(rows,target,isArchive){
-  const matches=rows.filter(item=>selected.has(item.id));
-  const all=node('input');all.type='checkbox';all.disabled=!rows.length;
-  all.checked=rows.length>0&&matches.length===rows.length;
-  all.indeterminate=matches.length>0&&matches.length<rows.length;
-  all.addEventListener('change',()=>{for(const item of rows)if(all.checked)selected.add(item.id);else selected.delete(item.id);draw();});
-  const archiveAction=button(isArchive?'Восстановить выбранные':'Удалить выбранные',()=>confirm(isArchive?'restore':'archive',matches));
-  archiveAction.classList.add(isArchive?'mx-nom-restore':'mx-nom-remove');
-  target.replaceChildren(node('label',null,all,isArchive?'Выбрать все архивные позиции':'Выбрать все'),
-   node('span','Выбрано: '+matches.length),...(matches.length?[
-    ...(!isArchive?[button('Редактировать выбранные',()=>bulkEdit(matches))]:[]),
-    archiveAction,
-    ...(isArchive?[button('Удалить выбранные навсегда',()=>confirm('purge',matches))]:[]),
-    button('Снять выбор',()=>{for(const item of rows)selected.delete(item.id);draw();})
-   ]:[]));
+  compactRegistrySelection(target,rows,selected,draw,isArchive?'Выбрать все архивные позиции':'Выбрать все',matches=>{
+   const archiveAction=button(isArchive?'Восстановить выбранные':'Удалить выбранные',()=>confirm(isArchive?'restore':'archive',matches));
+   archiveAction.classList.add(isArchive?'mx-nom-restore':'mx-nom-remove');
+   const remove=button('Удалить выбранные навсегда',()=>confirm('purge',matches));remove.classList.add('mx-nom-remove');
+   return [...(!isArchive?[button('Редактировать выбранные',()=>bulkEdit(matches))]:[]),archiveAction,...(isArchive?[remove]:[])];
+  });
  }
  const query=node('input');query.type='search';query.placeholder='Поиск по наименованию, артикулу или коду';
  const filters=selectField('positionType',[['','Все виды'],...typeNames]);
@@ -2607,7 +2620,7 @@ function nomenclature(){
    const actions=item.archived?[documentRegistryIcon('Восстановить позицию','restore',()=>confirm('restore',[item])),iconAction('Удалить навсегда',()=>confirm('purge',[item]),'mx-registry-delete')]:
     [iconAction('Изменить позицию',()=>start(item),'mx-supply-edit'),iconAction('Архивировать позицию',()=>confirm('archive',[item]),'mx-registry-delete')];
    if(opened.has(item.id))details.open=true;
-   return styled('article','mx-card mx-nomenclature-card',null,check,details,styled('div','mx-pills mx-nom-card-actions',null,...actions));
+   return compactRegistryCard('mx-nomenclature-card',check,details,actions);
   };
   list.replaceChildren(...visible.map(card));
   archiveList.replaceChildren(...archived.map(card));
@@ -3684,8 +3697,8 @@ function actRegistry(){
  const dashboard=styled('div','mx-grid mx-utilization-overview'), list=node('div'),paging=styled('div','mx-pills');
  const pending=node('p','Загружаем реестр актов…');
  const actions=styled('div','mx-pills'), archiveActions=styled('div','mx-pills'), archiveList=node('div');
- const archiveTitle=node('summary','Архив удалённых актов');
- const archive=styled('details','mx-accounting-archive',null,archiveTitle,archiveActions,archiveList);
+ const archiveTitle=compactArchiveSummary('Архив удалённых актов');
+ const archive=styled('details','mx-accounting-archive mx-nom-archive',null,archiveTitle,archiveActions,archiveList);
  const selected=new Set();
  let archived=[], busy=false;
 
@@ -3706,7 +3719,7 @@ function actRegistry(){
  const kilograms=new Intl.NumberFormat('ru-RU',{minimumFractionDigits:3,maximumFractionDigits:3});
  request(totals).then(data=>{
   if(!section.isConnected)return;
-  archiveTitle.textContent='Архив удалённых актов ('+data.archivedCount+')';
+  archiveTitle.querySelector('span').textContent='Архив удалённых актов ('+data.archivedCount+')';
   for(const [label,value] of [['Всего актов',data.count],['Масса по актам',kilograms.format(data.technicalKg)+' кг'],
    ['Требует проверки',kilograms.format(data.technicalKg)+' кг'],['Допущено к расчёту','0,000 кг']])
    dashboard.append(styled('article','mx-card',null,node('p',label),node('strong',String(value))));
@@ -3726,6 +3739,12 @@ function actRegistry(){
   finally{busy=false;}
  }
  function choices(rows,target,isArchive){
+  if(isArchive){
+   compactRegistrySelection(target,rows,selected,draw,'Выбрать архивные акты',marked=>{
+    const restore=button('Восстановить выбранные акты',()=>change('restore',marked));restore.classList.add('mx-nom-restore');return [restore];
+   });
+   return;
+  }
   const marked=rows.filter(item=>selected.has(item.id));
   const all=node('input');all.type='checkbox';all.disabled=!rows.length;
   all.checked=rows.length>0&&marked.length===rows.length;
@@ -3761,6 +3780,7 @@ function actRegistry(){
       documentRegistryIcon('Изменить акт','pencil',()=>openActMode('Ручной ввод',{fields:act,sites:act.sites,contract,
        original:original?{id:original.documentId,version:original.version,name:original.fileName}:null})),
       documentRegistryIcon('Архивировать акт','trash',()=>change('archive',[item]))])));
+   if(isArchive){const restore=detail.querySelector('button[aria-label="Восстановить акт"]');return compactRegistryCard('mx-act-register-card',check,detail,[restore]);}
    return styled('article','mx-card mx-act-register-card',null,check,detail);
   };
   choices(matches,actions,false);
@@ -3940,7 +3960,7 @@ function workingAccounting({profile,state},children,supplyImport){
  const hasSeparateArchive=paymentRegistry||exportRegistry||supplyRegistry;
  const archivedRows=scoped.filter(op=>op.archived&&!op.archiveCleared);
  const archiveList=node('div'),archiveBulk=styled('div','mx-pills');
- const archive=hasSeparateArchive?styled('details','mx-accounting-archive',null,node('summary',
+ const archive=hasSeparateArchive?styled('details','mx-accounting-archive mx-nom-archive',null,compactArchiveSummary(
   (paymentRegistry?'Архив удалённых платежей':'Архив удалённых операций')+' ('+archivedRows.length+')'),archiveBulk,archiveList):null;
  if(archive){
   archive.open=Boolean(filters.archiveOpen);
@@ -3978,7 +3998,7 @@ function workingAccounting({profile,state},children,supplyImport){
  if(supplyRegistry){
   archive.classList.add('mx-supply-archive');
   archiveBulk.classList.add('mx-supply-selection');
-  archive.firstElementChild.textContent='Архив удалённых операций ('+archivedSupplies.length+')';
+  archive.firstElementChild.querySelector('span').textContent='Архив удалённых операций ('+archivedSupplies.length+')';
  }
  function supplyGroupIds(ids,archived,includeParents=false){
   const result=new Set(ids);
@@ -4039,6 +4059,17 @@ function workingAccounting({profile,state},children,supplyImport){
   type.focus();
  }
  function drawBulk(entries,target=bulk){
+  if(hasSeparateArchive){
+   const inArchive=target===archiveBulk;
+   compactRegistrySelection(target,entries,selection,draw,inArchive?'Выбрать все архивные записи':supplyRegistry?'Выбрать все':'Выбрать видимые операции',matches=>{
+    const ids=matches.map(item=>item.id);
+    const marked=button(inArchive?'Восстановить выбранные':'Архивировать выбранные',()=>confirmStatus(inArchive?'restore':'archive',ids));
+    marked.classList.add(inArchive?'mx-nom-restore':'mx-nom-remove');
+    const remove=button('Удалить выбранные из архива',()=>confirmStatus('hide-archived',ids));remove.classList.add('mx-nom-remove');
+    return [...(supplyRegistry&&!inArchive?[button('Редактировать выбранные',()=>editSelectedRequisites(matches))]:[]),marked,...(inArchive?[remove]:[])];
+   },inArchive?button('Очистить архив',()=>confirmStatus('hide-archived',entries.map(item=>item.id))):undefined);
+   return;
+  }
   const selected=entries.filter(op=>selection.has(op.id));
   const active=selected.filter(op=>!op.archived), archived=selected.filter(op=>op.archived);
   const selectVisible=node('input');selectVisible.type='checkbox';
@@ -4183,6 +4214,7 @@ function workingAccounting({profile,state},children,supplyImport){
       }
      }
     });
+    checked.setAttribute('aria-label','Выбрать '+entry.reference);
     actions.append(node('label',null,checked,'Выбрать '+entry.reference));
    }
    actions.append(button('История изменений',async()=>{
@@ -4352,7 +4384,8 @@ function workingAccounting({profile,state},children,supplyImport){
     details.addEventListener('toggle',()=>{if(details.open)openEntries.add(entry.id);else openEntries.delete(entry.id);});
     if(paymentRegistry&&!entry.archived)card.append(node('p','Отчётный период: '+current.year),node('p',verified?'Платёж учтён при сверке расчёта.':'Платёж сохранён в журнале, но пока не подтверждён для зачёта. Проверьте сумму и платёжный документ.'));
     if(proof)card.append(node('p','Допустимо к расчёту: '+kg(proof.kg)+' · группа '+proof.group));
-    target.append(styled('article','mx-card mx-registry-entry',null,details,styled('div','mx-pills mx-registry-actions',null,...controls)));
+    const choice=controls.find(control=>control.tagName==='LABEL'),check=choice?.querySelector('input');choice?.remove();
+    target.append(compactRegistryCard('mx-registry-entry',check,details,controls.filter(control=>control!==choice)));
    }else if(supplyRegistry){
     const packaging=entry.type==='packaging'||entry.packagingGroup||entry.packagingMaterial||entry.packagingMark||entry.code.includes('/');
     const linkedMass=childIds.reduce((mass,id)=>mass+BigInt(sources.get(id).quantity),0n);
@@ -4377,9 +4410,8 @@ function workingAccounting({profile,state},children,supplyImport){
      control.classList.add('mx-jrn-card-icon');
      registryIcon(control,caption==='Изменить'?'pencil':caption==='Восстановить'?'restore':'trash',caption);
     }
-    const choice=controls.find(control=>control.tagName==='LABEL');
-    target.append(styled('article','mx-card mx-registry-entry mx-supply-entry',null,...(choice?[choice]:[]),details,
-     styled('div','mx-pills mx-registry-actions',null,...controls.filter(control=>control!==choice))));
+    const choice=controls.find(control=>control.tagName==='LABEL'),check=choice?.querySelector('input');choice?.remove();
+    target.append(compactRegistryCard('mx-registry-entry mx-supply-entry',check,details,controls.filter(control=>control!==choice)));
    }else{
     if(!journalView)for(const control of actions.children){
      if(control.tagName!=='BUTTON')continue;

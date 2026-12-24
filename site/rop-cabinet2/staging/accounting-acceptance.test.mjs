@@ -793,7 +793,8 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await capture('export-partial');
   await exportCard.getByRole('button',{name:'Архивировать',exact:true}).click();
   await button('Подтвердить архивирование').click();
-  const exportArchive=area.getByText('Архив удалённых операций (1)',{exact:true}).locator('..');
+  const exportArchive=area.locator('details.mx-accounting-archive');
+  await exportArchive.getByText('Архив удалённых операций (1)',{exact:true}).waitFor();
   await exportArchive.locator(':scope > summary').click();
   assert.equal(await exportCard.count(),0);
   await expectExport('0');
@@ -815,7 +816,8 @@ test('Reviewed export, secondary material and confirmed payments use journal sou
   await area.getByLabel('Выбрать видимые операции').check();
   await area.getByRole('button',{name:'Архивировать выбранные',exact:true}).first().click();
   await button('Подтвердить архивирование').click();
-  const paymentArchive=area.getByText('Архив удалённых платежей (3)',{exact:true}).locator('..');
+  const paymentArchive=area.locator('details.mx-accounting-archive');
+  await paymentArchive.getByText('Архив удалённых платежей (3)',{exact:true}).waitFor();
   await paymentArchive.locator(':scope > summary').click();
   assert.equal(await payments.count(),0);
   assert.deepEqual((await state()).confirmedPaymentIds,[]);
@@ -1185,7 +1187,7 @@ test('Utilization multi-site intake preserves independent masses and versions in
  assert.equal((await pool.query('select current_database() as name')).rows[0].name,'mirlex_cabinet2_test');
  const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY});
  try{
-  const {page,owner}=await open(browser,'ООО Многоплощадочная утилизация',profiles.mixed);
+  const {page,owner,tab,area,button}=await open(browser,'ООО Многоплощадочная утилизация',profiles.mixed);
   const api=(method,payload)=>page.evaluate(async({method,payload})=>{
    const response=await fetch('/api/act?scenario=training&year=2026',
     {method,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
@@ -1251,6 +1253,22 @@ test('Utilization multi-site intake preserves independent masses and versions in
   assert.deepEqual(storedRows.map(row=>row.id),rows.map(row=>row.id));
   assert.equal(sumMilli(storedRows.map(row=>row.acceptedKg)),10000000n);
   assert.equal(sumMilli(storedRows.map(row=>row.productKg)),8020529n);
+  await page.reload();await tab('Утилизация');
+  const actCard=area.locator('.mx-act-register-card').filter({hasText:act.actNumber});
+  await actCard.locator('summary').click();
+  await actCard.getByRole('button',{name:'Архивировать акт',exact:true}).click();
+  await button('Подтвердить архивирование').click();
+  const actArchive=area.locator('details.mx-accounting-archive');
+  await actArchive.getByText('Архив удалённых актов (1)',{exact:true}).waitFor();
+  await actArchive.locator(':scope > summary').click();
+  const archivedAct=actArchive.locator('.mx-compact-registry-card');
+  await archivedAct.waitFor();
+  assert.equal(await archivedAct.locator(':scope > input[type=checkbox]').count(),1);
+  assert.equal(await archivedAct.locator(':scope > .mx-nom-card-actions').getByRole('button',{name:'Восстановить акт'}).count(),1);
+  await actArchive.getByLabel('Выбрать архивные акты').check();
+  await actArchive.getByRole('button',{name:'Восстановить выбранные акты'}).click();
+  await button('Подтвердить восстановление').click();
+  await area.getByText('Архив удалённых актов (0)',{exact:true}).waitFor();
   const foreign=await open(browser,'ООО Независимая утилизация',profiles.mixed);
   const foreignRead=await foreign.page.evaluate(async id=>{
    const response=await fetch('/api/act-intake?scenario=training&year=2026&id='+id+'&version=1&format=json');
@@ -1647,6 +1665,9 @@ test('Supply archive compact cards preserve linked packaging, history and select
   await archive.locator(':scope > summary').click();
   const card=archive.locator('.mx-supply-entry');
   assert.equal(await card.count(),1);
+  assert.equal(await card.locator(':scope > input[type=checkbox]').count(),1);
+  assert.equal(await card.locator(':scope > .mx-nom-card-actions').count(),1);
+  assert.ok(await card.evaluate(e=>e.classList.contains('mx-compact-registry-card')));
   assert.equal(await card.locator('details').first().getAttribute('open'),null);
   const summary=card.locator(':scope > details > summary');
   assert.match(await summary.innerText(),/01\.03\.2026/);
@@ -1686,6 +1707,9 @@ test('Supply archive compact cards preserve linked packaging, history and select
   if(await archive.getAttribute('open')===null)await archive.locator(':scope > summary').click();
   assert.equal(await archive.locator('.mx-supply-entry').count(),2);
   await archive.getByLabel('Выбрать все архивные записи').check();
+  assert.equal(await archive.locator('.mx-nom-selection > button').count(),3);
+  assert.equal(await archive.locator('.mx-compact-registry-card > input:checked').count(),2);
+  if(process.env.MIRLEX_SCREENSHOTS)await archive.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'supply-archive-selected.png')});
   await archive.getByRole('button',{name:'Восстановить выбранные'}).click();
   await button('Подтвердить восстановление').click();
   await archive.locator(':scope > summary').filter({hasText:/\(0\)/}).waitFor();
