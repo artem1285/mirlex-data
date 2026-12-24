@@ -911,6 +911,9 @@
  background:linear-gradient(currentColor,currentColor) center 3px/5px 1.5px no-repeat;
 }
 
+#mirlex-cabinet2 .mx-supply-archive > .mx-supply-selection {margin:8px 0 12px}
+#mirlex-cabinet2 .mx-supply-archive .mx-supply-entry > .mx-registry-actions > .mx-jrn-card-icon:not(:disabled):is(:hover,:active) {background:var(--mx-accent);border-color:var(--mx-accent);color:var(--mx-ink)}
+
 /* Organization card: spacing only; preserve existing field layout. */
 #mirlex-cabinet2 .mx-org-word-actions {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:12px}
 #mirlex-cabinet2 .mx-org-word-actions > [hidden] {display:none}

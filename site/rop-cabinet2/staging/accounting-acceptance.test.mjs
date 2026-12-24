@@ -1575,3 +1575,90 @@ test('Calculation 2027: period, full packaging norm, coefficient and Excel downl
   assert.match((await exported).suggestedFilename(),/mirlex-calculation-2027\.xlsx/);
  }finally{await browser.close();}
 });
+
+test('Supply archive compact cards preserve linked packaging, history and selection',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,button,tab,state}=await open(browser,'ООО Архив поставок',profiles.mixed);
+  page.setDefaultTimeout(7000);
+  const entry=async data=>{
+   const version=(await state()).state.version;
+   const reply=await page.evaluate(async data=>{
+    const response=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    return {status:response.status,body:await response.json()};
+   },{date:'2026-03-01',version,...data});
+   assert.equal(reply.status,200,JSON.stringify(reply.body));
+   return reply.body.state.operations.at(-1);
+  };
+  const goods=await entry({type:'production',code:'13.92.11.110',name:blanket,reference:'УПД Архив А',quantity:'1000'});
+  const pack=await entry({type:'packaging',code:'16.24.11.110',name:'Поддоны деревянные',reference:goods.reference,quantity:'100',packagingParentId:goods.id});
+  const other=await entry({type:'production',code:'13.92.11.120',name:'Пледы дорожные',reference:'УПД Архив Б',quantity:'2000'});
+  const before=await state();
+  await page.reload();await tab('Поставки');
+  const archive=area.locator('.mx-supply-archive');
+  const active=area.locator('.mx-supply-entry').filter({hasText:blanket});
+  await active.getByRole('button',{name:'Архивировать',exact:true}).click();
+  const confirm=button('Подтвердить архивирование');
+  assert.equal(await confirm.evaluate(e=>e.parentElement.previousElementSibling.classList.contains('mx-supply-entry')),true);
+  await button('Отмена').click();
+  assert.ok(!(await state()).state.operations.some(op=>op.archived));
+  await active.getByRole('button',{name:'Архивировать',exact:true}).click();
+  await confirm.click();
+  await archive.locator(':scope > summary').filter({hasText:/\(1\)/}).waitFor();
+  let model=await state();
+  assert.deepEqual(model.state.operations.filter(op=>op.archived).map(op=>op.id).sort(),[goods.id,pack.id].sort());
+  assert.notEqual(model.calculation.feeKopecks,before.calculation.feeKopecks);
+  await archive.locator(':scope > summary').click();
+  const card=archive.locator('.mx-supply-entry');
+  assert.equal(await card.count(),1);
+  assert.equal(await card.locator('details').first().getAttribute('open'),null);
+  const summary=card.locator(':scope > details > summary');
+  assert.match(await summary.innerText(),/01\.03\.2026/);
+  assert.match(await summary.innerText(),/Упаковка: 100 кг/);
+  assert.equal(await card.getByRole('button',{name:'Восстановить',exact:true}).count(),1);
+  assert.equal(await card.getByRole('button',{name:'Изменить',exact:true}).count(),0);
+  assert.equal(await card.getByRole('button',{name:'Архивировать',exact:true}).count(),0);
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:900});
+   const box=await card.boundingBox(),workspace=await area.boundingBox();
+   assert.ok(box.x>=workspace.x&&box.x+box.width<=workspace.x+workspace.width+1);
+   await summary.click();
+   await card.getByText('Первичный документ: УПД Архив А',{exact:true}).waitFor();
+   await card.getByText(/Поддоны деревянные.*100 кг/).waitFor();
+   assert.equal(await card.getByRole('button',{name:'История изменений'}).isVisible(),true);
+   assert.ok(await card.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+   if(process.env.MIRLEX_SCREENSHOTS&&width===390)await card.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'supply-archive-expanded-390.png')});
+   await summary.click();
+   if(process.env.MIRLEX_SCREENSHOTS&&width!==320){
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'supply-archive-'+width+'.png')});
+   }
+  }
+  await summary.click();
+  await card.getByRole('button',{name:'История изменений'}).click();
+  await button('Закрыть историю').waitFor();
+  assert.ok(await area.getByRole('cell',{name:'Архив',exact:true}).count());
+  await button('Закрыть историю').click();
+  await card.getByRole('button',{name:'Восстановить',exact:true}).click();
+  await button('Подтвердить восстановление').click();
+  await archive.locator(':scope > summary').filter({hasText:/\(0\)/}).waitFor();
+  assert.equal((await state()).calculation.feeKopecks,before.calculation.feeKopecks);
+  // Archive both independent roots and restore via bulk selection.
+  await area.getByLabel('Выбрать все',{exact:true}).check();
+  await button('Архивировать выбранные').click();await confirm.click();
+  await archive.locator(':scope > summary').filter({hasText:/\(2\)/}).waitFor();
+  if(await archive.getAttribute('open')===null)await archive.locator(':scope > summary').click();
+  assert.equal(await archive.locator('.mx-supply-entry').count(),2);
+  await archive.getByLabel('Выбрать все архивные записи').check();
+  await archive.getByRole('button',{name:'Восстановить выбранные'}).click();
+  await archive.getByRole('button',{name:'Подтвердить восстановление'}).click();
+  await archive.locator(':scope > summary').filter({hasText:/\(0\)/}).waitFor();
+  await page.reload();await tab('Поставки');
+  model=await state();
+  assert.equal(model.calculation.feeKopecks,before.calculation.feeKopecks);
+  assert.deepEqual(model.state.operations.map(op=>[op.id,op.quantity,op.packagingParentId,Boolean(op.archived)]),
+   before.state.operations.map(op=>[op.id,op.quantity,op.packagingParentId,Boolean(op.archived)]));
+  assert.equal(model.state.operations.find(op=>op.id===other.id).quantity,'2000');
+  t.diagnostic('Individual and bulk archive/restore; history, linked packaging, fee and 4 viewport widths verified');
+ }finally{await browser.close();}
+});

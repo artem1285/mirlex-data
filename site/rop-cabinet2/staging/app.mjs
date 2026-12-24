@@ -3947,6 +3947,7 @@ function workingAccounting({profile,state},children,supplyImport){
  const archivedSupplies=supplyRegistry?supplyRoots(scoped.filter(op=>op.archived)):[];
  if(supplyRegistry){
   archive.classList.add('mx-supply-archive');
+  archiveBulk.classList.add('mx-supply-selection');
   archive.firstElementChild.textContent='Архив удалённых операций ('+archivedSupplies.length+')';
  }
  function supplyGroupIds(ids,archived,includeParents=false){
@@ -3960,7 +3961,7 @@ function workingAccounting({profile,state},children,supplyImport){
   }
   return [...result];
  }
- function confirmStatus(action,ids){
+ function confirmStatus(action,ids,anchor){
   if(journalView&&!discardJournalDraft())return;
   const restoring=action==='restore', clearing=action==='clear';
   if(supplyRegistry&&!clearing)ids=supplyGroupIds(ids,restoring,restoring);
@@ -3979,15 +3980,20 @@ function workingAccounting({profile,state},children,supplyImport){
    }catch(error){showError(error);}
    finally{confirm.disabled=false;}
   });
-  if(journalView)list.before(editor);
+  if(supplyRegistry){
+   if(anchor)anchor.after(editor);
+   else if(restoring)archiveBulk.after(editor);
+   else list.before(editor);
+  }else if(journalView)list.before(editor);
   editor.replaceChildren(node('p',supplyRegistry?
    (restoring?'Восстановить поставки за ':'Перенести в архив поставки за ')+current.year+' год? Количество операций: '+count+
    (restoring?'. Связанная упаковка вернётся в учёт.':'. Операции и связанная упаковка будут исключены из активного учёта и связанных показателей. Их можно восстановить из архива.'):
    (restoring?'Вернуть в расчёт':'Перенести в архив')+' '+count+
-   ' операций за '+current.year+' год?'),confirm,button('Отмена',()=>editor.replaceChildren()));
+   ' операций за '+current.year+' год?'),confirm,button('Отмена',()=>{editor.replaceChildren();if(supplyRegistry)list.before(editor);}));
   confirm.focus();
  }
  function editSelectedRequisites(entries){
+  if(supplyRegistry)list.before(editor);
   const type=selectField('primaryDocumentType',journalDocumentTypes);
   const date=journalDate('Дата документа','primaryDocumentDate','',false);
   const save=node('button','Применить к выбранным');save.type='submit';
@@ -4031,6 +4037,7 @@ function workingAccounting({profile,state},children,supplyImport){
    ...(archived.length?[button('Восстановить выбранные',()=>confirmStatus('restore',archived.map(op=>op.id)))]:[]));
  }
  const add=button(paymentRegistry?'＋ Добавить платёж':exportRegistry||supplyRegistry?'＋ Добавить операцию':'＋ Добавить',()=>{
+  if(supplyRegistry)list.before(editor);
   editor.replaceChildren(operationEditor(null,allowed,()=>{editor.replaceChildren();add.focus();}));
   editor.querySelector('select').focus();
  });
@@ -4096,7 +4103,7 @@ function workingAccounting({profile,state},children,supplyImport){
    }
   }
   const archivedEntries=supplyRegistry?archivedSupplies:archive?scoped.filter(op=>op.archived):[];
-  if(journalView&&list.contains(editor))list.before(editor);
+  if((journalView||supplyRegistry)&&list.contains(editor)||supplyRegistry&&archiveList.contains(editor))list.before(editor);
   list.replaceChildren();
   archiveList.replaceChildren();
   if(archive){
@@ -4133,7 +4140,7 @@ function workingAccounting({profile,state},children,supplyImport){
     });
     actions.append(edit,button('Архивировать',()=>{
      if(journalView&&!discardJournalDraft())return;
-     if(supplyRegistry){confirmStatus('archive',[entry.id]);return;}
+     if(supplyRegistry){confirmStatus('archive',[entry.id],card.closest('.mx-registry-entry'));return;}
      const confirm=button('Подтвердить архивирование',async()=>{
       confirm.disabled=true;
       try{await saveOperation({id:entry.id,archive:true});}
@@ -4145,7 +4152,7 @@ function workingAccounting({profile,state},children,supplyImport){
      confirm.focus();
     }));
    }
-   if(entry.archived)actions.append(button('Восстановить',()=>confirmStatus('restore',[entry.id])));
+   if(entry.archived)actions.append(button('Восстановить',()=>confirmStatus('restore',[entry.id],supplyRegistry?card.closest('.mx-registry-entry'):undefined)));
    if(interactive&&!sourceIds){
     const checked=node('input');checked.type='checkbox';checked.checked=selection.has(entry.id);
     checked.addEventListener('change',()=>{
@@ -4165,7 +4172,8 @@ function workingAccounting({profile,state},children,supplyImport){
      if(journalView&&!discardJournalDraft())return;
      const {history}=await request(endpoint('operation-history',{id:entry.id}));
      if(!editor.isConnected)return;
-     if(journalView)card.after(editor);
+     if(supplyRegistry){if(!card.isConnected)return;card.closest('.mx-registry-entry').after(editor);}
+     else if(journalView)card.after(editor);
      const original=(id,version)=>current.documents.find(item=>item.id===id&&(!version||item.version===version));
      editor.replaceChildren(node('h3','История изменений'),table(['Версия','Операция','Дата записи','Количество','Документ','Статус'],
       history.map(({version,snapshot,created_at:created})=>{
@@ -4180,14 +4188,15 @@ function workingAccounting({profile,state},children,supplyImport){
        return [String(version),operationLabels[snapshot.type],new Date(created).toLocaleString('ru-RU'),snapshot.quantity,
         reference,snapshot.archived?'Архив':'Действующая'];
       })));
-     if(journalView)editor.append(button('Закрыть историю',()=>editor.replaceChildren()));
+     if(journalView||supplyRegistry)editor.append(button('Закрыть историю',()=>{editor.replaceChildren();if(supplyRegistry)list.before(editor);}));
+     if(supplyRegistry)editor.scrollIntoView({block:'nearest'});
     }catch(error){showError(error);}
    }));
    const document=current.documents.find(item=>item.id===entry.documentId&&item.version===(entry.documentVersion??1));
    const securityOriginal=current.documents.find(item=>item.id===entry.securityOriginal?.id&&item.version===entry.securityOriginal.version);
    const linked=sources.get(entry.sourceOperationId);
    const parent=sources.get(entry.packagingParentId);
-   const childIds=packages.get(entry.id)??[];
+   const childIds=supplyRegistry&&entry.archived?(supplyChildren.get(entry.id)??[]).filter(child=>child.archived).map(child=>child.id):packages.get(entry.id)??[];
    const childType=entry.type==='production'?'packaging':entry.type;
    if(!entry.archived&&entry.packagingStatus!=='none'&&
       (entry.type==='production'||['eaeu','nonEaeu'].includes(entry.type)&&/^\d{10}$/.test(entry.code))&&allowed.includes(childType)){
@@ -4212,8 +4221,8 @@ function workingAccounting({profile,state},children,supplyImport){
     scope?.status==='NOT_APPLICABLE'?'ПП № 750 · поставка вне эксперимента':'';
    const hasRelease=scope?.planned&&scope.beforeRelease&&(current.massReleaseChoices??[]).some(choice=>
     choice.date===entry.date&&choice.reference===entry.reference);
-   const card=styled(hasSeparateArchive&&!entry.archived?'div':'article','mx-card',null,styled('div','mx-line',null,
-    node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),...(supplyRegistry&&!entry.archived?[]:[node('p',entry.date+' · '+entry.reference)]),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
+   const card=styled(hasSeparateArchive&&(!entry.archived||supplyRegistry)?'div':'article','mx-card',null,styled('div','mx-line',null,
+    node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),...(supplyRegistry?[]:[node('p',entry.date+' · '+entry.reference)]),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
     node('strong',entry.type==='payment'?exactPaymentRubles(paymentKopecks(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
     ...(entry.primaryDocumentType||entry.primaryDocumentDate?[node('small',[documentKindOptions().find(([value])=>value===entry.primaryDocumentType)?.[1],entry.primaryDocumentDate?.split('-').reverse().join('.')].filter(Boolean).join(' · '))]:[]),
@@ -4330,7 +4339,7 @@ function workingAccounting({profile,state},children,supplyImport){
     if(paymentRegistry)card.append(node('p','Отчётный период: '+current.year),node('p',verified?'Платёж учтён при сверке расчёта.':'Платёж сохранён в журнале, но пока не подтверждён для зачёта. Проверьте сумму и платёжный документ.'));
     if(proof)card.append(node('p','Допустимо к расчёту: '+kg(proof.kg)+' · группа '+proof.group));
     target.append(styled('article','mx-card mx-registry-entry',null,details,styled('div','mx-pills mx-registry-actions',null,...controls)));
-   }else if(supplyRegistry&&!entry.archived){
+   }else if(supplyRegistry){
     const packaging=entry.type==='packaging'||entry.packagingGroup||entry.packagingMaterial||entry.packagingMark||entry.code.includes('/');
     const linkedMass=childIds.reduce((mass,id)=>mass+BigInt(sources.get(id).quantity),0n);
     const packageLabel=packaging?kg(entry.quantity):childIds.length?kg(String(linkedMass)):entry.packagingStatus==='none'?'Без упаковки':'Не указана';
@@ -4347,17 +4356,17 @@ function workingAccounting({profile,state},children,supplyImport){
     const details=node('details',null,summary,card);
     details.open=openEntries.has(entry.id);
     details.addEventListener('toggle',()=>{if(details.open)openEntries.add(entry.id);else openEntries.delete(entry.id);});
-    const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать'].includes(child.textContent));
+    const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать','Восстановить'].includes(child.textContent));
     for(const control of controls){
      if(control.tagName!=='BUTTON')continue;
      control.setAttribute('aria-label',control.textContent);
      control.title=control.textContent;
      const caption=control.textContent;
      control.classList.add('mx-jrn-card-icon');
-     control.replaceChildren(journalReferenceIcon(caption==='Изменить'?'pencil':'trash'),styled('span','mx-jrn-visually-hidden',caption));
+     control.replaceChildren(journalReferenceIcon(caption==='Восстановить'?'restore':caption==='Изменить'?'pencil':'trash'),styled('span','mx-jrn-visually-hidden',caption));
     }
     const choice=controls.find(control=>control.tagName==='LABEL');
-    target.append(styled('article','mx-card mx-registry-entry mx-supply-entry',null,choice,details,
+    target.append(styled('article','mx-card mx-registry-entry mx-supply-entry',null,...(choice?[choice]:[]),details,
      styled('div','mx-pills mx-registry-actions',null,...controls.filter(control=>control!==choice))));
    }else target.append(card);
   }
