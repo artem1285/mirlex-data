@@ -1007,7 +1007,7 @@ function contractDocuments(){
   ids.push(entry.id);draftYears.set(entry.contract.id,ids);
  }
  async function archiveContract(entry,restore=false){
-  if(!window.confirm((restore?'Восстановить':'Переместить в архив')+' договор '+entry.snapshot.number+'? История и оригиналы сохраняются.'))return;
+  if(!await registryConfirm(restore?'restore':'archive',(restore?'Восстановить':'Переместить в архив')+' договор '+entry.snapshot.number+'? История и оригиналы сохраняются.'))return;
   try{await request(endpoint('contract'),'PUT',{id:entry.id,version:entry.version,action:restore?'restore':'archive'});await load();status.textContent=restore?'Договор восстановлен.':'Договор перемещён в архив.';}
   catch(error){showError(error);}
  }
@@ -1040,7 +1040,7 @@ function contractDocuments(){
        row.snapshot.archived?'Архив':row.snapshot.original?'Техническая проверка':'Без оригинала',originalLink(row.snapshot.original)])),button('Закрыть историю',()=>editor.replaceChildren()));
     }catch(error){showError(error);}
    })));
-  const controls=snapshot.archived?[button('Восстановить договор',()=>archiveContract(entry,true))]:[
+  const controls=snapshot.archived?[documentRegistryIcon('Восстановить договор','restore',()=>archiveContract(entry,true))]:[
    documentRegistryIcon('Изменить договор','pencil',()=>editor.replaceChildren(formFor(entry))),documentRegistryIcon('Архивировать договор','trash',()=>archiveContract(entry))];
   return styled('article','mx-card mx-doc-contract-card',null,details,styled('div','mx-doc-card-actions',null,...controls));
  }
@@ -1735,11 +1735,44 @@ function documentKindLabel(kind){return kind?documentKindOptions().find(([value]
 function registryDocuments(){
  return current.documentRegistry??current.documents.map(item=>({...item,fileName:item.name,title:item.name,revision:0,kind:'',number:'',date:'',archived:false}));
 }
-function documentRegistryIcon(label,kind,action){
- const control=button(label,action);control.className='mx-doc-icon-action';
+function registryIcon(control,kind,label=control.textContent){
+ control.classList.add('mx-registry-icon');
  control.setAttribute('aria-label',label);control.title=label;
  control.replaceChildren(journalReferenceIcon(kind),styled('span','mx-jrn-visually-hidden',label));
  return control;
+}
+function documentRegistryIcon(label,kind,action){
+ const control=button(label,action);control.className='mx-doc-icon-action';
+ return registryIcon(control,kind,label);
+}
+// Shared confirmation: preserve each register's own mutation and revision checks.
+function registryConfirm(action,message){
+ const restoring=action==='restore',permanent=action==='purge'||action==='clear'||action==='hide-archived';
+ const title=restoring?'Восстановление':permanent?'Очистка архива':'Архивирование';
+ const label=restoring?'Подтвердить восстановление':permanent?'Подтвердить очистку':'Подтвердить архивирование';
+ const dialog=styled('dialog','mx-registry-confirm',null);
+ const heading=node('h3',title);heading.id='mx-registry-confirm-title';
+ dialog.setAttribute('aria-labelledby',heading.id);
+ const description=node('p',message);description.id='mx-registry-confirm-description';
+ dialog.setAttribute('aria-describedby',description.id);
+ const origin=document.activeElement,scope=current;
+ return new Promise(resolve=>{
+  let settled=false;
+  const finish=accepted=>{
+   if(settled)return;settled=true;
+   const valid=dialog.isConnected&&current===scope;
+   if(dialog.open)dialog.close();
+   dialog.remove();
+   if(origin?.isConnected)origin.focus({preventScroll:true});
+   resolve(accepted&&valid);
+  };
+  const cancel=button('Отмена',()=>finish(false));
+  const confirm=button(label,()=>finish(true));confirm.className='mx-registry-confirm-primary';
+  dialog.append(heading,description,styled('div','mx-pills mx-registry-confirm-actions',null,cancel,confirm));
+  dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
+  dialog.addEventListener('close',()=>finish(false));
+  workspace.append(dialog);dialog.showModal();cancel.focus();
+ });
 }
 function documentDate(label,name,value,required=true){
  return styled('div','mx-journal-reference',null,journalDate(label,name,value,required,true));
@@ -1958,9 +1991,9 @@ function primaryDocuments(){
   status.textContent='Обработка документов…';
   try{await request(endpoint('document-registry'),'PUT',{action,items:revisionItems(items),...(metadata?{metadata}:{})});await load();status.textContent='Обработано документов: '+items.length+'.';}catch(error){showError(error);if(feedback)feedback.textContent=error.message;}
  }
- function confirmChange(action,items){
+ async function confirmChange(action,items){
   const count=items.reduce((sum,item)=>sum+(operationsByDocument.get(item.id)?.length??0),0);
-  if(window.confirm((action==='clear'?'Убрать из архива без удаления оригиналов и истории':action==='archive'?'Переместить в архив':'Восстановить')+' документов: '+items.length+'. Связанных операций: '+count+'. Оригиналы и история сохраняются.'))void apply(action,items,undefined,archiveFeedback);
+  if(await registryConfirm(action,(action==='clear'?'Убрать из архива без удаления оригиналов и истории':action==='archive'?'Переместить в архив':'Восстановить')+' документов: '+items.length+'. Связанных операций: '+count+'. Оригиналы и история сохраняются.'))void apply(action,items,undefined,archiveFeedback);
  }
  function editMetadata(items){
   const bulk=items.length>1,form=styled('form','mx-doc-edit-form',null,node('h4',bulk?'Редактирование выбранных документов':'Редактирование реквизитов'),...documentMetadataFields(bulk?{}:items[0],bulk));
@@ -2477,8 +2510,8 @@ function nomenclature(){
    status.textContent='Обработано позиций: '+items.length+'.';
   }catch(error){showError(error);archiveFeedback.textContent=error.message;}
  }
- function confirm(action,items){
-  if(window.confirm((action==='purge'?'Удалить навсегда (без возможности восстановления)':action==='archive'?'Переместить в архив':'Восстановить')+' позиций: '+items.length+'?'))
+ async function confirm(action,items){
+  if(await registryConfirm(action,(action==='purge'?'Удалить навсегда (без возможности восстановления)':action==='archive'?'Переместить в архив':'Восстановить')+' позиций: '+items.length+'?'))
    void apply(action,items);
  }
  function bulkEdit(items){
@@ -2568,12 +2601,8 @@ function nomenclature(){
     }catch(error){if(details.isConnected)data.textContent=error.message;}
    });
    const iconAction=(label,action,style)=>{
-    const control=button(label,action);
-    control.className=style;
-    control.title=label;
-    control.setAttribute('aria-label',label);
-    control.replaceChildren(journalReferenceIcon(style==='mx-supply-edit'?'pencil':'trash'),styled('span','mx-accounting-action-label',label));
-    return control;
+    const control=button(label,action);control.className=style;
+    return registryIcon(control,style==='mx-supply-edit'?'pencil':'trash',label);
    };
    const actions=item.archived?[documentRegistryIcon('Восстановить позицию','restore',()=>confirm('restore',[item])),iconAction('Удалить навсегда',()=>confirm('purge',[item]),'mx-registry-delete')]:
     [iconAction('Изменить позицию',()=>start(item),'mx-supply-edit'),iconAction('Архивировать позицию',()=>confirm('archive',[item]),'mx-registry-delete')];
@@ -3684,7 +3713,7 @@ function actRegistry(){
  }).catch(error=>{if(section.isConnected)dashboard.textContent=error.message;});
  async function change(action,rows){
   if(busy||!rows.length)return;
-  if(!window.confirm((action==='archive'?'Перенести в архив':'Восстановить')+' актов: '+rows.length+'?'))return;
+  if(!await registryConfirm(action,(action==='archive'?'Перенести в архив':'Восстановить')+' актов: '+rows.length+'?'))return;
   busy=true;
   const organizationId=current.profile.id,year=current.year;
   try{
@@ -3728,10 +3757,10 @@ function actRegistry(){
      site.rows.map(row=>[row.inputName,row.inputCode,String(row.ropGroup),row.acceptedKg,row.productName,row.productKg])))),
     styled('div','mx-pills',null,actDraftPreview({id,version},'Предпросмотр акта'),
      ...(original?[link('Скачать оригинал',fileUrl({id:original.documentId,version:original.version}))]:[]),
-     ...(isArchive?[button('Восстановить акт',()=>change('restore',[item]))]:[
-      button('Изменить акт',()=>openActMode('Ручной ввод',{fields:act,sites:act.sites,contract,
+     ...(isArchive?[documentRegistryIcon('Восстановить акт','restore',()=>change('restore',[item]))]:[
+      documentRegistryIcon('Изменить акт','pencil',()=>openActMode('Ручной ввод',{fields:act,sites:act.sites,contract,
        original:original?{id:original.documentId,version:original.version,name:original.fileName}:null})),
-      button('Архивировать акт',()=>change('archive',[item]))])));
+      documentRegistryIcon('Архивировать акт','trash',()=>change('archive',[item]))])));
    return styled('article','mx-card mx-act-register-card',null,check,detail);
   };
   choices(matches,actions,false);
@@ -3909,9 +3938,10 @@ function workingAccounting({profile,state},children,supplyImport){
   finally{exportPayments.disabled=!paymentExportIds.length;}
  }):null;
  const hasSeparateArchive=paymentRegistry||exportRegistry||supplyRegistry;
+ const archivedRows=scoped.filter(op=>op.archived&&!op.archiveCleared);
  const archiveList=node('div'),archiveBulk=styled('div','mx-pills');
  const archive=hasSeparateArchive?styled('details','mx-accounting-archive',null,node('summary',
-  (paymentRegistry?'Архив удалённых платежей':'Архив удалённых операций')+' ('+scoped.filter(op=>op.archived).length+')'),archiveBulk,archiveList):null;
+  (paymentRegistry?'Архив удалённых платежей':'Архив удалённых операций')+' ('+archivedRows.length+')'),archiveBulk,archiveList):null;
  if(archive){
   archive.open=Boolean(filters.archiveOpen);
   archive.addEventListener('toggle',()=>{filters.archiveOpen=archive.open;});
@@ -3944,7 +3974,7 @@ function workingAccounting({profile,state},children,supplyImport){
   const ids=new Set(rows.map(item=>item.id));
   return rows.filter(item=>!ids.has(item.packagingParentId));
  }
- const archivedSupplies=supplyRegistry?supplyRoots(scoped.filter(op=>op.archived)):[];
+ const archivedSupplies=supplyRegistry?supplyRoots(archivedRows):[];
  if(supplyRegistry){
   archive.classList.add('mx-supply-archive');
   archiveBulk.classList.add('mx-supply-selection');
@@ -3961,36 +3991,26 @@ function workingAccounting({profile,state},children,supplyImport){
   }
   return [...result];
  }
- function confirmStatus(action,ids,anchor){
+ async function confirmStatus(action,ids){
   if(journalView&&!discardJournalDraft())return;
-  const restoring=action==='restore', clearing=action==='clear';
-  if(supplyRegistry&&!clearing)ids=supplyGroupIds(ids,restoring,restoring);
+  const restoring=action==='restore',clearing=action==='clear',hiding=action==='hide-archived';
+  if(supplyRegistry&&!clearing)ids=supplyGroupIds(ids,restoring||hiding,restoring);
   const count=clearing?state.operations.filter(op=>!op.archived).length:
    supplyRegistry?supplyRoots(ids.map(id=>supplyById.get(id))).length:ids.length;
-  const confirm=button(restoring?'Подтвердить восстановление':'Подтвердить архивирование',async()=>{
-   confirm.disabled=true;
-   try{
-    const token=++loading;
-    const updated=await request(endpoint('journal-status'),'PUT',{version:state.version,action,...(clearing?{}:{ids})});
-    if(token!==loading)return;
-    current=updated;
-    if(restoring)filters.archive=false;
-    render();
-    status.textContent=(restoring?'Восстановлено операций: ':'Перенесено в архив: ')+count+'.';
-   }catch(error){showError(error);}
-   finally{confirm.disabled=false;}
-  });
-  if(supplyRegistry){
-   if(anchor)anchor.after(editor);
-   else if(restoring)archiveBulk.after(editor);
-   else list.before(editor);
-  }else if(journalView)list.before(editor);
-  editor.replaceChildren(node('p',supplyRegistry?
+  const message=hiding?'Удалить из архива за '+current.year+' год? Количество операций: '+count+'. Записи и связанные документы останутся в истории журнала.':supplyRegistry?
    (restoring?'Восстановить поставки за ':'Перенести в архив поставки за ')+current.year+' год? Количество операций: '+count+
    (restoring?'. Связанная упаковка вернётся в учёт.':'. Операции и связанная упаковка будут исключены из активного учёта и связанных показателей. Их можно восстановить из архива.'):
-   (restoring?'Вернуть в расчёт':'Перенести в архив')+' '+count+
-   ' операций за '+current.year+' год?'),confirm,button('Отмена',()=>{editor.replaceChildren();if(supplyRegistry)list.before(editor);}));
-  confirm.focus();
+   (restoring?'Вернуть в расчёт':'Перенести в архив')+' '+count+' операций за '+current.year+' год?';
+  if(!await registryConfirm(action,message))return;
+  try{
+   const token=++loading;
+   const updated=await request(endpoint('journal-status'),'PUT',{version:state.version,action,...(clearing?{}:{ids})});
+   if(token!==loading)return;
+   current=updated;
+   if(restoring)filters.archive=false;
+   render();
+   status.textContent=(hiding?'Удалено из архива: ':restoring?'Восстановлено операций: ':'Перенесено в архив: ')+count+'.';
+  }catch(error){showError(error);}
  }
  function editSelectedRequisites(entries){
   if(supplyRegistry)list.before(editor);
@@ -4034,7 +4054,9 @@ function workingAccounting({profile,state},children,supplyImport){
    ...((hasSeparateArchive||!specialized)&&selected.length?[button('Снять выбор',()=>{for(const entry of entries)selection.delete(entry.id);draw();})]:[]),
    ...(supplyRegistry&&active.length?[button('Редактировать выбранные',()=>editSelectedRequisites(active))]:[]),
    ...(active.length?[button('Архивировать выбранные',()=>confirmStatus('archive',active.map(op=>op.id)))]:[]),
-   ...(archived.length?[button('Восстановить выбранные',()=>confirmStatus('restore',archived.map(op=>op.id)))]:[]));
+   ...(archived.length?[button('Восстановить выбранные',()=>confirmStatus('restore',archived.map(op=>op.id)))]:[]),
+   ...(target===archiveBulk&&archived.length?[button('Удалить выбранные из архива',()=>confirmStatus('hide-archived',archived.map(op=>op.id)))]:[]),
+   ...(target===archiveBulk&&entries.length&&!selected.length?[button('Очистить архив',()=>confirmStatus('hide-archived',entries.map(op=>op.id)))]:[]));
  }
  const add=button(paymentRegistry?'＋ Добавить платёж':exportRegistry||supplyRegistry?'＋ Добавить операцию':'＋ Добавить',()=>{
   if(supplyRegistry)list.before(editor);
@@ -4102,7 +4124,7 @@ function workingAccounting({profile,state},children,supplyImport){
     pages.append(prev,node('span',String(filters.page+1)+' / '+(last+1)),next);
    }
   }
-  const archivedEntries=supplyRegistry?archivedSupplies:archive?scoped.filter(op=>op.archived):[];
+  const archivedEntries=supplyRegistry?archivedSupplies:archive?archivedRows:[];
   if((journalView||supplyRegistry)&&list.contains(editor)||supplyRegistry&&archiveList.contains(editor))list.before(editor);
   list.replaceChildren();
   archiveList.replaceChildren();
@@ -4138,21 +4160,17 @@ function workingAccounting({profile,state},children,supplyImport){
      editor.replaceChildren(operationEditor(entry,[...new Set([entry.type,...allowed])],()=>{editor.replaceChildren();edit.focus();}));
      editor.querySelector('select').focus();
     });
-    actions.append(edit,button('Архивировать',()=>{
+    actions.append(edit,button('Архивировать',async()=>{
      if(journalView&&!discardJournalDraft())return;
-     if(supplyRegistry){confirmStatus('archive',[entry.id],card.closest('.mx-registry-entry'));return;}
-     const confirm=button('Подтвердить архивирование',async()=>{
-      confirm.disabled=true;
-      try{await saveOperation({id:entry.id,archive:true});}
-      finally{confirm.disabled=false;}
-     });
-     if(journalView||paymentRegistry)(card.closest('.mx-registry-entry')??card).after(editor);
-     editor.replaceChildren(node('p','Архивная операция исключается из новых расчётов.'),confirm,
-      button('Отмена',()=>editor.replaceChildren()));
-     confirm.focus();
+     if(supplyRegistry){void confirmStatus('archive',[entry.id]);return;}
+     if(await registryConfirm('archive','Перенести в архив «'+entry.name+'»? Архивная операция исключается из новых расчётов.'))
+      await saveOperation({id:entry.id,archive:true});
     }));
    }
-   if(entry.archived)actions.append(button('Восстановить',()=>confirmStatus('restore',[entry.id],supplyRegistry?card.closest('.mx-registry-entry'):undefined)));
+   if(entry.archived){
+    actions.append(button('Восстановить',()=>confirmStatus('restore',[entry.id])));
+    if(hasSeparateArchive)actions.append(button('Удалить из архива',()=>confirmStatus('hide-archived',[entry.id])));
+   }
    if(interactive&&!sourceIds){
     const checked=node('input');checked.type='checkbox';checked.checked=selection.has(entry.id);
     checked.addEventListener('change',()=>{
@@ -4186,7 +4204,7 @@ function workingAccounting({profile,state},children,supplyImport){
         ...(security?[node('p',null,node('span','Обеспечение · '),link(security.name,fileUrl(security)))]:[]),
         ...(snapshot.recyclingAct?[actDraftPreview(snapshot.recyclingAct,'Технический акт · '+snapshot.recyclingAct.number)]:[]));
        return [String(version),operationLabels[snapshot.type],new Date(created).toLocaleString('ru-RU'),snapshot.quantity,
-        reference,snapshot.archived?'Архив':'Действующая'];
+        reference,snapshot.archiveCleared?'Удалена из архива':snapshot.archived?'Архив':'Действующая'];
       })));
      if(journalView||supplyRegistry)editor.append(button('Закрыть историю',()=>{editor.replaceChildren();if(supplyRegistry)list.before(editor);}));
      if(supplyRegistry)editor.scrollIntoView({block:'nearest'});
@@ -4221,7 +4239,7 @@ function workingAccounting({profile,state},children,supplyImport){
     scope?.status==='NOT_APPLICABLE'?'ПП № 750 · поставка вне эксперимента':'';
    const hasRelease=scope?.planned&&scope.beforeRelease&&(current.massReleaseChoices??[]).some(choice=>
     choice.date===entry.date&&choice.reference===entry.reference);
-   const card=styled(hasSeparateArchive&&(!entry.archived||supplyRegistry)?'div':'article','mx-card',null,styled('div','mx-line',null,
+   const card=styled(hasSeparateArchive?'div':'article','mx-card',null,styled('div','mx-line',null,
     node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),...(supplyRegistry?[]:[node('p',entry.date+' · '+entry.reference)]),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
     node('strong',entry.type==='payment'?exactPaymentRubles(paymentKopecks(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
@@ -4277,13 +4295,10 @@ function workingAccounting({profile,state},children,supplyImport){
      heading.prepend(selectionLabel);
     }
     for(const control of actions.children){
-     if(control.tagName!=='BUTTON'||!['Изменить','Архивировать','История изменений'].includes(control.textContent))continue;
+     if(control.tagName!=='BUTTON'||!['Изменить','Архивировать','Восстановить','История изменений'].includes(control.textContent))continue;
      const caption=control.textContent;
-     control.setAttribute('aria-label',caption);
-     control.title=caption;
      control.classList.add('mx-jrn-card-icon');
-     const label=styled('span','mx-jrn-visually-hidden',caption);
-     control.replaceChildren(journalReferenceIcon(caption==='Изменить'?'pencil':caption==='История изменений'?'history':'archive'),label);
+     registryIcon(control,caption==='Изменить'?'pencil':caption==='История изменений'?'history':caption==='Восстановить'?'restore':'trash',caption);
     }
    }
    if((!specialized||supplyRegistry)&&entry.ropStatus){
@@ -4312,7 +4327,7 @@ function workingAccounting({profile,state},children,supplyImport){
      detail.className='mx-entry-review';card.append(detail);
     }else card.append(styled('small',!specialized&&accountSection==='Журнал'?'mx-jrn-rop-state mx-jrn-rop-'+entry.ropStatus:'',ropStatusLabels[entry.ropStatus]??''),detail);
    }
-   if(hasSeparateArchive&&!entry.archived&&!supplyRegistry){
+   if(hasSeparateArchive&&!supplyRegistry){
     const proof=current.verifiedExports?.[entry.id];
     const partial=exportRegistry&&proof&&BigInt(proof.kg)>0n&&BigInt(proof.kg)<BigInt(entry.quantity);
     const verified=paymentRegistry?confirmedPayments.has(entry.id):Boolean(proof&&BigInt(proof.kg)===BigInt(entry.quantity));
@@ -4323,20 +4338,19 @@ function workingAccounting({profile,state},children,supplyImport){
      node('span',paymentRegistry?exactPaymentRubles(paymentKopecks(entry.quantity)):
       (kind==='goods'?'Товары: ':kind==='packaging'?'Упаковка: ':'Масса без категории: ')+kg(entry.quantity)),
      styled('small',verified?'mx-registry-confirmed':'mx-registry-review',
-      verified?(paymentRegistry?'Подтверждён':'Проверено'):partial?'Проверено '+kg(proof.kg)+' · требует проверки '+
+      entry.archived?'В архиве':verified?(paymentRegistry?'Подтверждён':'Проверено'):partial?'Проверено '+kg(proof.kg)+' · требует проверки '+
        kg(String(BigInt(entry.quantity)-BigInt(proof.kg))):'Требуется проверка'));
-    const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать'].includes(child.textContent));
+    const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать','Восстановить','Удалить из архива'].includes(child.textContent));
     for(const control of controls){
      if(control.tagName!=='BUTTON')continue;
-     control.setAttribute('aria-label',control.textContent);
-     control.title=control.textContent;
-     if(control.textContent==='Изменить'){control.classList.add('mx-supply-edit');control.textContent='';}
-     else{control.classList.add('mx-registry-delete');control.textContent='';}
+     const caption=control.textContent;
+     control.classList.add('mx-jrn-card-icon');
+     registryIcon(control,caption==='Изменить'?'pencil':caption==='Восстановить'?'restore':'trash',caption);
     }
     const details=node('details',null,summary,card);
     details.open=openEntries.has(entry.id);
     details.addEventListener('toggle',()=>{if(details.open)openEntries.add(entry.id);else openEntries.delete(entry.id);});
-    if(paymentRegistry)card.append(node('p','Отчётный период: '+current.year),node('p',verified?'Платёж учтён при сверке расчёта.':'Платёж сохранён в журнале, но пока не подтверждён для зачёта. Проверьте сумму и платёжный документ.'));
+    if(paymentRegistry&&!entry.archived)card.append(node('p','Отчётный период: '+current.year),node('p',verified?'Платёж учтён при сверке расчёта.':'Платёж сохранён в журнале, но пока не подтверждён для зачёта. Проверьте сумму и платёжный документ.'));
     if(proof)card.append(node('p','Допустимо к расчёту: '+kg(proof.kg)+' · группа '+proof.group));
     target.append(styled('article','mx-card mx-registry-entry',null,details,styled('div','mx-pills mx-registry-actions',null,...controls)));
    }else if(supplyRegistry){
@@ -4356,19 +4370,24 @@ function workingAccounting({profile,state},children,supplyImport){
     const details=node('details',null,summary,card);
     details.open=openEntries.has(entry.id);
     details.addEventListener('toggle',()=>{if(details.open)openEntries.add(entry.id);else openEntries.delete(entry.id);});
-    const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать','Восстановить'].includes(child.textContent));
+    const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать','Восстановить','Удалить из архива'].includes(child.textContent));
     for(const control of controls){
      if(control.tagName!=='BUTTON')continue;
-     control.setAttribute('aria-label',control.textContent);
-     control.title=control.textContent;
      const caption=control.textContent;
      control.classList.add('mx-jrn-card-icon');
-     control.replaceChildren(journalReferenceIcon(caption==='Восстановить'?'restore':caption==='Изменить'?'pencil':'trash'),styled('span','mx-jrn-visually-hidden',caption));
+     registryIcon(control,caption==='Изменить'?'pencil':caption==='Восстановить'?'restore':'trash',caption);
     }
     const choice=controls.find(control=>control.tagName==='LABEL');
     target.append(styled('article','mx-card mx-registry-entry mx-supply-entry',null,...(choice?[choice]:[]),details,
      styled('div','mx-pills mx-registry-actions',null,...controls.filter(control=>control!==choice))));
-   }else target.append(card);
+   }else{
+    if(!journalView)for(const control of actions.children){
+     if(control.tagName!=='BUTTON')continue;
+     const icon={Изменить:'pencil',Архивировать:'trash',Восстановить:'restore','История изменений':'history'}[control.textContent];
+     if(icon)registryIcon(control,icon);
+    }
+    target.append(card);
+   }
   }
  };
  if(sourceIds){

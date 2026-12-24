@@ -529,19 +529,27 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const edit=await body(req,512*1024);
    if(!state.visited)throw blocked('PROFILE_REQUIRED',422);
    if(edit?.version!==state.version)throw blocked('STATE_CONFLICT',409);
-   const actions=['archive','restore','clear','edit-requisites'];
+   const actions=['archive','restore','clear','edit-requisites','hide-archived'];
    if(!actions.includes(edit.action)||
       (edit.action==='clear'?edit.ids!==undefined:!Array.isArray(edit.ids)||!edit.ids.length||
        edit.ids.length>journalOperationLimit||!edit.ids.every(id=>typeof id==='string'&&uuid.test(id))))
     throw blocked('INVALID_INPUT',422);
-   const period=workingPeriod(state,year), restoring=edit.action==='restore';
+   const period=workingPeriod(state,year), restoring=edit.action==='restore',hiding=edit.action==='hide-archived';
    const ids=new Set(edit.ids??[]);
-   const affected=period.filter(op=>(edit.action==='clear'||ids.has(op.id))&&Boolean(op.archived)===restoring);
+   const affected=period.filter(op=>(edit.action==='clear'||ids.has(op.id))&&Boolean(op.archived)===(restoring||hiding));
    if(edit.action!=='clear'&&affected.length!==ids.size)throw blocked('STATE_CONFLICT',409);
    const editing=edit.action==='edit-requisites';
    const requisites=editing?primaryDocumentRequisites(edit.primaryDocumentType,edit.primaryDocumentDate):null;
    if(editing&&!Object.keys(requisites).length)throw blocked('INVALID_PRIMARY_DOCUMENT_REQUISITES',422);
-   const changes=new Map(affected.map(op=>[op.id,editing?{...op,...requisites}:{...op,archived:!restoring}]));
+   if(hiding&&affected.some(op=>!['production','packaging','eaeu','nonEaeu','payment','export'].includes(op.type)))
+    throw blocked('INVALID_INPUT',422);
+   const changes=new Map(affected.map(op=>{
+    if(hiding)return [op.id,{...op,archiveCleared:true}];
+    if(editing)return [op.id,{...op,...requisites}];
+    const record={...op,archived:!restoring};
+    if(restoring)delete record.archiveCleared;
+    return [op.id,record];
+   }));
    const nextPeriod=new Map(period.map(op=>[op.id,changes.get(op.id)??op]));
    for(const entry of nextPeriod.values()){
     const parentId=entry.packagingParentId;

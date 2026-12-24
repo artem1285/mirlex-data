@@ -1232,3 +1232,34 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
  #mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > :is(span,select,small,button) {flex:1 1 100%;width:100%;min-width:0;white-space:normal}
  #mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > span {line-height:1.4}
 }
+
+/* Common register tools: a single accessible icon and confirmation style. */
+#mirlex-cabinet2 #workspace button.mx-registry-icon {
+ display:inline-flex;align-items:center;justify-content:center;position:relative;
+ flex:0 0 34px;width:34px;min-width:34px;height:34px;min-height:34px;
+ padding:6px;border:1px solid transparent;border-radius:7px;background:#fff;color:var(--mx-ink);box-shadow:none;
+}
+#mirlex-cabinet2 #workspace button.mx-registry-icon::before,
+#mirlex-cabinet2 #workspace button.mx-registry-icon::after {content:none}
+#mirlex-cabinet2 #workspace button.mx-registry-icon svg {width:17px;height:17px;color:inherit}
+#mirlex-cabinet2 #workspace button.mx-registry-icon:not(:disabled):is(:hover,:active) {
+ background:var(--mx-accent);border-color:var(--mx-accent);color:var(--mx-ink)
+}
+#mirlex-cabinet2 #workspace .mx-registry-confirm {
+ width:min(440px,calc(100% - 32px));max-height:calc(100dvh - 32px);
+ margin:auto;padding:20px;border:1px solid var(--mx-line);border-radius:12px;
+ background:#fff;color:var(--mx-ink);box-shadow:0 12px 40px #1f2a3229;overflow:auto;
+ font:inherit;overflow-wrap:anywhere;box-sizing:border-box
+}
+#mirlex-cabinet2 .mx-registry-confirm::backdrop {background:#1f2a3266}
+#mirlex-cabinet2 .mx-registry-confirm h3 {font-size:17px;font-weight:500;margin:0 0 10px}
+#mirlex-cabinet2 .mx-registry-confirm p {font-size:14px;line-height:1.55;margin:0 0 18px}
+#mirlex-cabinet2 .mx-registry-confirm-actions {justify-content:flex-end;gap:8px}
+#mirlex-cabinet2 .mx-registry-confirm-actions button {min-height:38px;font-weight:400;border:1px solid var(--mx-line);border-radius:7px}
+#mirlex-cabinet2 .mx-registry-confirm-actions .mx-registry-confirm-primary {background:var(--mx-accent);border-color:var(--mx-accent)}
+@media(max-width:480px){
+ #mirlex-cabinet2 #workspace .mx-registry-confirm {padding:16px}
+ #mirlex-cabinet2 .mx-registry-confirm-actions button {flex:1 1 100%;white-space:normal}
+}
+
+#mirlex-cabinet2 .mx-registry-entry:not(.mx-supply-entry) {margin-block-end:8px}
