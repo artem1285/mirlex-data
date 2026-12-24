@@ -1208,3 +1208,24 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-calc-rate-row,#mirlex-cabinet2 .mx-calc-source,#mirlex-cabinet2 .mx-calc-rate-note {text-align:start}
 #mirlex-cabinet2 .mx-calc-rate-note {display:grid;gap:4px}
 #mirlex-cabinet2 .mx-calc-source > :is(span,small,strong) {text-align:start}
+
+/* Отчётность: тот же компактный реестр, что в Учёте и Расчёте. */
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > summary {min-height:44px;gap:8px;align-items:center;font-weight:400}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > summary > span:not(.mx-icon) {min-width:0}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > summary strong {font-weight:500;line-height:1.35}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > summary::after {content:""}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > span {flex:1 1 190px}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > :is(select,small) {flex:1 1 180px;min-width:0;max-width:100%}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > div {flex-basis:100%;min-width:0}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > div:empty {display:none}
+#mirlex-cabinet2 .mx-reporting-visual > .mx-pills[aria-label]:not([aria-label="Подразделы учёта"]) button[aria-pressed=true] {background:var(--mx-accent);border-color:var(--mx-accent);font-weight:400}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report-heading {flex-wrap:wrap;gap:8px}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report-heading h2 {font-weight:500}
+#mirlex-cabinet2 .mx-reporting-visual .mx-report > button {margin:4px 4px 4px 0}
+#mirlex-cabinet2 .mx-journal-date .mx-accounting-calendar-popup:not([open]) > .mx-calendar-compact-panel {display:none}
+#mirlex-cabinet2 .mx-main-nav button:not(:disabled):is(:hover,:active) {background:var(--mx-accent);border-color:var(--mx-accent);color:var(--mx-ink)}
+@media(max-width:560px){
+ #mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > :is(span,select,small,button) {flex:1 1 100%;width:100%;min-width:0;white-space:normal}
+ #mirlex-cabinet2 .mx-reporting-visual .mx-report > [data-report-form] > span {line-height:1.4}
+}

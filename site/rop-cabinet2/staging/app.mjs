@@ -4608,7 +4608,23 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
   }
   content.push(review);
  }
- const toolbar=styled('div','mx-pills mx-calc-toolbar',null,button('Перейти к отчётности',()=>{reportSection='Формы';navigate('reports');}));
+ const toolbar=styled('div','mx-pills mx-calc-toolbar',null,button('Перейти к отчётности',()=>{
+  agency='Все';reportSection='Формы';
+  const forms=new Set(c.settlementForms?.map(form=>form.id)??[]);
+  openedReports.clear();
+  if([...forms].some(id=>id.startsWith('APP1_'))||current.forms.includes('PP1990_APP1'))openedReports.add('fee');
+  if([...forms].some(id=>id.startsWith('APP3_'))||current.forms.some(id=>id==='PP1990_APP2'||id==='PP1990_APP3'))openedReports.add('750');
+  // If prerequisites are missing, expose the source notes rather than a blank transition.
+  if(!openedReports.size){
+   if(current.profile.activities.some(role=>role!=='nonEaeu'))openedReports.add('fee');
+   if(current.profile.activities.includes('nonEaeu'))openedReports.add('750');
+   if(!openedReports.size)openedReports.add('fee');
+  }
+  navigate('reports');
+  const summary=workspace.querySelector('.mx-report[open] > summary');
+  summary?.focus({preventScroll:true});
+  summary?.scrollIntoView({block:'nearest'});
+ }));
  if(valid){
   const save=button('Сохранить версию',async()=>{
    save.disabled=true;
@@ -5413,7 +5429,8 @@ function calendar(year){
   node('p','15 апреля · годовая отчётность за '+year+' год по общему порядку.'));
 }
 function reporting({forms,history,year}){
- const children=[styled('div','mx-line',null,node('h2','РОП-Отчётность')),
+ const children=[styled('div','mx-line mx-report-heading',null,node('h2','РОП-Отчётность'),
+  ...(isWorking()&&reportSection==='Формы'?[button('Вернуться к расчёту',()=>navigate('calculation'))]:[])),
   node('p','Подготовка отчётов и подтверждающих документов'),
   pills('Подразделы отчётности',['Формы','Документы','Требования','Календарь'],reportSection,value=>{reportSection=value;})];
  if(reportSection==='Требования'){
@@ -5503,7 +5520,8 @@ function render(){
  const amount=calculation.feeKopecks==null?'Расчёт недоступен':rub.format(Number(calculation.feeKopecks)/100);
  const remaining=calculation.remainingKg==null?Math.max(0,Number(calculation.requiredKg)-Number(calculation.recycledKg)):Number(calculation.remainingKg);
  const screens={organization,overview,accounting,calculation:settlement,reports:reporting};
- workspace.classList.toggle('mx-accounting-visual',['accounting','calculation'].includes(section)&&isWorking());
+ workspace.classList.toggle('mx-accounting-visual',['accounting','calculation','reports'].includes(section)&&isWorking());
+ workspace.classList.toggle('mx-reporting-visual',section==='reports'&&isWorking());
  workspace.replaceChildren(...screens[section](current,amount,remaining));
 }
 root.querySelector('#feedback').addEventListener('click',()=>{

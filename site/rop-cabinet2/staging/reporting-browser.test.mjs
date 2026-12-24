@@ -869,3 +869,97 @@ test('trusted journal binding invalidates changed PP1486 and PP1991 details with
  }
  assert.equal(workingJournalBinding({...row}),before);
 });
+
+test('Responsive cabinet and calculation-to-reporting handoff',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const app=await open(browser,'ООО Испытание адаптивности и отчётности',roles,{selected:flags});
+  const {page,area,go,button,state}=app;
+  const goods=await app.entry('production',{quantity:'1000',reference:'Накладная № 123456789012345678901234567890'});
+  const packaging=await app.entry('packaging',{quantity:'500'});
+  const imported=await app.entry('nonEaeu',{quantity:'1200'});
+  const calculated=await state();
+  const c=calculated.calculation;
+  assert.ok(BigInt(c.feeKopecks)>0n);
+  let checks=0;
+  const audit=async label=>{
+   for(const width of [320,390,777,1366]){
+    await page.setViewportSize({width,height:900});
+    const result=await page.evaluate(()=>{
+     const root=document.querySelector('#mirlex-cabinet2'),workspace=document.querySelector('#workspace');
+     const bounds=workspace.getBoundingClientRect();
+     const overflow=[...workspace.querySelectorAll('*')].filter(e=>{
+      if(!e.getClientRects().length||e.closest('.mx-scroll,dialog,[hidden],.mx-calendar-compact-panel'))return false;
+      if(!e.checkVisibility({contentVisibilityAuto:true,visibilityProperty:true}))return false;
+      const r=e.getBoundingClientRect();return r.width>0&&(r.right>bounds.right+2||r.left<bounds.left-2);
+     }).slice(0,8).map(e=>[e.tagName,e.className,e.textContent?.trim().slice(0,35)]);
+     return {root:root.scrollWidth-root.clientWidth,workspace:workspace.scrollWidth-workspace.clientWidth,overflow};
+    });
+    assert.ok(result.root<=2&&result.workspace<=2&&!result.overflow.length,label+' '+width+' '+JSON.stringify(result));
+    checks++;
+   }
+  };
+  await go('organization');await audit('organization');
+  await go('overview');await audit('overview');
+  await go('accounting');
+  for(const name of ['Номенклатура','Документы','Поставки','Экспорт','Вторсырьё','Утилизация','Платежи','Журнал']){
+   await button(name,area.getByRole('navigation',{name:'Подразделы учёта'})).click();await audit(name);
+  }
+  // An old agency filter must never hide the report reached from calculation.
+  await go('reports');await button('Минпромторг').click();
+  await go('calculation');
+  await audit('calculation');
+  await button('Экосбор').click();await audit('fee');
+  await button('Перейти к отчётности').click();
+  assert.equal(await button('Все').getAttribute('aria-pressed'),'true');
+  assert.equal(await button('Все').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(60, 179, 113)');
+  for(const id of ['PP1990_APP1','PP1990_APP3'])await area.locator('[data-report-form='+id+']').waitFor();
+  await audit('reports from calculation');
+  for(const width of [390,777,1366]){
+   await page.setViewportSize({width,height:900});
+   if(process.env.MIRLEX_SCREENSHOTS){
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await page.screenshot({path:process.env.MIRLEX_SCREENSHOTS+'/reporting-'+width+'.png'});
+   }
+  }
+  const action=area.locator('[data-report-form="PP1990_APP1"] button');
+  await action.hover();
+  assert.equal(await action.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(60, 179, 113)');
+  const prepared=await app.prepare('PP1990_APP1');
+  assert.deepEqual(prepared.prepared.journalSources.map(row=>row.id).sort(),[goods.id,packaging.id].sort());
+  assert.deepEqual(draftCell(prepared.prepared,'feeMassKg').sort(),['300','375']);
+  const actualFee=prepared.prepared.draft.tables.flatMap(table=>table.rows).flatMap(row=>row.cells)
+   .filter(cell=>cell.key==='feeRub').reduce((sum,cell)=>sum+Math.round(Number(cell.value)*100),0);
+  assert.equal(BigInt(actualFee),c.settlementForms.filter(form=>form.id.startsWith('APP1_')).reduce((sum,form)=>sum+BigInt(form.payableKopecks),0n));
+  const experiment=await app.prepare('PP1990_APP3');
+  assert.deepEqual(experiment.prepared.journalSources.map(row=>row.id),[imported.id]);
+  const experimentFee=draftCell(experiment.prepared,'feeRub').reduce((sum,value)=>sum+Math.round(Number(value)*100),0);
+  assert.equal(BigInt(experimentFee),c.settlementForms.filter(form=>form.id.startsWith('APP3_')).reduce((sum,form)=>sum+BigInt(form.payableKopecks),0n));
+  const annual=await app.prepare('PP741_APP1');
+  assert.deepEqual(draftCell(annual.prepared,'grossKg').sort(),['1000','500']);
+  assert.equal((await state()).history.length,3);
+  assert.equal((await state()).calculation.feeKopecks,c.feeKopecks);
+  await audit('report history');
+  await button('Вернуться к расчёту').click();await area.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();
+  assert.equal(await button('Экосбор').getAttribute('aria-pressed'),'true');
+  await button('Перейти к отчётности').click();
+  // Check a narrow expanded report with a real compact calendar.
+  const secondary=area.locator('.mx-report').filter({hasText:'Подтверждение использования вторсырья для РОП'});
+  await secondary.locator(':scope > summary').click();
+  await audit('expanded secondary report');
+  await page.setViewportSize({width:320,height:680});
+  const calendar=secondary.locator('.mx-accounting-calendar-popup > summary').first();
+  await calendar.click();
+  const popup=secondary.locator('.mx-accounting-calendar-popup[open] .mx-calendar-compact-panel');
+  await popup.waitFor();
+  const rect=await popup.boundingBox();
+  assert.ok(rect.x>=0&&rect.y>=0&&rect.x+rect.width<=320&&rect.y+rect.height<=680,JSON.stringify(rect));
+  await page.keyboard.press('Escape');
+  await popup.waitFor({state:'hidden'});
+  await page.locator('#period').selectOption('2027');
+  await area.getByText(/В журнале за 2027 год/).first().waitFor({state:'attached'});
+  assert.equal(await area.locator('[data-saved-report]').count(),0);
+  assert.equal(await area.locator('[data-report-form="PP1990_APP1"]').count(),0);
+  t.diagnostic(JSON.stringify({responsiveChecks:checks,standardFeeKopecks:actualFee,experimentFeeKopecks:experimentFee,matchingDrafts:3}));
+ }finally{await browser.close();}
+});
