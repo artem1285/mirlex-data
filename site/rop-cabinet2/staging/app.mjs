@@ -2838,11 +2838,9 @@ function journalDate(label,name,value,required=true,reference=false,compact=true
  if(compact){
   const panel=styled('div','mx-calendar-compact-panel',null,nav,days,manualControls,message);
   popup.append(panel);
-  const closeOutside=event=>{if(!popup.contains(event.target)&&!wrapper.contains(event.target))popup.open=false;};
   popup.addEventListener('toggle',()=>{
-   document.removeEventListener('pointerdown',closeOutside);
    if(popup.open){
-    document.addEventListener('pointerdown',closeOutside);
+    for(const other of workspace.querySelectorAll('.mx-accounting-calendar-popup[open]'))if(other!==popup)other.open=false;
     const anchor=wrapper.getBoundingClientRect();
     const rect=panel.getBoundingClientRect();
     panel.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-rect.width-8))+'px';
@@ -2892,6 +2890,11 @@ function journalDate(label,name,value,required=true,reference=false,compact=true
  refreshJournalDate(wrapper);
  return styled('div','mx-journal-date',null,wrapper,popup);
 }
+// Existing compact date component: one outside-click handler for every form.
+document.addEventListener('pointerdown',event=>{
+ for(const popup of workspace.querySelectorAll('.mx-accounting-calendar-popup[open]'))
+  if(!popup.parentElement.contains(event.target))popup.open=false;
+});
 function operationEditor(entry,allowed,cancel){
  const journal=['Журнал','Поставки'].includes(accountSection);
  const journalReference=accountSection==='Журнал';

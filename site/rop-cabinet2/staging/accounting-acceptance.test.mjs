@@ -1767,3 +1767,72 @@ test('Supply archive compact cards preserve linked packaging, history and select
   t.diagnostic('Individual and bulk archive/restore/clear; history, linked packaging, fee, active row guard and 4 viewport widths verified');
  }finally{await browser.close();}
 });
+
+test('Shared cabinet fields, filters and compact calendar use one geometry',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,go,state}=await open(browser,'ООО Единые поля',profiles.mixed);
+  page.setDefaultTimeout(7000);
+  const screens=[];
+  const validate=async label=>{
+   for(const width of [390,777,1366]){
+    await page.setViewportSize({width,height:900});
+    const defects=await area.evaluate(root=>{
+     const visible=e=>e.getClientRects().length&&e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0;
+     return [...root.querySelectorAll('select:not([multiple]):not([size]),input[type=search],input.mx-date-text')].filter(visible).flatMap(e=>{
+      const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+      const issues=[];
+      if(r.height>41||r.height<27)issues.push('height='+r.height);
+      if(r.left< -1||r.right>innerWidth+1)issues.push('overflow='+r.right);
+      if(e.tagName==='SELECT'&&CSS.supports('appearance:base-select')&&(s.display!=='flex'||s.whiteSpace!=='nowrap'))issues.push('picker layout='+s.display);
+      return issues.length?[{name:e.name||e.getAttribute('aria-label')||e.placeholder,issues}]:[];
+     });
+    });
+    assert.deepEqual(defects,[],label+' @ '+width);
+    if(process.env.MIRLEX_SCREENSHOTS&&width===390&&['Документы: загрузка','Документы: реквизиты','Поставки: форма','Номенклатура: форма'].includes(label))
+     await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,label.replace(': ','-')+'-390.png'),fullPage:true});
+   }
+   screens.push(label);
+  };
+  await go('organization');await validate('Организация');
+  await go('accounting');await tab('Номенклатура');await validate('Номенклатура');
+  await button('Добавить позицию').click();await validate('Номенклатура: форма');
+  await tab('Документы');await button('Загрузка').click();await validate('Документы: загрузка');
+  const select=area.locator('select[name=uploadKind]');
+  await select.selectOption('delivery');assert.equal(await select.inputValue(),'delivery');
+  await area.getByLabel('Первичный документ').setInputFiles({name:'УПД единые поля.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% form UI fixture\n%%EOF')});
+  const queue=area.locator('.mx-doc-upload-row');
+  await queue.getByText('Реквизиты документа',{exact:true}).click();
+  await validate('Документы: реквизиты');
+  await page.setViewportSize({width:390,height:900});
+  const calendar=queue.locator('.mx-accounting-calendar-popup');
+  await calendar.locator('summary').click();
+  const panel=calendar.locator('.mx-calendar-compact-panel');await panel.waitFor();
+  const rect=await panel.boundingBox();assert.ok(rect.width<=300&&rect.x>=0&&rect.x+rect.width<=391&&rect.y>=0&&rect.y+rect.height<=901);
+  await panel.getByPlaceholder('ДД.ММ.ГГГГ').fill('01.03.2026');
+  await panel.getByRole('button',{name:'Применить дату'}).click();
+  assert.equal(await queue.locator('input[name=date]').inputValue(),'2026-03-01');
+  await button('Сохранить документы').click();await page.getByText('Сохранено документов: 1.').waitFor();
+  assert.equal((await state()).documentRegistry[0].date,'2026-03-01');
+  await button('Реестр документов').click();await validate('Документы: фильтры');
+  await button('Договоры').click();await button('Добавить договор').click();await validate('Договоры: форма');
+  const dates=area.locator('.mx-accounting-calendar-popup');
+  await dates.nth(0).locator('summary').click();
+  await dates.nth(1).locator('summary').click();
+  assert.equal(await area.locator('.mx-accounting-calendar-popup[open]').count(),1);
+  await page.keyboard.press('Escape');
+  assert.equal(await area.locator('.mx-accounting-calendar-popup[open]').count(),0);
+  for(const name of ['Поставки','Экспорт','Вторсырьё','Утилизация','Платежи','Журнал']){
+   await tab(name);await validate(name+': фильтры');
+   if(['Экспорт','Платежи','Утилизация'].includes(name))await button('Ручной ввод').click();
+   else {
+    const add=area.getByRole('button',{name:/^(＋ Добавить(?: операцию)?|Добавить запись)$/});
+    if(await add.count())await add.first().click();
+   }
+   await validate(name+': форма');
+  }
+  await go('calculation');await validate('Расчёт');
+  await go('reports');await validate('Отчётность');
+  t.diagnostic('Checked at 390/777/1366 px: '+screens.join(', '));
+ }finally{await browser.close();}
+});

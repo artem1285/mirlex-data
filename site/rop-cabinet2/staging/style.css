@@ -395,8 +395,8 @@
  padding-inline:.85rem;
 }
 #mirlex-cabinet2 .mx-accounting-visual :is(input,textarea)::placeholder {color:#68716d}
-#mirlex-cabinet2 .mx-accounting-visual select {
- appearance:none;
+#mirlex-cabinet2 #workspace select:not([multiple]):not([size]) {
+ appearance:none;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
  padding-right:2rem;
  background-image:linear-gradient(45deg,transparent 47%,#555e59 48%,#555e59 65%,transparent 66%),
   linear-gradient(135deg,transparent 32%,#555e59 33%,#555e59 51%,transparent 52%);
@@ -787,8 +787,8 @@
 #mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) > nav[aria-label="Подразделы документов"] {gap:5px}
 #mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) > nav[aria-label="Подразделы документов"] > button {border:0;border-radius:7px;min-height:36px;font-weight:400;padding:7px 9px;background:transparent;color:#171717}
 #mirlex-cabinet2 .mx-accounting-visual:has(> .mx-docs-heading) > nav[aria-label="Подразделы документов"] > button[aria-pressed=true] {background:#f0f0f0;font-weight:600}
-#mirlex-cabinet2 .mx-docs-heading ~ .mx-document-upload {padding:12px;gap:12px}
-#mirlex-cabinet2 .mx-docs-heading ~ .mx-document-upload .mx-doc-drop-reference {margin:0;min-height:186px;border:1px dashed #9b9b9b;border-radius:8px;display:grid;justify-items:center;gap:8px;padding:20px 12px}
+#mirlex-cabinet2 .mx-docs-heading ~ .mx-document-upload {padding:12px;gap:10px}
+#mirlex-cabinet2 .mx-docs-heading ~ .mx-document-upload .mx-doc-drop-reference {margin:0;min-height:0;border:1px dashed #9b9b9b;border-radius:8px;display:grid;justify-items:center;gap:6px;padding:12px}
 #mirlex-cabinet2 .mx-docs-heading ~ .mx-document-upload .mx-doc-drop-reference::before {content:none}
 #mirlex-cabinet2 .mx-doc-cloud {width:30px;height:30px;color:#3cb371;flex:none}
 #mirlex-cabinet2 .mx-doc-upload-row {padding:10px;display:grid;gap:6px;min-width:0;margin:6px 0}
@@ -835,7 +835,7 @@
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-stats > .mx-card > strong {font-size:24px;line-height:1.2;font-weight:600}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-stats > .mx-card > p {margin:0 0 10px;color:#666;font-size:13px}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-kind-filter,#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-kind {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0}
-#mirlex-cabinet2 .mx-accounting-visual .mx-doc-kind-filter > select,#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-kind > select {display:block;width:100%;max-width:100%;margin:0;border-radius:22px}
+#mirlex-cabinet2 .mx-accounting-visual .mx-doc-kind-filter > select,#mirlex-cabinet2 .mx-accounting-visual .mx-doc-upload-kind > select {width:100%;max-width:100%;margin:0}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-drop-reference > .mx-document-picker {border-radius:8px}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-reference:not(.mx-compact-registry-card) > label {margin:0;align-self:start;padding-top:12px;min-width:0;display:flex;align-items:center}
 #mirlex-cabinet2 .mx-accounting-visual .mx-doc-archive > summary::before {content:none}
@@ -1066,7 +1066,23 @@
 #mirlex-cabinet2 .mx-nom-compact-form h4 {margin:0;font-size:18px;font-weight:600}
 #mirlex-cabinet2 .mx-nom-form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:start}
 #mirlex-cabinet2 .mx-nom-form-grid > label {display:grid;gap:4px;min-width:0;margin:0;color:#27332c}
-#mirlex-cabinet2 .mx-nom-compact-panel label > :is(input:not([type=checkbox],[type=radio]),select) {width:100%;min-width:0;min-height:40px;border:1px solid #d5d5d5;border-radius:6px;padding:8px 11px;background:white}
+/* Single field geometry, inherited by every working form and filter.
+   The short journal toolbar and its intentionally compact filter popover retain their established heights. */
+#mirlex-cabinet2 #workspace :is(input:not([type]),input[type=text],input[type=number],input[type=email],input[type=tel],select:not([multiple]):not([size])):not(.mx-journal-compact-actions *,.mx-journal-filter-popover *,.mx-calendar-compact-panel *) {
+ width:100%;min-width:0;max-width:100%;height:40px;min-height:40px;border:1px solid #d5d5d5;border-radius:6px;padding:8px 11px;background-color:white;font-size:14px;line-height:20px;
+}
+#mirlex-cabinet2 #workspace input[type=search] {
+ width:100%;min-width:0;height:40px;min-height:40px;border:1px solid #d5d5d5;border-radius:24px;padding:8px 18px;font-size:15px;margin-top:0;background:white;
+}
+#mirlex-cabinet2 #workspace :is(form,.mx-registry-filters,.mx-doc-filters,.mx-nom-extra) label:has(> :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select,textarea)):not(.mx-jrn-local-date,.mx-journal-compact-actions *,.mx-calendar-compact-panel *) {
+ display:grid;gap:4px;min-width:0;margin:0;color:#27332c;
+}
+#mirlex-cabinet2 #workspace :is(form,.mx-doc-filters,.mx-nom-extra) label > :is(input:not([type=checkbox],[type=radio],[type=file],[type=hidden]),select,textarea):not(.mx-jrn-local-date *,.mx-journal-compact-actions *,.mx-calendar-compact-panel *) {margin:0}
+#mirlex-cabinet2 #workspace textarea {width:100%;min-width:0;max-width:100%;border:1px solid #d5d5d5;border-radius:6px;padding:8px 11px;background:#fff;font-size:14px;resize:vertical}
+#mirlex-cabinet2 #workspace .mx-journal-date .mx-date-text {padding:0 40px 0 10px}
+#mirlex-cabinet2 #workspace .mx-registry-filters {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-items:end}
+#mirlex-cabinet2 #workspace :is(.mx-doc-filters,.mx-nom-extra) > :not(summary) {margin-block-start:8px}
+@media(max-width:560px){#mirlex-cabinet2 #workspace .mx-registry-filters {grid-template-columns:minmax(0,1fr)}}
 #mirlex-cabinet2 .mx-nom-compact-form > [role=status]:empty {display:none}
 #mirlex-cabinet2 .mx-nom-compact-form > .mx-nom-packaging,#mirlex-cabinet2 .mx-nom-compact-panel > .mx-nom-form-lookup {margin:0;padding:0;border:0}
 #mirlex-cabinet2 .mx-nom-compact-panel > .mx-nom-form-lookup {margin-top:8px}
@@ -1251,4 +1267,15 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-compact-registry-card > .mx-nom-card-actions > a {font-size:12px;white-space:nowrap}
 @media(max-width:480px){
  #mirlex-cabinet2 .mx-compact-registry-card > .mx-nom-card-actions:has(>a) {flex-wrap:wrap;max-width:76px;justify-content:flex-end}
+}
+
+/* Same closed select, in both native fallback and green customizable picker. */
+#mirlex-cabinet2 #workspace select:not([multiple]):not([size]):not(.mx-journal-compact-actions *) {padding-inline-end:32px}
+@supports (appearance:base-select) {
+ #mirlex-cabinet2 #workspace select:not([multiple]):not([size]) {
+  appearance:base-select;display:flex;align-items:center;gap:8px;overflow:hidden;white-space:nowrap;background-image:none;padding-inline-end:11px;
+ }
+ #mirlex-cabinet2 #workspace select::picker-icon {flex:none;margin-inline-start:auto;line-height:1;color:#555e59}
+ #mirlex-cabinet2 #workspace select::picker(select) {max-width:calc(100vw - 24px)}
+ #mirlex-cabinet2 #workspace select option {white-space:normal;overflow-wrap:anywhere}
 }
