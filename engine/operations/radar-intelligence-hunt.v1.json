@@ -370,13 +370,15 @@
           "consultant.ru/law/review/fed/prof/",
           "consultant.ru/law/review/fed/",
           "garant.ru/products/ipo/prime/doc/archive/2026/11/",
-          "zakon.ru"
+          "zakon.ru",
+          "promecolog.ru"
         ],
         "checks": [
           "new and updated items",
           "date of secondary publication distinct from date of original document",
           "exact document number and text",
-          "mandatory cross-check primary/official text and effective edition"
+          "mandatory cross-check primary/official text and effective edition",
+          "Every existing hourly cycle check https://promecolog.ru/ (Юридический центр промышленной экологии), legal analysis and judicial practice; fallback site:promecolog.ru; apply 14/60-day windows, primary-source verification, existing ID dedup and expert delivery gates."
         ]
       }
     ],
