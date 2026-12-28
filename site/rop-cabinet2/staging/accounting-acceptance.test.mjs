@@ -1902,3 +1902,161 @@ test('Cabinet visual standard preserves shell geometry and common section rhythm
   t.diagnostic('Visual standard and unchanged shell: '+checked.join(', '));
  }finally{await browser.close();}
 });
+
+// Stage 5: use the existing training profile and real PostgreSQL-backed records.
+// Seed once; resizing and opening controls must not mutate accounting data.
+test('Stage 5 responsive filled cabinet: 320, 390, 777, 1366 px',{timeout:150000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,go,state}=await open(browser,'ООО Адаптивность кабинета',profiles.mixed);
+  page.setDefaultTimeout(7500);
+  const widths=[320,390,777,1366],checked=[],defects=[],errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const longName='Комбинезоны мужские с нагрудниками и лямками (полукомбинезоны) производственные и профессиональные';
+  const longReference='УПД № АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩ-123456789012345678901234567890 от 01.03.2026';
+  const api=(path,method,data)=>page.evaluate(async({path,method,data})=>{
+   const response=await fetch('/api/'+path+'?scenario=training&year=2026',{method,headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+   return {status:response.status,body:await response.json()};
+  },{path,method,data});
+  const entry=async data=>{
+   const result=await api('operation','PUT',{date:'2026-03-01',version:(await state()).state.version,...data});
+   assert.equal(result.status,200,JSON.stringify(result.body));return result.body.state.operations.at(-1);
+  };
+  const goods=await entry({type:'production',code:'14.12.12.120',name:longName,reference:longReference,quantity:'1000'});
+  await entry({type:'packaging',code:'16.24.11.110',name:'Поддоны деревянные',reference:goods.reference,quantity:'100',packagingParentId:goods.id});
+  const archived=await entry({type:'production',code:'13.92.11.120',name:'Пледы дорожные',reference:'Архив '+longReference,quantity:'2000'});
+  await entry({type:'production',code:'13.92.11.110',name:blanket,reference:'Подтверждённая позиция для отображения расчёта',quantity:'1200'});
+  await entry({type:'export',code:goods.code,name:goods.name,reference:'Вывоз '+longReference,quantity:'10',sourceOperationId:goods.id});
+  await entry({type:'secondary',code:goods.code,name:goods.name,reference:'Материал '+longReference,quantity:'20',sourceOperationId:goods.id});
+  await entry({type:'payment',code:'',name:'Платёж за экологический сбор',reference:longReference,quantity:'12345.67'});
+  const act={actNumber:'UTL-2026-12345678901234567890',place:'Тестовый город',actDate:'2026-11-01',periodStart:'2026-10-01',periodEnd:'2026-10-31',
+   executorIdentity:'Учебный утилизатор — '+longName,executorInn:'1234567890',executorOgrn:'1234567890123',executorOkved:'38.32',executorOkato:'12345678',
+   executorRegisteredAddress:'Тестовый адрес',executorRepresentative:'Представитель',executorAuthority:'Устав',licenseDetailsOrNotRequired:'Учебная лицензия',
+   ownInfrastructure:false,registryNumber:'demo-registry',customerIdentity:'ООО Адаптивность кабинета',customerInn:'0199999992',customerOgrn:'1260199999993',
+   customerOkved:'13.92',customerOkato:'12345678',customerRegisteredAddress:'Адрес испытания',customerRepresentative:'Эколог',customerAuthority:'Учебная доверенность',customerRole:'producer',
+   contractNumber:'Демо-1',contractDate:'2026-09-10',sites:[{registrySiteId:'s1',siteAddress:'Тестовая площадка',siteCadastralNumber:'1:2:3:4',siteOktmo:'12345678',rows:[
+    {id:'waste-1',inputKind:'waste',inputName:'Учебный отход',inputCode:'43412004514',hazardClass:4,ropGroup:1,acceptedKg:'1000',productName:'Учебная продукция',productOkpd2:'20.16.51.110',standardDocument:'Учебное ТУ',productKg:'1000'}]}]};
+  const preview=await api('act','POST',{action:'preview',act});assert.equal(preview.status,200,JSON.stringify(preview.body));
+  const savedAct=await api('act','POST',{action:'save-intake',act,confirmationDigest:preview.body.confirmationDigest});assert.equal(savedAct.status,201,JSON.stringify(savedAct.body));
+  await page.reload();await tab('Документы');await button('Загрузка').click();
+  const filename='Накладная_1234567890123456789012345678901234567890.pdf';
+  await area.getByLabel('Первичный документ').setInputFiles([
+   {name:filename,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% responsive fixture\n%%EOF')},
+   {name:'Архив_'+filename,mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\n% archived responsive fixture\n%%EOF')}]);
+  await button('Сохранить документы').click();await page.getByText('Сохранено документов: 2.').waitFor();
+  await button('Реестр документов').click();
+  await area.locator('.mx-doc-registry-reference').filter({hasText:'Архив_'+filename}).getByRole('button',{name:'Архивировать документ'}).click();
+  await button('Подтвердить архивирование').click();
+  await area.locator('.mx-doc-archive > summary').filter({hasText:/\(1\)/}).waitFor();
+  await tab('Поставки');
+  const active=area.locator('.mx-supply-entry').filter({hasText:'Пледы дорожные'});
+  await active.getByRole('button',{name:'Архивировать',exact:true}).click();await button('Подтвердить архивирование').click();
+  await area.locator('.mx-supply-archive > summary').filter({hasText:/\(1\)/}).waitFor();
+  assert.ok((await state()).state.operations.find(op=>op.id===archived.id).archived);
+  const before=await state();
+  const viewport=async width=>{
+   await page.setViewportSize({width,height:width<600?844:900});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  };
+  const validate=async(label,width,capture=false)=>{
+   const issues=await page.locator('#mirlex-cabinet2').evaluate(root=>{
+    const issues=[],limit=document.documentElement.clientWidth,box=root.getBoundingClientRect();
+    if(document.documentElement.scrollWidth>limit+1)issues.push('document '+document.documentElement.scrollWidth+'/'+limit);
+    if(box.right>limit+1||box.left< -1)issues.push('root '+box.right+'/'+limit);
+    const visible=e=>{
+     if(!e.getClientRects().length||getComputedStyle(e).visibility==='hidden'||e.getBoundingClientRect().width<=0)return false;
+     for(let p=e.parentElement;p&&p!==root;p=p.parentElement)if(p.matches('details:not([open])')&&!p.querySelector(':scope > summary')?.contains(e))return false;
+     return true;
+    };
+    // Explicit horizontally scrollable tables may exceed their inner viewport; the page itself must not.
+    const inScroller=e=>{for(let p=e.parentElement;p&&p!==root;p=p.parentElement){if(['auto','scroll'].includes(getComputedStyle(p).overflowX)&&p.scrollWidth>p.clientWidth+1&&p.getBoundingClientRect().right<=limit+1)return true;}return false;};
+    const id=e=>e.tagName+'.'+String(e.className).slice(0,100)+' '+(e.getAttribute('aria-label')||e.name||e.textContent||'').trim().slice(0,75);
+    for(const e of root.querySelectorAll('button, input:not([type=hidden]), select, textarea, summary, a, .mx-compact-registry-card, .mx-card, dialog[open]')){
+     if(!visible(e)||inScroller(e))continue;
+     const r=e.getBoundingClientRect();
+     if(r.left< -1||r.right>limit+1)issues.push('outside '+id(e)+' '+Math.round(r.left)+'..'+Math.round(r.right));
+     if(e.matches('button,summary')&&e.scrollWidth>e.clientWidth+3)issues.push('clipped '+id(e)+' '+e.scrollWidth+'/'+e.clientWidth);
+    }
+    if(limit<=480)for(const e of root.querySelectorAll('.mx-date-text'))if(visible(e)){
+     const css=getComputedStyle(e),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+     context.font=css.font;const content=e.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+     if(content+2<context.measureText('31.12.2026').width)issues.push('date text does not fit '+id(e)+' '+content);
+    }
+    if(limit<=480)for(const wrap of root.querySelectorAll('.mx-act-register-card .mx-scroll,.mx-doc-registry-list .mx-scroll'))if(visible(wrap)){
+     const table=wrap.querySelector('table');if(table&&table.getBoundingClientRect().width<500)issues.push('compressed table '+id(wrap));
+     if(wrap.getBoundingClientRect().right>limit+1||wrap.scrollWidth<=wrap.clientWidth||!['auto','scroll'].includes(getComputedStyle(wrap).overflowX))issues.push('table has no local scroll '+id(wrap));
+     const old=wrap.scrollLeft;wrap.scrollLeft=wrap.scrollWidth;
+     if(wrap.scrollWidth-wrap.clientWidth-wrap.scrollLeft>2)issues.push('last column inaccessible '+id(wrap));
+     wrap.scrollLeft=old;
+    }
+    if(limit<=480)for(const card of root.querySelectorAll('.mx-compact-registry-card,.mx-doc-registry-reference,.mx-doc-contract-card')){
+     const detail=card.querySelector(':scope > details');
+     if(visible(card)&&detail&&visible(detail)&&detail.getBoundingClientRect().width<card.clientWidth*.8)issues.push('narrow card details '+id(card));
+    }
+    for(const e of root.querySelectorAll('.mx-calendar-compact-panel'))if(visible(e)){
+     const r=e.getBoundingClientRect();if(r.left< -1||r.right>limit+1||r.top< -1||r.bottom>innerHeight+1)issues.push('calendar outside '+JSON.stringify([r.x,r.y,r.width,r.height]));
+    }
+    return [...new Set(issues)];
+   });
+   if(issues.length){defects.push({label,width,issues});t.diagnostic(label+' @ '+width+': '+JSON.stringify(issues));}
+   if(capture&&process.env.MIRLEX_SCREENSHOTS){await mkdir(process.env.MIRLEX_SCREENSHOTS,{recursive:true});await page.screenshot({path:join(process.env.MIRLEX_SCREENSHOTS,'stage5-'+label+'-'+width+'.png'),fullPage:true});}
+   checked.push(label+'@'+width);
+  };
+  const probe=async(label,capture=false)=>{for(const width of widths){await viewport(width);await validate(label,width,capture);}};
+  const expanded=async(locator)=>{await locator.first().waitFor();if(await locator.first().getAttribute('open')===null)await locator.first().locator(':scope > summary').click();};
+  await go('organization');await probe('organization');
+  await go('overview');await probe('overview');
+  await go('accounting');await tab('Номенклатура');
+  await expanded(area.locator('.mx-nomenclature-card > details'));await probe('nomenclature',true);
+  await expanded(area.locator('.mx-nom-extra'));await probe('nomenclature-filters');
+  await button('Добавить позицию').click();await probe('nomenclature-form');
+  await tab('Документы');await button('Реестр документов').click();
+  await expanded(area.locator('.mx-document-register-card > details'));await probe('documents',true);
+  await expanded(area.locator('.mx-doc-filters'));await probe('document-filters');
+  await expanded(area.locator('.mx-doc-archive'));await expanded(area.locator('.mx-doc-archive .mx-document-register-card > details'));await probe('document-archive',true);
+  await area.getByLabel('Вид реестра').selectOption('Таблица');await probe('document-table',true);
+  await area.getByLabel('Вид реестра').selectOption('Карточки');
+  await button('Договоры').click();await button('Добавить договор').click();await probe('contract-form');
+  await tab('Поставки');await expanded(area.locator('.mx-supply-entry').filter({hasText:longName}).locator(':scope > details'));await probe('supplies',true);
+  await expanded(area.locator('.mx-supply-options'));await probe('supply-filters');
+  await expanded(area.locator('.mx-supply-archive'));await expanded(area.locator('.mx-supply-archive .mx-supply-entry > details'));await probe('archive',true);
+  const card=area.locator('.mx-supply-entry').filter({hasText:longName}).first();
+  for(const width of widths){await viewport(width);await card.getByRole('button',{name:'Архивировать',exact:true}).click();
+   await validate('confirm',width,true);await button('Отмена').click();}
+  await button('＋ Добавить операцию').click();await probe('supply-form');
+  const calendarTrigger=area.locator('form .mx-accounting-calendar-popup > summary:visible').first();
+  const calendar=calendarTrigger.locator('..');
+  for(const width of widths){await viewport(width);await calendarTrigger.click();await calendar.locator('.mx-calendar-compact-panel').waitFor();await validate('calendar',width,true);await page.keyboard.press('Escape');}
+  for(const section of ['Экспорт','Вторсырьё','Утилизация','Платежи','Журнал']){
+   await tab(section);
+   const mode=area.getByRole('button',{name:/^Реестр (экспорта|утилизации|платежей)/});if(await mode.count())await mode.first().click();
+   if(section==='Утилизация')await expanded(area.locator('.mx-act-register-card > details'));
+   else {
+    const details=area.locator('.mx-registry-entry > details,.mx-compact-registry-card > details,.mx-jrn-saved-card > .mx-entry-more');if(await details.count())await expanded(details);
+   }
+   await probe('register-'+section,section==='Журнал'||section==='Утилизация');
+   const extraSummary=area.locator('summary').filter({hasText:/^(Дополнительные фильтры|Фильтры и сортировка)$/});
+   if(await extraSummary.count())for(const width of widths){await viewport(width);await expanded(extraSummary.first().locator('..'));
+    await validate('filters-'+section,width,section==='Журнал');await extraSummary.first().click();}
+   const manual=area.getByRole('button',{name:/^(Ручной ввод|＋ Добавить(?: операцию)?|Добавить запись)$/});
+   if(await manual.count()){await manual.first().click();const add=area.locator('.mx-jrn-add-details > summary');if(await add.count())await add.first().click();await probe('form-'+section);}
+  }
+  await go('calculation');
+  const categories=area.locator('.mx-calc-totals > details');
+  await expanded(categories.nth(0));await expanded(categories.nth(1));
+  const groups=area.locator('.mx-calc-position');
+  assert.ok(await groups.count(),'Calculation fixture: '+JSON.stringify({positions:before.calculation.positions?.length,issues:before.calculation.issues}));
+  await expanded(groups);await probe('calculation',true);
+  await button('Экосбор').click();await expanded(categories.nth(0));await expanded(categories.nth(1));await expanded(groups);
+  await expanded(area.locator('.mx-calc-payment'));await probe('eco-fee',true);
+  await go('reports');await probe('reports');
+  const report=area.locator('details.mx-report').first();await expanded(report);await probe('report-form',true);
+  assert.deepEqual((await state()).state.operations,before.state.operations);
+  assert.deepEqual((await state()).documentRegistry,before.documentRegistry);
+  assert.deepEqual((await state()).nomenclature,before.nomenclature);
+  assert.deepEqual((await state()).calculation,before.calculation);
+  assert.deepEqual(errors,[]);
+  t.diagnostic('Responsive states: '+checked.length+'; '+checked.join(', '));
+  assert.deepEqual(defects,[],JSON.stringify(defects,null,2));
+ }finally{await browser.close();}
+});

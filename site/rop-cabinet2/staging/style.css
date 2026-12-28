@@ -1314,3 +1314,42 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 @media(max-width:480px){
  #mirlex-cabinet2 #workspace :is(.mx-nom-stats,.mx-doc-stats,.mx-supply-overview,.mx-utilization-overview) > .mx-card {padding:10px}
 }
+
+/* Stage 5: on phones the existing card actions keep their own compact row.
+   Do not squeeze a long title or expanded details between icons and checkbox. */
+@media (max-width:480px) {
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-compact-registry-card,.mx-doc-registry-reference:not(.mx-compact-registry-card),.mx-doc-contract-card:not(.mx-compact-registry-card)) {
+  grid-template-columns:20px minmax(0,1fr);gap:4px 8px;padding:8px 10px;
+ }
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-compact-registry-card,.mx-doc-registry-reference:not(.mx-compact-registry-card)) > :is(input[type=checkbox],label,.mx-registry-no-choice) {
+  grid-column:1;grid-row:1;align-self:center;margin:0;padding:0;
+ }
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-compact-registry-card,.mx-doc-registry-reference,.mx-doc-contract-card) > :is(.mx-nom-card-actions,.mx-doc-card-actions) {
+  grid-column:2;grid-row:1;justify-self:end;justify-content:flex-end;flex-wrap:wrap;max-width:100%;min-width:0;
+ }
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-compact-registry-card,.mx-doc-registry-reference,.mx-doc-contract-card) > details {
+  grid-column:1 / -1;grid-row:2;min-width:0;width:100%;overflow-wrap:anywhere;box-sizing:border-box;
+ }
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-compact-registry-card,.mx-doc-registry-reference:not(.mx-compact-registry-card)) > details > summary {
+  position:relative;padding-inline-end:20px;
+ }
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-compact-registry-card,.mx-doc-registry-reference:not(.mx-compact-registry-card)) > details > summary::after {
+  right:3px;top:8px;
+ }
+}
+
+/* Keep dense data tables readable inside their existing accessible scroll region. */
+@media (max-width:480px) {
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-act-register-card,.mx-doc-registry-list) .mx-scroll {min-width:0;max-width:100%;overflow-x:auto}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-act-register-card > details {min-width:0}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-act-register-card:not(.mx-compact-registry-card) {align-items:start}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-act-register-card .mx-scroll > table {min-width:550px;table-layout:auto}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-doc-registry-list .mx-scroll > table {min-width:700px;table-layout:auto}
+ #mirlex-cabinet2 .mx-accounting-visual :is(.mx-act-register-card,.mx-doc-registry-list) .mx-scroll > table :is(th,td) {word-break:normal;overflow-wrap:normal}
+ #mirlex-cabinet2 .mx-accounting-visual .mx-act-register-card .mx-scroll > table td:is(:nth-child(2),:nth-child(3),:nth-child(4),:nth-child(6)) {white-space:nowrap}
+ #mirlex-cabinet2 #workspace .mx-utilization-overview > .mx-card > strong {font-size:clamp(18px,5vw,24px)}
+}
+@media (max-width:360px) {
+ #mirlex-cabinet2 #workspace .mx-grid:has(> .mx-journal-date) {grid-template-columns:minmax(0,1fr)}
+ #mirlex-cabinet2 #workspace .mx-utilization-overview {grid-template-columns:minmax(0,1fr)}
+}
