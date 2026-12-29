@@ -2258,6 +2258,7 @@ function nomenclatureClassificationView(classification,type,expanded=false){
  if(!classification)return '';
  const {status:kind,reason,positions,year,resolution,source}=classification;
  const result=styled('div','mx-nom-classification',null,styled('strong','mx-nom-rop-'+kind,ropStatusLabels[kind]));
+ if(kind==='listed'&&positions?.length===1){result.dataset.legalSection=String(positions[0].section);result.dataset.legalGroup=String(positions[0].group);}
  const details=expanded?styled('div','mx-nom-legal-details',null,node('h4','Основание')):node('details',null,node('summary','Основание по ПП № 2414'));
  const imported=['eaeu','nonEaeu'].includes(type);
  if(ropReasons[reason])details.append(node('p',ropReasons[reason]));
@@ -2396,6 +2397,7 @@ function nomenclatureImport(onSaved){
 function pp868Block(initial={},variant,type=()=>'',group=()=>null){
  const panel=styled('details','mx-868-details',null,node('summary','Дополнительные реквизиты · ПП № 868'));
  const controls=new Map(),grid=styled('div','mx-grid mx-868-grid');
+ let initializedCharacteristic=false;
  function add(key,label,choices=null,decimal=false){
   const values=choices?[['','Не указано'],...choices]:null;
   const wrapper=values?node('label',label,selectField('',values,initial[key]??'')):
@@ -2410,6 +2412,7 @@ function pp868Block(initial={},variant,type=()=>'',group=()=>null){
   add('alternateCode','Дополнительный код');add('alternateName','Наименование по дополнительному коду');add('tnName','Наименование позиции ТН ВЭД ЕАЭС');
   add('hasPackaging','Наличие упаковки',yesno);
  }else{
+  if(variant==='standalone')add('actualMarking','Фактическая маркировка на упаковке');
   add('packPurpose','Предназначение упаковки',enumeration(packPurposes));
   add('packType','Тип упаковки',enumeration(packTypes));
   add('tnved','ТН ВЭД ЕАЭС упаковки');add('tnName','Наименование по ТН ВЭД упаковки');
@@ -2431,7 +2434,8 @@ function pp868Block(initial={},variant,type=()=>'',group=()=>null){
    controls.get('alternateCode').wrapper.firstChild.textContent=domestic?'Дополнительный ТН ВЭД ЕАЭС (при наличии)':'Дополнительный ОКПД 2 (при наличии)';
    controls.get('alternateName').wrapper.firstChild.textContent=domestic?'Наименование позиции ТН ВЭД ЕАЭС':'Наименование по ОКПД 2';hide('tnName',domestic);
   }else{
-   const options=characteristicChoices(group()),input=controls.get('packCharacteristics').input,old=input.value;
+   const options=characteristicChoices(group()),input=controls.get('packCharacteristics').input,old=input.value||(!initializedCharacteristic?initial.packCharacteristics:'');
+   if(options.length)initializedCharacteristic=true;
    input.replaceChildren(...[['','Не указано'],...options].map(([value,label])=>{const option=node('option',label);option.value=value;return option;}));
    input.value=options.some(([value])=>value===old)?old:'';
    hide('packCharacteristics',!options.length);
@@ -2440,9 +2444,9 @@ function pp868Block(initial={},variant,type=()=>'',group=()=>null){
   }
  };
  for(const {input} of controls.values())if(input.tagName==='SELECT')input.addEventListener('change',()=>{
-  if(variant==='packaging')sync();
+  if(variant!=='product')sync();
  });
- panel.append(node('small',variant==='packaging'?'Массы единицы упаковки, не партии. Общая масса берётся из уже введённого поля массы упаковки.':'Справочные сведения используются в отчётности. Масса единицы берётся из существующего поля.'),grid);
+ panel.append(node('small',variant!=='product'?'Массы единицы упаковки, не партии. Общая масса берётся из уже введённого поля массы упаковки.':'Справочные сведения используются в отчётности. Масса единицы берётся из существующего поля.'),grid);
  sync();
  return {panel,sync,hasPackagingRows:has=>{const entry=controls.get('hasPackaging');if(entry){entry.wrapper.hidden=has;entry.input.disabled=has;}},read:()=>normalize868Details(Object.fromEntries([...controls].filter(([,v])=>!v.input.disabled).map(([k,v])=>[k,v.input.value])),{kind:variant,type:type(),group:group()}),clear:()=>{for(const {input} of controls.values())input.value='';sync();}};
 }
@@ -2547,6 +2551,8 @@ function nomenclature(){
   const notes=node('input');Object.assign(notes,{type:'hidden',name:'characteristics',value:item?.details?.characteristics??''});
   const packaging=nomenclaturePackaging(item?.details?.packaging??[],()=>{editor.setAttribute('data-dirty','');details868.hasPackagingRows(packaging.rows().length>0);},()=>type.value);
   const details868=pp868Block(item?.details?.pp868??{},'product',()=>type.value);
+  let standaloneGroup=null;const standalone868=pp868Block(item?.details?.pp868Packaging??{},'standalone',()=>type.value,()=>standaloneGroup);
+  standalone868.panel.hidden=true;
   type.addEventListener('change',details868.sync);details868.hasPackagingRows(packaging.rows().length>0);
   const assessment=node('div');assessment.setAttribute('role','status');
   const fields=styled('div','mx-nom-form-grid',null,node('label','Тип позиции',type),name,code,mass);
@@ -2554,10 +2560,10 @@ function nomenclature(){
    button('Отмена',()=>{if(discard())close();}),button('Очистить форму',()=>{
     if(!window.confirm('Очистить сведения о позиции?'))return;
     for(const input of [name,code,mass])input.querySelector('input').value='';
-    packaging.clear();details868.clear();resetChoice();editor.setAttribute('data-dirty','');refreshClassification();
+    packaging.clear();details868.clear();standalone868.clear();resetChoice();editor.setAttribute('data-dirty','');refreshClassification();
    }));
   const form=styled('form','mx-nom-compact-form',null,node('h4',item?'Редактирование позиции':'Добавление позиции'),
-   fields,article,notes,assessment,details868.panel,packaging.panel,actions);
+   fields,article,notes,assessment,details868.panel,standalone868.panel,packaging.panel,actions);
   mass.querySelector('input').inputMode='decimal';
   const codeInput=code.querySelector('input');
   function syncCodeLabel(){
@@ -2584,7 +2590,10 @@ function nomenclature(){
      const result=await classifyNomenclature(type.value,enteredName,enteredCode);
      if(form.isConnected&&requestId===revision){
       assessment.replaceChildren(result);
-      details868.panel.hidden=Boolean(assessment.querySelector('.mx-nom-rop-not_listed'));
+      const section3=Number(result?.dataset?.legalSection)===3;
+      standaloneGroup=section3?Number(result.dataset.legalGroup):null;
+      standalone868.panel.hidden=!section3;standalone868.sync();
+      details868.panel.hidden=section3||Boolean(assessment.querySelector('.mx-nom-rop-not_listed'));
       if(assessment.querySelector('.mx-nom-rop-needs_review'))assessment.append(button('Уточнить по перечню',()=>{lookup.open=true;lookup.querySelector('input').focus();}));
      }
     }catch(error){if(form.isConnected&&requestId===revision)assessment.textContent=error.message;}
@@ -2615,7 +2624,9 @@ function nomenclature(){
    try{
     const pp868=details868.panel.hidden?item?.details?.pp868:details868.read();
     if(pp868===null){details868.panel.open=true;form.querySelector('.mx-form-feedback').textContent='Проверьте дополнительные реквизиты ПП № 868.';return;}
-    await request(endpoint('nomenclature'),'PUT',{...Object.fromEntries(new FormData(form)),...(pp868===undefined?{}:{pp868}),packaging:packaging.rows(),id:item?.id,version:item?.version??0});
+    const pp868Packaging=standalone868.panel.hidden?undefined:standalone868.read();
+    if(pp868Packaging===null){standalone868.panel.open=true;form.querySelector('.mx-form-feedback').textContent='Проверьте реквизиты упаковки ПП № 868.';return;}
+    await request(endpoint('nomenclature'),'PUT',{...Object.fromEntries(new FormData(form)),...(pp868===undefined?{}:{pp868}),...(pp868Packaging===undefined?{}:{pp868Packaging}),packaging:packaging.rows(),id:item?.id,version:item?.version??0});
     editor.removeAttribute('data-dirty');
     await load();
     status.textContent='Позиция сохранена.';
@@ -2773,7 +2784,7 @@ function nomenclature(){
  add.setAttribute('aria-label','Добавить позицию');
  if(reportNomenclatureTarget){
   const target=active.find(item=>item.id===reportNomenclatureTarget);reportNomenclatureTarget=null;
-  if(target)queueMicrotask(()=>{if(editor.isConnected){start(target);const details=editor.querySelector('.mx-868-details');if(details)details.open=true;editor.scrollIntoView({block:'start'});}});
+  if(target)queueMicrotask(()=>{if(editor.isConnected){start(target);for(const details of editor.querySelectorAll('.mx-868-details'))details.open=true;editor.scrollIntoView({block:'start'});}});
  }
  const extra=styled('details','mx-nom-extra',null,node('summary','Фильтры и поиск по перечню ПП № 2414'),node('label','Вид сохранённой позиции',filters),lookup);
  return [styled('div','mx-nom-heading',null,node('h3','Номенклатура'),

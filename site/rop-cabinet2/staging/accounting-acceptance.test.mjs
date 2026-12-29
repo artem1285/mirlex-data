@@ -3319,3 +3319,48 @@ test('Manual 29.12 item 3.3 scoped payment evidence and reports cannot leak or r
   await b.page.close();await a.page.close();
  }finally{await pool.end();await browser.close();}
 });
+
+test('Manual 29.12 item 3.4 standalone packaging source resolves directly from PP868 draft',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,go,state,button}=await open(browser,'ООО Упаковка 868',profiles.mixed);
+  await tab('Номенклатура');await button('Добавить позицию').click();
+  const form=area.locator('.mx-nom-compact-form');
+  await form.locator('[name=type]').selectOption('eaeu');await form.locator('[name=name]').fill('Гофрированный картон');await form.locator('[name=code]').fill('PAP/20');await form.locator('[name=unitMassKg]').fill('0.012345678');
+  await form.locator('.mx-nom-rop-listed').waitFor();
+  const extra=form.locator(':scope > .mx-868-details:visible');
+  await extra.locator('summary').click();
+  await extra.locator('[data-pp868=actualMarking]').fill('PAP 20');
+  await extra.locator('[data-pp868=packPurpose]').selectOption('3');
+  await extra.locator('[data-pp868=packType]').selectOption('20');await extra.locator('[data-pp868=packCharacteristics]').selectOption('6');
+  await extra.locator('[data-pp868=bodyMassGrams]').fill('12.345678');
+  await extra.locator('[data-pp868=extraPresence]').selectOption('no');await extra.locator('[data-pp868=closurePresence]').selectOption('no');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});assert.ok(await extra.locator('[data-pp868=actualMarking]').isVisible());
+   assert.equal(await extra.locator('[data-pp868=closureMassGrams]').isVisible(),false);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': direct conditional packaging details visible');
+  }
+  await button('Сохранить позицию').click();await page.getByText('Позиция сохранена.').waitFor();
+  const item=(await state()).nomenclature[0];assert.equal(item.details.pp868Packaging.bodyMassGrams,'12.345678');
+  const op=await page.evaluate(async version=>{
+   const r=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({type:'eaeu',date:'2026-03-01',name:'Гофрированный картон',code:'',packagingMark:'PAP/20',packagingGroup:46,actualMarking:'PAP 20',quantity:'100',reference:'УПД-868',version})});
+   return {status:r.status,result:await r.json()};
+  },(await state()).state.version);
+  assert.equal(op.status,200,JSON.stringify(op.result));
+  const result=await page.evaluate(async()=>{
+   const r=await fetch('/api/report-preview?scenario=training&year=2026&form=PP868_APP4');return r.json();
+  });
+  assert.equal(result.draft.tables[0].rows[0].nomenclatureId,item.id);
+  assert.equal(result.draft.tables[0].rows[0].cells.find(c=>c.key==='totalMassGrams').value,'12.345678');
+  await page.reload();await go('reports');
+  const group=area.locator('details.mx-report').filter({has:page.locator('summary').getByText('Сведения о товарах и упаковке',{exact:true})});
+  await group.locator(':scope > summary').click();await group.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const card=group.locator('.mx-report-form-card').filter({has:page.locator('[data-report-form=PP868_APP4]')});
+  if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
+  await card.getByRole('button',{name:'Открыть позицию номенклатуры',exact:true}).first().click();
+  await area.locator('.mx-nom-compact-form').waitFor();
+  assert.equal(await area.locator('.mx-nom-compact-form [name=name]').inputValue(),'Гофрированный картон');
+  await page.close();
+ }finally{await browser.close();}
+});

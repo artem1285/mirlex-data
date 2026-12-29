@@ -3,14 +3,17 @@ import {packPurposes,packTypes,packCharacteristics,closurePurposes,closureNames}
 import pp2414 from '../../../rop-2414.json' with {type:'json'};
 
 export const pp868Titles={PP868_APP4:'Форма предоставления информации об упаковке, отходы от использования которой подлежат утилизации',PP868_APP5:'Форма предоставления информации о товарах, отходы от использования которых подлежат утилизации'};
+const tnvedTitle='единой Товарной номенклатуры внешнеэкономической деятельности Евразийского экономического союза (ТН ВЭД ЕАЭС)';
+const okpdTitle='по Общероссийскому классификатору продукции по видам экономической деятельности ОК 034-2014 (КПЕС 2008)';
 const columns=entries=>entries.map(([key,label],index)=>({key,label,statutoryHeading:label,number:index+1}));
 export const PP868_TABLES={
  PP868_APP4:{table:1,columns:columns([
- ['packPurpose','Предназначение упаковки <1>'],['packType','Наименование типа упаковки <2>'],['materialName','Наименование материала <3>'],['group','Группа упаковки <4>'],['groupMaterial','Материал упаковки <4>'],['materialLetter','Буквенное обозначение упаковки <3>'],['materialCode','Цифровой код упаковки <3>'],['tnName','Наименование позиции ТН ВЭД ЕАЭС'],['tnved','Код единой ТН ВЭД ЕАЭС'],['packOkpdName','Наименование упаковки товаров <5>'],['packOkpd','Код ОКПД 2 <5>'],['standard','Документ по стандартизации (ГОСТ, ТУ) <6>'],['packCharacteristics','Характеристики упаковки <7>'],['trademark','Товарный знак, используемый на упаковке <6>'],['bodyMassGrams','Вес единичного изделия (грамм) (без дополнительных элементов) <8>'],['extraElements','Дополнительные элементы упаковки <6>'],['extraMaterial','Материал дополнительных элементов <3>'],['extraMassGrams','Общий вес дополнительных элементов на единичном изделии (грамм) <9>'],['closureType','Наименование типа укупорочного средства <10>'],['closureName','Наименование укупорочного средства <11>'],['closureMassGrams','Вес единичного укупорочного средства (грамм) <12>'],['totalMassGrams','Общая масса упаковки (грамм) <13>']])},
+ ['packPurpose','Предназначение упаковки <1>'],['packType','Наименование типа упаковки <2>'],['materialName','Наименование материала <3>'],['group','Группа упаковки <4>'],['groupMaterial','Материал упаковки <4>'],['materialLetter','Буквенное обозначение упаковки <3>'],['materialCode','Цифровой код упаковки <3>'],['tnName','Наименование позиции '+tnvedTitle],['tnved','Код '+tnvedTitle],['packOkpdName','Наименование упаковки товаров <5>'],['packOkpd','Код '+okpdTitle+' <5>'],['standard','Документ по стандартизации (ГОСТ, ТУ) <6>'],['packCharacteristics','Характеристики упаковки <7>'],['trademark','Товарный знак, используемый на упаковке <6>'],['bodyMassGrams','Вес единичного изделия (грамм) (без дополнительных элементов) <8>'],['extraElements','Дополнительные элементы упаковки <6>'],['extraMaterial','Материал дополнительных элементов <3>'],['extraMassGrams','Общий вес дополнительных элементов на единичном изделии (грамм) <9>'],['closureType','Наименование типа укупорочного средства <10>'],['closureName','Наименование укупорочного средства <11>'],['closureMassGrams','Вес единичного укупорочного средства (грамм) <12>'],['totalMassGrams','Общая масса упаковки (грамм) <13>']])},
  PP868_APP5:{table:1,columns:columns([
- ['name','Наименование товара по ОКПД 2'],['group','Номер и наименование группы товаров, отходы от использования которых подлежат утилизации <1>'],['tnName','Наименование позиции ТН ВЭД ЕАЭС'],['tnved','Код единой ТН ВЭД ЕАЭС'],['okpd','Код ОКПД 2'],['trademark','Товарный знак, используемый на упаковке <2>'],['standard','Документ по стандартизации (ГОСТ, ТУ)'],['unitMassKg','Вес единичного изделия (килограммов)'],['hasPackaging','Наличие упаковки']])}
+ ['name','Наименование товара '+okpdTitle],['group','Номер и наименование группы товаров, отходы от использования которых подлежат утилизации <1>'],['tnName','Наименование позиции '+tnvedTitle],['tnved','Код '+tnvedTitle],['okpd','Код '+okpdTitle],['trademark','Товарный знак, используемый на упаковке <2>'],['standard','Документ по стандартизации (ГОСТ, ТУ)'],['unitMassKg','Вес единичного изделия (килограммов)'],['hasPackaging','Наличие упаковки']])}
 };
-const notes4={1:'ТР ТС 005/2011, приложение 5, раздел I.',2:'Выбор одного из 33 типов упаковки по сноске 2.',3:'ТР ТС 005/2011, приложение 3: материал и маркировка.',4:'ПП № 2414, раздел III: группа и материал.',5:'ОК 034-2014 (КПЕС 2008).',6:'Сведения поставщика информации в произвольной форме.',7:'Специальные характеристики по перечню сноски 7 при наличии.',8:'Вес единичного изделия без дополнительных элементов, граммы.',9:'Вес дополнительных элементов, граммы.',10:'ТР ТС 005/2011, приложение 5, раздел II.',11:'Выбор одного из 14 видов укупорочных средств.',12:'Вес единичного укупорочного изделия, граммы.',13:'Общая масса единицы упаковки, граммы.'};
+const listNote=list=>list.map((label,i)=>(i+1)+' — '+label).join('; ');
+const notes4={1:'ТР ТС 005/2011, приложение 5, раздел I.',2:'Выбор типов упаковки: '+listNote(packTypes)+'.',3:'ТР ТС 005/2011, приложение 3: материал и маркировка.',4:'ПП № 2414, раздел III: группа и материал.',5:'ОК 034-2014 (КПЕС 2008).',6:'Сведения поставщика информации в произвольной форме.',7:'Специальные характеристики при наличии: '+listNote(packCharacteristics)+'.',8:'Вес единичного изделия без дополнительных элементов, граммы.',9:'Вес дополнительных элементов, граммы.',10:'ТР ТС 005/2011, приложение 5, раздел II.',11:'Выбор типов укупорочных средств: '+listNote(closureNames)+'.',12:'Вес единичного укупорочного изделия, граммы.',13:'Общая масса единицы упаковки, граммы.'};
 const notes5={1:'ПП № 2414, разделы I и II.',2:'Словесное обозначение товарного знака; не артикул.'};
 const imported=op=>['eaeu','nonEaeu'].includes(op.type);
 const clean=s=>String(s??'').normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ');
@@ -48,7 +51,7 @@ export function build868Draft({organizationId,year,appendix,organization,operati
  }
  for(const op of active){
   if(op.packagingParentId)continue;
-  const position=getNom(op),classification=workingRopClassification(op,year),legal=classification?.status==='listed'?classification.positions[0]:null;
+  const position=getNom(op),classification=workingRopClassification({...op,code:op.packagingMark?'':op.code},year),legal=classification?.status==='listed'?classification.positions[0]:null;
   if(appendix===5){
    if(classification?.status==='not_listed'||legal?.section===3||op.packagingMark||op.packagingGroup>32)continue;
    if(!legal||![1,2].includes(legal.section)){
@@ -57,7 +60,7 @@ export function build868Draft({organizationId,year,appendix,organization,operati
    }
    const d=position?.details?.pp868??{};
    const packageRows=position?.details?.packaging??[];
-   const hasPackaging=(childOf.get(op.id)?.length||packageRows.length)?'Да':op.packagingStatus==='none'||d.hasPackaging==='no'?'Нет':d.hasPackaging==='yes'?'Да':null;
+   const hasPackaging=childOf.get(op.id)?.length?'Да':op.packagingStatus==='none'?'Нет':packageRows.length||d.hasPackaging==='yes'?'Да':d.hasPackaging==='no'?'Нет':null;
    const values={name:legal.name,group:legal.group+' · '+legal.groupName,
     tnName:imported(op)?d.tnName:d.alternateName,tnved:imported(op)?op.code:d.alternateCode,
     okpd:imported(op)?legal.okpd??d.alternateCode:op.code,trademark:d.trademark,standard:d.standard,unitMassKg:position?.unitMassKg,hasPackaging};
@@ -73,11 +76,14 @@ export function build868Draft({organizationId,year,appendix,organization,operati
    const candidates=children.length?children.map(child=>{
     const ref=child.packagingMaterial?.reference??child.packagingMark??child.code;
     const match=packRows.find(p=>p.group===(child.packagingGroup??child.packagingMaterial?.group)&&p.referenceMarking===ref);
-    return {pack:match??{group:child.packagingGroup??child.packagingMaterial?.group,materialName:child.packagingMaterial?.name,referenceMarking:ref,actualMarking:child.actualMarkingRaw??child.actualMarking},source:child,matched:Boolean(match)};
+    const childPosition=getNom(child);
+    const standalone=childPosition?.details?.pp868Packaging;
+    return {pack:match??{group:child.packagingGroup??child.packagingMaterial?.group,materialName:child.packagingMaterial?.name,referenceMarking:ref,actualMarking:child.actualMarkingRaw??child.actualMarking??standalone?.actualMarking,unitMassKg:childPosition?.unitMassKg,pp868:standalone},source:child,position:match?position:childPosition??position,matched:Boolean(match||standalone)};
    }):packRows.length?packRows.map(pack=>({pack,source:op,matched:true,declaredOnly:true})):
-    op.packagingGroup>32?[{pack:{group:op.packagingGroup,materialName:op.packagingMaterial?.name,referenceMarking:op.packagingMark,actualMarking:op.actualMarkingRaw??op.actualMarking},source:op,matched:false}]:[];
+    (op.packagingGroup>32||legal?.section===3)?[{pack:{group:op.packagingGroup??legal?.group,materialName:op.packagingMaterial?.name??legal?.name,referenceMarking:op.packagingMark??op.code,actualMarking:op.actualMarkingRaw??op.actualMarking??position?.details?.pp868Packaging?.actualMarking,unitMassKg:position?.unitMassKg,pp868:position?.details?.pp868Packaging},source:op,matched:Boolean(position?.details?.pp868Packaging)}]:[];
    if(!candidates.length){if(op.packagingStatus!=='none')issues.push({operationId:op.id,nomenclatureId:position?.id,reason:'Уточнить наличие упаковки поставки'});continue;}
-   for(const {pack,source,matched,declaredOnly} of candidates){
+   for(const {pack,source,matched,declaredOnly,position:directPosition} of candidates){
+    const sourcePosition=directPosition??position;
     if(!Number.isInteger(pack.group)||pack.group<33||pack.group>52)continue;
     const p=pack.pp868??{},mark=/^([A-Z-]+)\s*\/?\s*(\d{1,2})$/i.exec(pack.actualMarking??'');
     const material=pack.materialName;
@@ -94,12 +100,12 @@ export function build868Draft({organizationId,year,appendix,organization,operati
     const missing=required.filter(k=>!present(values[k]));
     if(!p.extraPresence)missing.push('extraPresence');
     if(!p.closurePresence)missing.push('closurePresence');
-    if(!matched||declaredOnly)issues.push({operationId:source.id,nomenclatureId:position?.id,reason:declaredOnly?'Сверить упаковку номенклатуры с фактической поставкой':'Дополнить сведения об упаковке в номенклатуре'});
+    if(!matched||declaredOnly)issues.push({operationId:source.id,nomenclatureId:sourcePosition?.id,reason:declaredOnly?'Сверить упаковку номенклатуры с фактической поставкой':'Дополнить сведения об упаковке в номенклатуре'});
     if(decimalsEqual([values.bodyMassGrams,values.extraMassGrams,values.closureMassGrams],values.totalMassGrams)===false){
-     issues.push({operationId:source.id,nomenclatureId:position?.id,reason:'Массы компонентов не совпадают с общей массой единицы упаковки'});
+     issues.push({operationId:source.id,nomenclatureId:sourcePosition?.id,reason:'Массы компонентов не совпадают с общей массой единицы упаковки'});
     }
     const key=JSON.stringify([identity(op.type,op.code,op.name),pack.group,pack.materialName,pack.referenceMarking]);
-    add(key,op,position,values,missing,[source.id]);
+    add(key,op,sourcePosition,values,missing,[source.id]);
    }
   }
  }

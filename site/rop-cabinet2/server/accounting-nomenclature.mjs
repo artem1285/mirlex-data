@@ -1,6 +1,6 @@
 import {normalize868Details} from '../core/pp868-fields.mjs';
 import {randomUUID} from 'node:crypto';
-import {normalizeRopCode} from '../core/working-rop-classification.mjs';
+import {normalizeRopCode,workingRopClassification} from '../core/working-rop-classification.mjs';
 
 const key=text=>text.normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ');
 export function findDuplicateJournalPayment(entry,operations){
@@ -138,6 +138,14 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
   fields.details={...fields.details,pp868};
  }
  const code=normalizeRopCode(type,edit.code);
+ if(edit.pp868Packaging!==undefined){
+  const classification=workingRopClassification({type,name:edit.name,code:'',packagingMark:code},year);
+  const position=classification?.status==='listed'?classification.positions[0]:null;
+  if(!position||position.section!==3)return {status:422,reason:'INVALID_NOMENCLATURE'};
+  const pp868Packaging=normalize868Details(edit.pp868Packaging,{kind:'standalone',group:position.group});
+  if(pp868Packaging===null)return {status:422,reason:'INVALID_NOMENCLATURE'};
+  fields.details={...fields.details,pp868Packaging};
+ }
  // A catalogue position may be outside the ROP list or require clarification.
  // Validate identifier structure, not the result of ROP classification.
  const validCode=['production','packaging'].includes(type)?

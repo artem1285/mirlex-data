@@ -21,3 +21,13 @@ test('Manual 29.12 item 2.9 PP868 22 and 9 columns use exact unit weights, not l
  assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);assert.equal(result.canFileWithAuthority,false);
  const missing=build868Draft({...options,appendix:4,nomenclature:[]});assert.equal(missing.status,'STAGING_REPORT_DRAFT');assert.equal(cells(missing.tables[0].rows[0]).totalMassGrams,null);assert.ok(missing.tables[0].rows[0].missing.includes('totalMassGrams'));
 });
+test('Manual 29.12 item 3.4 direct standalone imported packaging and factual no-package status',()=>{
+ const standalone={id:'standalone',type:'eaeu',code:'PAP/20',packagingMark:'PAP/20',packagingGroup:46,name:'Гофрированный картон',date:'2026-03-01',quantity:'100',reference:'УПД-упаковка'};
+ const position={id:'nom-pack',version:3,type:'eaeu',code:'PAP/20',name:standalone.name,unitMassKg:'0.012345678',details:{pp868Packaging:{packPurpose:'3',packType:'20',packCharacteristics:'6',bodyMassGrams:'12.345678',extraPresence:'no',closurePresence:'no',actualMarking:'PAP 20'}}};
+ const draft=build868Draft({...options,appendix:4,operations:[standalone],nomenclature:[position]});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ const w=cells(draft.tables[0].rows[0]);assert.equal(w.totalMassGrams,'12.345678');assert.equal(w.bodyMassGrams,'12.345678');assert.equal(w.materialLetter,'PAP');assert.equal(w.materialCode,'20');
+ assert.equal(draft.tables[0].rows[0].nomenclatureId,'nom-pack');
+ const other=build868Draft({...options,appendix:5,operations:[{...op,packagingStatus:'none'}]});
+ assert.equal(cells(other.tables[0].rows[0]).hasPackaging,'Нет');
+});

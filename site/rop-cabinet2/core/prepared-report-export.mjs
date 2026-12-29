@@ -69,7 +69,8 @@ function sheets(d,revision){
  ]});
  if(information&&(d.issues?.length||d.tables?.some(t=>t.rows.some(r=>r.missing?.length))))result.push({name:'Недостающие сведения',rows:[[warning],...(d.issues??[]).map(i=>[i.operationId,i.reason]),...(d.tables??[]).flatMap(t=>t.rows.filter(r=>r.missing?.length).map(r=>[r.id,r.missing.map(k=>t.columns.find(c=>c.key===k)?.label??k).join('; ')]))]});
  if(d.footnotes){
-  if(Array.isArray(d.attachments))result.push({name:'Прилагаемые документы',rows:[
+  if(information)result.push({name:'Подпись и дата',rows:[[warning],['Должностное лицо, ответственное за предоставление информации',d.organization?.signerName??''],['Дата',''],['Сведения о сертификате электронной подписи','']]});
+  else if(Array.isArray(d.attachments))result.push({name:'Прилагаемые документы',rows:[
    [warning],
    ...(layout?[[layout.attachmentsCaption]]:[]),
    ['№ п/п','Наименование прилагаемого документа'],
