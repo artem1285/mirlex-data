@@ -4034,6 +4034,8 @@ function workingAccounting({profile,state},children,supplyImport){
  const openEntries=new Set();
  const bulk=styled('div','mx-pills');
  const countLabel=node('span'),pages=styled('div','mx-pills');
+ const supplyCount=node('span');supplyCount.setAttribute('role','status');
+ let supplyReset;
  const journalView=accountSection==='Журнал'&&!specialized;
  if(journalView){
   bulk.classList.add('mx-journal-sticky');
@@ -4187,7 +4189,8 @@ function workingAccounting({profile,state},children,supplyImport){
   const query=registrySearchText(filters.query);
   const matches=item=>matchesRegistryQuery(item,query,specialized?.scope,linkedFields,nomenclatureArticles);
   const supplyMatch=item=>{
-   if(filters.ropStatus&&item.ropStatus!==filters.ropStatus)return false;
+   if(filters.type&&filters.type!==item.type||filters.from&&item.date<filters.from||filters.to&&item.date>filters.to||
+    filters.ropStatus&&item.ropStatus!==filters.ropStatus)return false;
    if(matches(item))return true;
    const contract=supplyContract(item);
    return contract&&[contract.number,contract.partyName,contract.date,contract.date?.split('-').reverse().join('.')]
@@ -4198,13 +4201,13 @@ function workingAccounting({profile,state},children,supplyImport){
   const entries=state.operations.filter(item=>sourceIds?sourceIds.has(item.id):
    (!journalView||filters.to!=='invalid'&&journalMatches(item,filters,current.journalRop?.[item.id],linkedFields))&&
    (accountSection==='Журнал'||accountingTypes[accountSection]?.includes(item.type))&&
-   (!interactive||(!filters.type||filters.type===item.type)&&
+   (!interactive||(supplyRegistry?matchesSupplyGroup(item):(!filters.type||filters.type===item.type)&&
     (!filters.from||item.date>=filters.from)&&(!filters.to||item.date<=filters.to)&&
-    (!filters.paymentStatus||(filters.paymentStatus==='confirmed')===confirmedPayments?.has(item.id))&&
-    (supplyRegistry?matchesSupplyGroup(item):matches(item)))&&
+    (!filters.paymentStatus||(filters.paymentStatus==='confirmed')===confirmedPayments?.has(item.id))&&matches(item)))&&
 
    (!item.archived||!hasSeparateArchive&&interactive&&filters.archive)).sort((a,b)=>filters.order==='asc'?a.date.localeCompare(b.date):b.date.localeCompare(a.date));
   let visible=entries;
+  if(supplyRegistry)supplyCount.textContent='Найдено: '+entries.length+' из '+supplyRoots(scoped.filter(op=>!op.archived)).length;
   if(journalView&&!sourceIds){
    const last=Math.max(0,Math.ceil(entries.length/50)-1);
    filters.page=Math.min(filters.page,last);
@@ -4235,7 +4238,7 @@ function workingAccounting({profile,state},children,supplyImport){
    if(supplyRegistry)exportPayments.title=(selected.length?'Выгрузить выбранные операции: ':'Выгрузить по фильтру: ')+(selected.length||entries.length);
   }
   if(!allowed.length)list.append(node('p','Укажите соответствующий вид деятельности или признак в разделе «Организация».'));
-  if(!entries.length)list.append(node('p','Операций по выбранным условиям нет.'));
+  if(!entries.length)list.append(node('p',supplyRegistry?'Операций по выбранным условиям нет. Сбросьте фильтры, чтобы показать все поставки.':'Операций по выбранным условиям нет.'));
   const sources=new Map(state.operations.map(item=>[item.id,item]));
   const packages=new Map();
   for(const item of state.operations){
@@ -4507,7 +4510,7 @@ function workingAccounting({profile,state},children,supplyImport){
   Object.assign(to,{type:'date',value:filters.to});
   Object.assign(archived,{type:'checkbox',checked:filters.archive});
   for(const [key,control] of Object.entries({query,type,from,to,archive:archived}))control.addEventListener('input',()=>{
-   if(journalView){filters.page=0;selection.clear();}
+   if(journalView||supplyRegistry){if(journalView)filters.page=0;selection.clear();}
    filters[key]=key==='archive'?control.checked:control.value;
    if(journalView&&control.type==='date'&&control.parentNode.querySelector('.mx-date-text').validity.customError)
     filters[key]='invalid';
@@ -4543,8 +4546,19 @@ function workingAccounting({profile,state},children,supplyImport){
      options.addEventListener('input',describeFilters);
      describeFilters();
      const rop=selectField('supply-status',[['','Все статусы'],...Object.entries(ropStatusLabels)],filters.ropStatus??'');
-     rop.addEventListener('change',()=>{filters.ropStatus=rop.value;describeFilters();draw();});
+     rop.addEventListener('change',()=>{filters.ropStatus=rop.value;selection.clear();describeFilters();draw();});
      options.append(node('label','Статус проверки РОП',rop));
+     supplyReset=button('Сбросить фильтры',()=>{
+      Object.assign(filters,{query:'',type:'',from:'',to:'',ropStatus:'',order:'asc'});
+      query.value=type.value=from.value=to.value=rop.value='';order.value='asc';
+      for(const field of [fromField,toField]){
+       const text=field?.querySelector('.mx-date-text');
+       if(text){delete text.dataset.typing;text.setCustomValidity('');}
+       if(field)refreshJournalDate(field);
+       const calendar=field?.querySelector('.mx-accounting-calendar-popup');if(calendar)calendar.open=false;
+      }
+      selection.clear();describeFilters();draw();
+     });
      const active=scoped.filter(op=>!op.archived);
      if(active.length)options.append(button('Очистить поставки за '+current.year+' год',
       ()=>confirmStatus('archive',active.map(op=>op.id))));
@@ -4558,8 +4572,9 @@ function workingAccounting({profile,state},children,supplyImport){
    (paymentStatus??type).setAttribute('aria-label',paymentRegistry?'Статус платежа':'Вид операции');
   }
   children.push(styled('div',hasSeparateArchive?'mx-registry-filters':'mx-card',null,hasSeparateArchive?query:node('label',searchLabel,query),
-   paymentStatus?paymentStatus:exportRegistry||supplyRegistry?type:node('label','Вид операции',type),...(!hasSeparateArchive?[styled('div','mx-grid',null,fromField??node('label','Дата с',from),toField??node('label','Дата по',to)),
+   paymentStatus?paymentStatus:supplyRegistry?styled('label','mx-supply-type-filter','Фильтр по виду операции',type):exportRegistry?type:node('label','Вид операции',type),...(!hasSeparateArchive?[styled('div','mx-grid',null,fromField??node('label','Дата с',from),toField??node('label','Дата по',to)),
     node('label',null,archived,'Показать архивные операции')]:[])));
+  if(supplyRegistry)children.push(styled('div','mx-line mx-supply-filter-result',null,supplyCount,supplyReset));
   if(journalView){
    const fields=children.pop();
    fields.classList.add('mx-jrn-saved-filters');

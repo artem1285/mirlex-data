@@ -1363,3 +1363,6 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-nom-archive-feedback ul{padding-inline-start:1.25rem}
 /* Manual acceptance #6: document filenames/titles only (not other registry headings). */
 #mirlex-cabinet2 .mx-doc-card-title strong,#mirlex-cabinet2 .mx-doc-upload-head strong{font-weight:400}
+#mirlex-cabinet2 .mx-supply-type-filter{min-width:0;margin:0}
+#mirlex-cabinet2 .mx-supply-filter-result{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between}
+#mirlex-cabinet2 .mx-supply-filter-result > button{white-space:normal;max-width:100%}

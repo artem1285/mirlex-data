@@ -2376,3 +2376,53 @@ test('Manual 29.12 item 1.7 hidden document history at four widths',{timeout:600
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #8/#14 and the previously unconfirmed test 12.
+test('Manual 29.12 item 1.8 supply filters reset and edit at four widths',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  for(const width of [320,390,777,1366]){
+   const {page,area,tab,button,state}=await open(browser,'ООО Фильтры поставок '+width,profiles.mixed);
+   const api=data=>page.evaluate(async data=>{
+    const r=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    return {status:r.status,body:await r.json()};
+   },data);
+   const fixture={type:'production',date:'2026-03-01',name:blanket,code:'13.92.11.110',reference:'Учебный УПД-42',quantity:'20',version:(await state()).state.version};
+   assert.equal((await api(fixture)).status,200);
+   const initial=(await state()).state.operations[0];
+   await page.reload();await tab('Поставки');await page.setViewportSize({width,height:width<600?844:900});
+   const filter=area.locator('select[name=journal-type]');
+   const count=area.locator('.mx-supply-filter-result [role=status]');
+   await filter.selectOption('packaging');
+   assert.equal(await count.textContent(),'Найдено: 0 из 1');
+   await area.getByText('Операций по выбранным условиям нет. Сбросьте фильтры, чтобы показать все поставки.').waitFor();
+   await button('Сбросить фильтры').click();
+   assert.equal(await filter.inputValue(),'');assert.equal(await count.textContent(),'Найдено: 1 из 1');
+   // The visible date filter and status use the same explicit reset.
+   const options=area.locator('.mx-supply-options');await options.locator(':scope > summary').click();
+   await options.getByLabel('Дата с',{exact:true}).fill('02.03.2026');
+   assert.equal(await count.textContent(),'Найдено: 0 из 1');
+   await button('Сбросить фильтры').click();
+   assert.equal(await options.getByLabel('Дата с',{exact:true}).inputValue(),'');
+   assert.equal(await count.textContent(),'Найдено: 1 из 1');
+   await area.locator('.mx-supply-entry').getByRole('button',{name:'Изменить',exact:true}).click();
+   const form=area.locator('.mx-journal-editor');
+   await form.locator('input[name=quantity]').fill('40');
+   await button(/^Сохранить (?:операцию|запись)$/).click();
+   await page.getByText('Операция сохранена.').waitFor();
+   let data=await state();
+   assert.equal(data.state.operations.length,1);assert.equal(data.state.operations[0].id,initial.id);assert.equal(data.state.operations[0].quantity,'40');
+   await area.locator('.mx-supply-entry').getByText(/Товары: 40 кг/).waitFor();
+   await tab('Журнал');
+   await area.locator('.mx-jrn-saved-card').filter({hasText:blanket}).getByText('40 кг',{exact:true}).waitFor();
+   // A linked packaging row is searchable via the packaging filter, still one supply card.
+   assert.equal((await api({type:'packaging',date:'2026-03-01',name:'Поддоны деревянные',code:'16.24.11.110',reference:'Учебный УПД-42',quantity:'5',packagingParentId:initial.id,version:data.state.version})).status,200);
+   await page.reload();await tab('Поставки');await filter.selectOption('packaging');
+   assert.equal(await count.textContent(),'Найдено: 1 из 1');
+   assert.equal(await area.locator('.mx-supply-entry').count(),1);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': empty filtered result, reset including date; supply 20→40 keeps journal ID and quantity; linked packaging filter finds the group');
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
