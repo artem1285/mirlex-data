@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {workingRopClassification} from './working-rop-classification.mjs';
+import {prepareWorkingFee} from './pp1990-working-journal.mjs';
+import {findProductionGoods,findImportGoods} from '../staging/work-account.mjs';
+const boiler={id:'boiler',type:'production',name:'Котлы водогрейные центрального отопления для производства горячей воды или пара низкого давления',code:'25.21.12',quantity:'20',reference:'УПД-1'};
+const pallet={id:'pallet',type:'nonEaeu',name:'Поддоны деревянные, включая поддоны с бортами',code:'4415202000',quantity:'20',reference:'ДТ-1',packagingStatus:'none'};
+test('Manual 29.12 item 3.2 PP1782 applies by reporting period in shared search and calculation',()=>{
+ assert.equal(workingRopClassification(boiler,2026).positions[0].group,10);
+ assert.equal(workingRopClassification(boiler,2027).reason,'EXCLUDED_BY_1782');
+ assert.equal(workingRopClassification({...boiler,type:'nonEaeu',code:'8404900000'},2027).status,'not_listed');
+ assert.ok(findProductionGoods('25.21.12','production',2026).some(row=>row.code===boiler.code));
+ assert.equal(findProductionGoods('25.21.12','production',2027).some(row=>row.code===boiler.code),false);
+ assert.equal(findImportGoods('8404900000',2027).some(row=>row.name===boiler.name),false);
+ const p26=workingRopClassification(pallet,2026),p27=workingRopClassification(pallet,2027);
+ assert.equal(p26.positions[0].group,17);assert.equal(p27.positions[0].group,17);
+ assert.equal(p26.positions[0].notes.some(note=>note.text.includes('1782')),false);
+ assert.ok(p27.positions[0].notes.some(note=>note.number===10&&note.text.includes('1782')));
+ const profile={id:'org',type:'legal',name:'Организация',legalForm:'ООО',inn:'1234567890',kpp:'987654321',ogrn:'1234567890123',address:'Адрес',registrationDocument:'Запись',okved:'13.92',okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerName:'Эколог',preparerPosition:'Эколог',roles:['producer','importer']};
+ const calculate=year=>prepareWorkingFee({organizationId:'org',year,profile,asOf:year+'-12-31',operations:[{...boiler,date:year+'-03-01',reportYear:year,ropStatus:'listed'}]});
+ assert.equal(calculate(2026).record.grossKg,'20');
+ assert.equal(calculate(2027).record.grossKg,'0');assert.deepEqual(calculate(2027).calculation.issues,[]);
+});

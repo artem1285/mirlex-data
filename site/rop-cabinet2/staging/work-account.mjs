@@ -1,3 +1,4 @@
+import {active2414Row} from '../core/pp2414-edition.mjs';
 import {validJournalKg,exactKg,sumKg} from '../core/journal-mass.mjs';
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
@@ -39,7 +40,7 @@ export function findProductionGoods(query,type,reportYear=year){
  // verification. Ambiguous/wide results are candidates, not classification decisions.
  const section=type==='packaging'?2:1,results=[];
  for(const row of catalog.data){
-  if(row.section!==section||!row.okpd)continue;
+  if(row.section!==section||!row.okpd||!active2414Row(row,reportYear))continue;
   const match=numericQuery(term)?okpdMatch(row,term):textMatch(row,term);
   if(match)results.push(catalogResult(row,row.okpd,reportYear,match));
  }
@@ -53,6 +54,7 @@ export function findImportGoods(query,reportYear){
  const letters=/^[A-Z-]{2,10}$/.test(term)?term:null;
  const results=[];
  for(const row of catalog.data){
+  if(!active2414Row(row,reportYear))continue;
   if(row.section===3){
    const marks=row.markings??[];
    const matchMark=value=>value==='-'||Boolean(section3MarkingMatch(row,value))||marks.includes(value);

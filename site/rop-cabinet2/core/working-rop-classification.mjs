@@ -1,3 +1,4 @@
+import {active2414Row,excluded1782,pallet1782,footnote2414,amendment1782} from './pp2414-edition.mjs';
 import {tnvedMatch,okpdMatch,section3NumericMatch,section3MarkingMatch,textMatch,applySemanticFilter} from './rop-check-predicates.mjs';
 import semantic from '../../../tnved-semantic-map.json' with {type:'json'};
 import catalog from '../../../rop-2414.json' with {type:'json'};
@@ -60,8 +61,12 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
  const relevant=mark?materials:imported?
   goodsTnved.test(normalizedCode)?[...new Set(prefixes.flatMap(length=>foreign.get(normalizedCode.slice(0,length))??[]))]:goods:
   domestic.get(section+':'+normalizedCode)??goods.filter(item=>item.section===section);
- const matches=[];
+ const matches=[];let excludedBy1782=false;
  for(const item of relevant){
+  if(!active2414Row(item,year)){
+   if(excluded1782(item)&&(!mark&&(imported?tnvedMatch(item,normalizedCode):okpdMatch(item,normalizedCode))))excludedBy1782=true;
+   continue;
+  }
   if(mark){
    const [letter,number]=mark.split('/');
    if(packagingGroup&&item.group!==Number(packagingGroup))continue;
@@ -78,6 +83,7 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
  // A failed search is not proof of exemption from ROP. Only a related, explicitly
  // excluded full TN VED subposition can produce a negative result automatically.
  const related=imported&&!mark&&!byName?relevant.filter(item=>item.tnRules?.some(rule=>normalizedCode.startsWith(rule.codeDigits))):[];
+ if(!candidates.length&&excludedBy1782)return {...result('not_listed','EXCLUDED_BY_1782'),amendment:amendment1782,source:amendment1782.source,resolution:'ПП РФ № 1782 от 23.12.2026'};
  if(!candidates.length)return mark&&packagingGroup?needs('PACKAGING_GROUP_MISMATCH'):
   imported&&!mark&&goodsTnved.test(normalizedCode)&&related.length?result('not_listed','EXCLUDED_SUBPOSITION'):
   needs(byName?'IDENTIFIER_REQUIRED':'IDENTIFIER_NOT_IN_LIST');
@@ -88,7 +94,7 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
     'Часть 5 статьи 7 Федерального закона № 451-ФЗ':'Пункт 4 статьи 24.2 Федерального закона № 89-ФЗ',
    name:position.name,okpd:position.okpd??null,code:canonicalMark||normalizedCode,listCode:mark?null:imported?position.tnvedRaw:position.okpd,
    ...(position.section===3?{packagingMarkingText:position.packagingMarkingText,packagingCodeText:position.packagingCodeText}:{}),
-   notes:noteNumbers(position,rules).map(number=>({number,text:catalog.footnotes[number]}))};
+   notes:[...new Set([...noteNumbers(position,rules),...(imported&&pallet1782(position,year)?[10]:[])])].map(number=>({number,text:footnote2414(number,catalog.footnotes[number],year)}))};
  };
  const positions=candidates.map(describe);
  if(byName||(!mark&&imported&&!goodsTnved.test(normalizedCode))||(!mark&&!imported&&candidates.every(candidate=>candidate.certainty!=='confirmed')))
@@ -104,5 +110,5 @@ export function workingRopClassification({type,name,code,packagingMark,packaging
  if((rules.some(rule=>rule.isFrom)&&!sameName(position.name,name))||
     notes.some(note=>[5,6,9].includes(note))||notes.includes(3)&&!sameName(position.name,name)&&/электрическ/iu.test(name))return needs('RESTRICTION_NEEDS_EVIDENCE',positions);
  const match=describe(chosen);
- return match.norm==null?needs('NORM_NOT_AVAILABLE',[match]):result('listed','MATCHED_LIST_POSITION',[match]);
+ return match.norm==null?needs('NORM_NOT_AVAILABLE',[match]):imported&&pallet1782(position,year)?{...result('listed','MATCHED_LIST_POSITION',[match]),amendment:amendment1782,source:amendment1782.source,resolution:'ПП РФ № 2414 в редакции ПП № 1782'}:result('listed','MATCHED_LIST_POSITION',[match]);
 }

@@ -1486,7 +1486,7 @@ function filePreview(label,accept,route,onPreview,params={},actionLabel='Пре�
   preview,...(['journal-import','nomenclature-import'].includes(route)?[clear]:[]),message,output);
 }
 const ropStatusLabels={listed:'Подпадает под РОП',not_listed:'Не подпадает под РОП',needs_review:'Требуется уточнение'};
-const ropReasons={MATCHED_LIST_POSITION:'Найдена применимая позиция перечня ПП № 2414.',
+const ropReasons={EXCLUDED_BY_1782:'Позиция исключена из перечня с 01.01.2027 постановлением № 1782.',MATCHED_LIST_POSITION:'Найдена применимая позиция перечня ПП № 2414.',
  PACKAGING_GROUP_MISMATCH:'Маркировка не соответствует указанной группе упаковки.',
  IDENTIFIER_REQUIRED:'Уточните код товара или маркировку упаковки.',
  IDENTITY_REQUIRED:'Уточните наименование и код.',

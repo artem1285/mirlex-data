@@ -3238,3 +3238,30 @@ test('Manual 29.12 item 3.1 exact journal quantities and normative rounding at f
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 3.2 period-aware PP2414 search and amendment evidence at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button}=await open(browser,'ООО Перечень 1782',profiles.mixed);
+  await tab('Номенклатура');await button('Добавить позицию').click();
+  const form=area.locator('.mx-nom-compact-form');
+  await form.locator('[name=type]').selectOption('production');await form.locator('[name=name]').fill('Котлы водогрейные центрального отопления для производства горячей воды или пара низкого давления');await form.locator('[name=code]').fill('25.21.12');
+  await form.locator('.mx-nom-rop-listed').waitFor();
+  // Dismiss unsaved catalogue form and switch year explicitly.
+  page.on('dialog',dialog=>dialog.accept());const changed=page.waitForResponse(r=>r.url().includes('/api/state?')&&r.url().includes('year=2027'));await page.locator('#period').selectOption('2027');await changed;
+  await tab('Номенклатура');await button('Добавить позицию').click();
+  const edit=area.locator('.mx-nom-compact-form');
+  await edit.locator('[name=type]').selectOption('production');await edit.locator('[name=name]').fill('Котлы водогрейные центрального отопления для производства горячей воды или пара низкого давления');await edit.locator('[name=code]').fill('25.21.12');
+  await edit.locator('.mx-nom-rop-not_listed').waitFor();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});assert.ok(await edit.locator('.mx-nom-rop-not_listed').isVisible());
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': PP1782 exclusion in 2027 visible without overflow');
+  }
+  await edit.locator('[name=type]').selectOption('nonEaeu');await edit.locator('[name=name]').fill('Поддоны деревянные, включая поддоны с бортами');await edit.locator('[name=code]').fill('4415202000');
+  await edit.locator('.mx-nom-rop-listed').waitFor();
+  await edit.getByText('Основание по ПП № 2414',{exact:true}).click();
+  await edit.getByText(/С 01.01.2027 для импортируемых деревянных паллет/).waitFor();
+  await page.close();
+ }finally{await browser.close();}
+});

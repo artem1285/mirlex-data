@@ -1,3 +1,4 @@
+import {active2414Row} from './pp2414-edition.mjs';
 import {exactKgUnits,decimalUnits,sumKg,roundedKg,validJournalKg,exactRequiredKg} from './journal-mass.mjs';
 import {workingRopClassification} from './working-rop-classification.mjs';
 import catalog from '../../../rop-2414.json' with {type:'json'};
@@ -41,8 +42,10 @@ export function needsGroup40Reclassification(entry){
  return ['eaeu','nonEaeu'].includes(entry.type)&&entry.ropStatus!=='listed'&&
   /^(?:O|OTHER|-)\s*\/\s*(?:0?[89]|1[0-9])$/i.test((entry.packagingMark??entry.code??'').trim());
 }
-export function classifyWorkingOperation(entry,review=entry.ropStatus?workingRopClassification(entry,entry.reportYear):null){
+export function classifyWorkingOperation(entry,review=entry.ropStatus?workingRopClassification(entry,entry.reportYear??Number(entry.date?.slice(0,4))):null){
+ const reportYear=entry.reportYear??Number(entry.date?.slice(0,4));
  if(needsGroup40Reclassification(entry))return null;
+ if(review?.reason==='EXCLUDED_BY_1782')return null;
  if(entry.ropStatus){
   if(review?.status!=='listed')return null;
   const match=review.positions[0];
@@ -57,7 +60,7 @@ export function classifyWorkingOperation(entry,review=entry.ropStatus?workingRop
  }
  if(origin[entry.type]==='production_rf'){
   const section=entry.type==='production'?1:2;
-  const row=select(byCode.get(section+':'+entry.code)??[],entry.name);
+  const row=select((byCode.get(section+':'+entry.code)??[]).filter(row=>active2414Row(row,reportYear)),entry.name);
   return row?{...row,table:1,code:row.okpd}:null;
  }
  const mark=(entry.packagingMark??entry.code).toUpperCase().match(/^([A-Z-]{1,10})\s*\/\s*(\d{1,2})$/);
@@ -73,7 +76,7 @@ export function classifyWorkingOperation(entry,review=entry.ropStatus?workingRop
   return row?{...row,table:2,code:letter+'/'+code,materialLetter:letter==='-'?null:letter,materialCode:code}:null;
  }
  if(!/^\d{10}$/.test(entry.code))return null;
- const candidates=tnCandidates(entry.code);
+ const candidates=tnCandidates(entry.code).filter(row=>active2414Row(row,reportYear));
  // A code of the form "из" and a shared code require identity beyond its prefix.
  const confirmed=candidates.filter(r=>normName(r.name)===normName(entry.name));
  const groupsForName=new Set(confirmed.map(r=>r.group));
@@ -151,7 +154,8 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  // remain visible for correction, but must not suppress a valid annual row.
  for(const entry of [...operations].sort((a,b)=>Number(plannedIds.has(a.id))-Number(plannedIds.has(b.id)))){
   if(!Object.hasOwn(origin,entry.type))continue;
-  const review=needsGroup40Reclassification(entry)?
+  const amended=year>=2027?workingRopClassification(entry,year):null;
+  const review=amended?.reason==='EXCLUDED_BY_1782'?amended:needsGroup40Reclassification(entry)?
    (entry.ropStatus?{status:entry.packagingGroup?'needs_review':'not_listed'}:null):
    entry.ropStatus?workingRopClassification(entry,year):null;
   const eventOrigin=origin[entry.type];
