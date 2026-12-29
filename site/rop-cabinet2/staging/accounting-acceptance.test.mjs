@@ -2626,3 +2626,49 @@ test('Manual 29.12 item 1.13 journal filter panel at four widths',{timeout:60000
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual test 19 had not been accepted: bulk archive/restore across registries.
+test('Manual 29.12 item 1.14 bulk journal archival and restoration',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,state}=await open(browser,'ООО Массовый журнал',profiles.mixed);
+  const api=data=>page.evaluate(async data=>(await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)})).status,data);
+  assert.equal(await api({type:'production',date:'2026-03-01',name:blanket,code:'13.92.11.110',reference:'УПД-42',quantity:'1200',packagingStatus:'none',version:(await state()).state.version}),200);
+  assert.equal(await api({type:'payment',date:'2026-03-02',name:'Экологический сбор',code:'',reference:'ПП-20',quantity:'20000.25',version:(await state()).state.version}),200);
+  const fingerprint=operations=>operations.map(o=>[o.id,o.type,o.name,o.reference,o.quantity]).sort();
+  const baseline=fingerprint((await state()).state.operations);
+  await page.reload();await tab('Журнал');
+  const cards=area.locator('.mx-jrn-saved-card');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   await cards.first().waitFor();
+   assert.equal(await cards.count(),2);
+   await cards.first().locator('.mx-entry-more > summary').click();
+   await cards.last().locator('.mx-entry-more > summary').click();
+   assert.equal(await cards.locator('.mx-entry-more[open]').count(),2);
+   await cards.first().locator('.mx-entry-more > summary').click();
+   assert.equal(await cards.locator('.mx-entry-more[open]').count(),1);
+   await area.getByLabel('Выбрать все найденные',{exact:true}).check();
+   await button('Архивировать выбранные').click();await button('Подтвердить архивирование').click();
+   await page.getByText('Перенесено в архив: 2.',{exact:true}).waitFor();
+   assert.equal(await cards.count(),0);
+   let after=await state();
+   assert.ok(after.state.operations.every(o=>o.archived));assert.deepEqual(fingerprint(after.state.operations),baseline);
+   await area.getByLabel('Показать архивные операции',{exact:true}).check();
+   assert.equal(await cards.count(),2);
+   assert.equal(await area.locator('.mx-jrn-saved-card.mx-entry-archived').count(),2);
+   assert.equal(await cards.getByRole('button',{name:'Восстановить',exact:true}).count(),2);
+   await area.getByLabel('Выбрать все найденные',{exact:true}).check();
+   await button('Восстановить выбранные').click();await button('Подтвердить восстановление').click();
+   await page.getByText('Восстановлено операций: 2.',{exact:true}).waitFor();
+   after=await state();
+   assert.ok(after.state.operations.every(o=>!o.archived));assert.deepEqual(fingerprint(after.state.operations),baseline);
+   assert.equal(await cards.count(),2);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': two independent disclosures, bulk archive/restore, preserved IDs and exact quantities');
+  }
+  await tab('Поставки');await area.locator('.mx-supply-entry').getByText(/1[\s\u00a0\u202f]*200 кг/).first().waitFor();
+  await tab('Платежи');await area.locator('.mx-registry-entry').getByText(/20[\s\u00a0\u202f]*000,25/).first().waitFor();
+  await page.close();
+ }finally{await browser.close();}
+});
