@@ -2591,3 +2591,38 @@ test('Manual 29.12 item 1.12 recorded payment total and verified balance',{timeo
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #17–19: an explicit apply/reset, compact desktop panel.
+test('Manual 29.12 item 1.13 journal filter panel at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,state}=await open(browser,'ООО Фильтры журнала',profiles.mixed);
+  const api=data=>page.evaluate(async data=>(await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)})).status,data);
+  assert.equal(await api({type:'production',date:'2026-03-01',name:blanket,code:'13.92.11.110',reference:'УПД-42',quantity:'1200',packagingStatus:'none',version:(await state()).state.version}),200);
+  assert.equal(await api({type:'payment',date:'2026-03-02',name:'Экологический сбор',code:'',reference:'ПП-20',quantity:'20000',version:(await state()).state.version}),200);
+  const baseline=(await state()).state.operations;
+  await page.reload();await tab('Журнал');
+  const panel=area.locator('.mx-journal-filter-popover'),summary=panel.locator(':scope > summary'),fields=panel.locator('.mx-jrn-saved-filters');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   await summary.click();
+   await page.waitForFunction(()=>Boolean(document.querySelector('.mx-journal-filter-popover .mx-jrn-saved-filters').style.maxHeight));
+   const metrics=await fields.evaluate(e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,height:e.clientHeight,scroll:e.scrollHeight};});
+   assert.ok(metrics.left>=-1&&metrics.right<=width+1,JSON.stringify(metrics));
+   if(width===1366)assert.ok(metrics.scroll<=metrics.height+1,JSON.stringify(metrics));
+   assert.ok(await summary.evaluate(e=>getComputedStyle(e,'::after').alignSelf==='center'));
+   await panel.locator('select[name=journal-type]').selectOption('payment');
+   await panel.getByRole('button',{name:'Применить',exact:true}).click();
+   assert.equal(await panel.getAttribute('open'),null);
+   assert.equal(await area.locator('.mx-jrn-saved-card').count(),1);
+   await summary.click();
+   await panel.getByRole('button',{name:'Сбросить фильтры',exact:true}).click();
+   assert.equal(await panel.getAttribute('open'),null);
+   assert.equal(await area.locator('.mx-jrn-saved-card').count(),2);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': apply/reset close, correct results; filter height '+metrics.height+'/'+metrics.scroll);
+  }
+  assert.deepEqual((await state()).state.operations,baseline);
+  await page.close();
+ }finally{await browser.close();}
+});

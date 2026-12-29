@@ -1044,11 +1044,11 @@
 #mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) > label:first-child {margin:0}
 #mirlex-cabinet2 .mx-journal-filter-popover.mx-advanced {position:relative;margin:0}
 #mirlex-cabinet2 .mx-journal-filter-popover > summary {display:flex;align-items:center;gap:8px;cursor:pointer;min-height:40px;padding:8px 12px;border:1px solid #d5dad6;background:white;border-radius:6px;font-size:13px;font-weight:550;list-style:none;white-space:nowrap}
-#mirlex-cabinet2 .mx-journal-filter-popover > summary::after {position:static;transform:none;content:"⌄";border:0;font-size:16px;flex:none}
+#mirlex-cabinet2 .mx-journal-filter-popover > summary::after {position:static;transform:none;content:"⌄";border:0;font-size:16px;flex:none;margin-inline-start:auto;line-height:1;align-self:center}
 #mirlex-cabinet2 .mx-journal-filter-popover[open] > summary::after {transform:rotate(180deg)}
 #mirlex-cabinet2 .mx-journal-filter-popover[open] > .mx-jrn-saved-filters {
  position:absolute;z-index:25;inset-inline-end:0;top:calc(100% + 5px);
- width:min(440px,calc(100vw - 42px));max-height:min(480px,65vh);overflow:auto;
+ width:min(780px,calc(100vw - 42px));max-height:calc(100vh - 24px);overflow:auto;
  margin:0;padding:12px;background:#fff;border:1px solid #d5dad6;border-radius:10px;
  box-shadow:0 6px 20px #1f2a3224;gap:8px;
 }
@@ -1058,6 +1058,14 @@
 #mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters .mx-date-text {height:34px;padding-inline-end:36px}
 #mirlex-cabinet2 .mx-journal-filter-popover .mx-journal-date .mx-accounting-calendar-popup > summary:not([hidden]) {height:32px;transform:translateY(-33px)}
 #mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters > .mx-grid {gap:8px}
+#mirlex-cabinet2 .mx-journal-filter-actions {grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;position:sticky;bottom:0;background:white;padding-block:6px}
+@media(min-width:601px){
+ #mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters > .mx-grid {grid-template-columns:repeat(3,minmax(0,1fr))}
+ #mirlex-cabinet2 .mx-journal-filter-popover[open] > .mx-jrn-saved-filters {width:min(780px,calc(100vw - 70px))}
+}
+@media(min-width:1000px){
+ #mirlex-cabinet2 .mx-journal-filter-popover .mx-jrn-saved-filters > .mx-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+}
 #mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) > .mx-journal-count {justify-self:end}
 @media(max-width:560px){
  #mirlex-cabinet2 .mx-journal-search:has(.mx-journal-filter-popover) {grid-template-columns:minmax(0,1fr) auto}

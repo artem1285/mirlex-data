@@ -4614,9 +4614,9 @@ function workingAccounting({profile,state},children,supplyImport){
     if(!panel.open)return;
     const rect=panel.getBoundingClientRect();
     const below=window.innerHeight-rect.bottom-12,above=rect.top-12;
-    const upward=below<480&&above>below;
+    const upward=below<fields.scrollHeight&&above>below;
     panel.classList.toggle('mx-filters-above',upward);
-    fields.style.maxHeight=Math.max(80,Math.min(480,upward?above:below))+'px';
+    fields.style.maxHeight=Math.max(80,upward?above:below)+'px';
    });
    const more=styled('div','mx-grid');
    const exact=journalDate('Точная дата','exact',filters.exact??'',false);
@@ -4638,10 +4638,14 @@ function workingAccounting({profile,state},children,supplyImport){
     if(['min','max','norm'].includes(key))control.inputMode='decimal';
     bind(key,control);more.append(node('label',label,control));
    }
-   fields.append(more,button('Сбросить фильтры',()=>{
-    for(const key of Object.keys(filters))delete filters[key];
-    Object.assign(filters,emptyJournalFilters());render();
-   }));
+   fields.append(more,styled('div','mx-pills mx-journal-filter-actions',null,
+    button('Применить',()=>{updatePanel();draw();panel.open=false;panel.firstChild.focus();}),
+    button('Сбросить фильтры',()=>{
+     if(!discardJournalDraft())return;
+     for(const key of Object.keys(filters))delete filters[key];
+     Object.assign(filters,emptyJournalFilters());render();
+     workspace.querySelector('.mx-journal-filter-popover > summary')?.focus();
+    })));
    const order=selectField('journal-order',[['desc','Сначала новые'],['asc','Сначала ранние']],filters.order);
    bind('order',order);
    children.pop();
