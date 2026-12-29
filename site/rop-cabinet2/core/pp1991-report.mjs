@@ -1,7 +1,24 @@
+import stimulated from '../data/2094r-products.staging.json' with {type:'json'};
+import mandatory from '../data/2330r-products.staging.json' with {type:'json'};
+import {shareCandidates} from './mandatory-share.mjs';
 // PP1991, edition 02.06.2026 effective 01.09.2026. Separate procedures.
 // Registry extracts are issued by the authority, never synthesized here.
 import {reportOrganization} from './report-organization.mjs';
 import {exactKgUnits,roundedKg,decimalUnits} from './journal-mass.mjs';
+// The separate SHARE procedure covers several legal lists. Code hits
+// are merely candidates until physical scope, basis and effective date are verified.
+export const procurement1224=Object.freeze({
+ source:'https://www.consultant.ru/document/cons_doc_LAW_421799/ffa842e3f95b838a36bb0e567e472aa23da315/',
+ effectiveFrom:'2023-01-01',types:[
+ 'Бумажные бытовые и санитарно-гигиенические изделия (туалетная бумага, полотенца, платки, скатерти, салфетки)',
+ 'Твёрдые поверхностные покрытия и благоустройство (переработанные материалы, тротуарная плитка, бордюры, ограждения)',
+ 'Мягкие покрытия (резиновая плитка, резиновая крошка, мягкая кровля и прочие гидроизоляционные материалы)',
+ 'Контейнеры и урны для мусора','Органические удобрения, почвогрунт и грунт технического назначения']
+});
+export function shareScopeCandidates(okpd2,year){
+ const known=(data,act,kind)=>shareCandidates(data,okpd2).map(row=>({act,kind,position:row.id,name:row.name,minPercent:row.minPercent,basis:row.basis??'all_raw_materials',requiresScopeVerification:true,dateVerified:!row.amendment,dateReview:row.amendment??null}));
+ return [...(year>=2024?known(stimulated,'2094-р','stimulated'):[]),...(year>=2025?known(mandatory,'2330-р','mandatory'):[])];
+}
 const source={edition:'2026-06-02',effectiveFrom:'2026-09-01',url:'https://www.consultant.ru/document/cons_doc_LAW_495351/',amendment:'https://base.garant.ru/414326567/'};
 const keys={ROP:['productName','productOkpd2','ropBaseMassKg','totalRawMassKg','secondaryName','secondaryOkpd2','grade','qualityCharacteristics','totalUsedSecondaryKg','eligibleUsedSecondaryKg','openingStockKg','suppliers','receiptDocumentsAndUpstreamConfirmation','closingStockKg','secondaryShareRatio','note'],SHARE:['productName','productOkpd2','totalRawMassKg','secondaryName','secondaryOkpd2','grade','qualityCharacteristics','usedEligibleSecondaryKg','openingStockKg','suppliers','receiptDocumentsAndUpstreamRegistry','closingStockKg','secondaryShare','note']};
 const labels={productName:'Наименование продукции',productOkpd2:'Код ОКПД 2 продукции',ropBaseMassKg:'Масса товаров, отходы от использования которых подлежат утилизации, кг (без норматива)',totalRawMassKg:'Общая масса сырья, кг',secondaryName:'Наименование вторичного сырья',secondaryOkpd2:'Код ОКПД 2 вторичного сырья',grade:'Марка, сорт',qualityCharacteristics:'Характеристики качества',totalUsedSecondaryKg:'Использовано вторичного сырья всего, кг',eligibleUsedSecondaryKg:'Масса учитываемого вторичного сырья, кг',usedEligibleSecondaryKg:'Масса учитываемого вторичного сырья, кг',openingStockKg:'Остаток на начало периода, кг',suppliers:'Поставщики',receiptDocumentsAndUpstreamConfirmation:'Документы о поступлении и подтверждении',receiptDocumentsAndUpstreamRegistry:'Документы о поступлении и реестровых записях',closingStockKg:'Остаток на конец периода, кг',secondaryShareRatio:'Доля вторичного сырья',secondaryShare:'Доля вторичного сырья',note:'Примечание'};
@@ -77,8 +94,8 @@ export function build1991DeclaredBalance({procedure,organizationId,year,organiza
   }
   const field=procedure==='ROP'?'secondaryShareRatio':'secondaryShare';
   const output=rows.map(r=>({id:r.id,sourceRefs:[r.sourceLineId],productKey:r.productKey,cells:columns.map(c=>({...c,value:c.key===field?fraction(groups.get(r.productKey).eligible,groups.get(r.productKey).raw):r[c.key]??null}))}));
-  const productBalances=[...groups.entries()].map(([productKey,g])=>({productKey,productName:g.name,productOkpd2:g.code,totalRawGrams:decimalUnits(g.raw,6),usedSecondaryGrams:decimalUnits(g.used,6),eligibleSecondaryGrams:decimalUnits(g.eligible,6),openingStockGrams:decimalUnits(g.opening,6),receivedGrams:decimalUnits(g.received,6),otherInflowGrams:decimalUnits(g.otherIn,6),otherOutflowGrams:decimalUnits(g.otherOut,6),closingStockGrams:decimalUnits(g.closing,6),secondaryShare:fraction(g.eligible,g.raw),sourceRefs:rows.filter(r=>r.productKey===productKey).map(r=>r.sourceLineId)}));
-  return {status:'STAGING_DECLARED_MATERIAL_BALANCE',productBalances,formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true};
+  const productBalances=[...groups.entries()].map(([productKey,g])=>({productKey,productName:g.name,productOkpd2:g.code,...(procedure==='SHARE'?{scopeCandidates:shareScopeCandidates(g.code,year),scopeReviewRequired:true}:{}),totalRawGrams:decimalUnits(g.raw,6),usedSecondaryGrams:decimalUnits(g.used,6),eligibleSecondaryGrams:decimalUnits(g.eligible,6),openingStockGrams:decimalUnits(g.opening,6),receivedGrams:decimalUnits(g.received,6),otherInflowGrams:decimalUnits(g.otherIn,6),otherOutflowGrams:decimalUnits(g.otherOut,6),closingStockGrams:decimalUnits(g.closing,6),secondaryShare:fraction(g.eligible,g.raw),sourceRefs:rows.filter(r=>r.productKey===productKey).map(r=>r.sourceLineId)}));
+  return {status:'STAGING_DECLARED_MATERIAL_BALANCE',productBalances,formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true,...(procedure==='SHARE'?{procurement1224}: {})};
  }catch{return bad('INVALID_MATERIAL_MASS');}
 }
 

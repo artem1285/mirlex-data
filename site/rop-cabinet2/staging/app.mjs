@@ -5320,6 +5320,11 @@ function reportLivePreview(id,select,scope,ready){
    ready.textContent=readyLabel;
    const summary=styled('div','mx-report-live-status',null,node('strong',readyLabel),node('small','Официальная подача не выполняется.'));
    const missing=styled('div','mx-report-missing',null,node('strong','Что необходимо дополнить'));
+   if(/^PP1991_SHARE_/.test(id))for(const product of draft?.productBalances??[]){
+    const candidates=product.scopeCandidates??[];
+    missing.append(styled('div','mx-report-missing-row',null,node('strong',product.productName),node('p',candidates.length?'Сверить вид продукции, период и базу доли по кандидатам ниже; совпадение кода не доказывает применимость.':'Сверить применимость перечней 2094-р / 2330-р либо вида закупаемого товара по ПП № 1224.'),...candidates.map(c=>node('p',c.act+' позиция '+c.position+' · '+c.name+' · '+c.minPercent+'%'+(c.basis==='binder_mass'?' от массы вяжущего':' от всего сырья')+(c.dateVerified?'':' · дата применения требует проверки')))));
+   }
+   if(/^PP1991_SHARE_/.test(id)&&draft?.procurement1224?.types?.length)missing.append(styled('details','mx-report-document-part',null,node('summary','Виды закупаемых товаров по ПП № 1224'),node('p','Проверка вида товара и закупки. Постановление не задаёт универсальную минимальную долю.'),node('ul',null,...draft.procurement1224.types.map(name=>node('li',name))),link('ПП № 1224',draft.procurement1224.source)));
    const fields=model.missing?.fields??[];
    for(const field of fields){
     const open=button('Организация →',()=>{navigate('organization');workspace.querySelector('form')?.elements.namedItem(field==='roles'?'activities':field)?.focus?.();});

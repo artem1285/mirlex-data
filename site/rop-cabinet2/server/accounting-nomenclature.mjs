@@ -1,6 +1,6 @@
 import {normalize868Details} from '../core/pp868-fields.mjs';
 import {randomUUID} from 'node:crypto';
-import {normalizeRopCode,workingRopClassification} from '../core/working-rop-classification.mjs';
+import {normalizeRopCode,workingRopClassification,validDomesticCode} from '../core/working-rop-classification.mjs';
 
 const key=text=>text.normalize('NFKC').trim().toLocaleLowerCase('ru').replace(/\s+/gu,' ');
 export function findDuplicateJournalPayment(entry,operations){
@@ -149,7 +149,7 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
  // A catalogue position may be outside the ROP list or require clarification.
  // Validate identifier structure, not the result of ROP classification.
  const validCode=['production','packaging'].includes(type)?
-  /^\d{2}\.\d{2}(?:\.(?:\d|\d{2}(?:\.\d{3})?))?$/.test(code):
+  validDomesticCode(code):
   /^(?:\d{4}|\d{6}|\d{8,10}|[A-Z-]{1,10}\/\d{1,2})$/.test(code);
  if(!validCode)
   return {status:422,reason:'INVALID_NOMENCLATURE'};

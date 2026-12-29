@@ -3431,3 +3431,35 @@ test('Manual 29.12 item 3.7 PP1991 base automatically tracks linked production m
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 3.8 SHARE scope separate from ROP list at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,go,state}=await open(browser,'ООО Доля сырья',profiles.mixed);
+  const api=(path,method,input,params='')=>page.evaluate(async({path,method,input,params})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026'+params,{method,...(input===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(input)})});return {status:r.status,result:await r.json()};
+  },{path,method,input,params});
+  const producer={type:'production',date:'2026-03-01',name:'Цемент общестроительный',code:'23.51.12',reference:'Ведомость',quantity:'100',packagingStatus:'none',version:(await state()).state.version};
+  const source=await api('operation','PUT',producer);assert.equal(source.status,200,JSON.stringify(source.result));
+  const op=(await state()).state.operations[0];
+  const secondary={type:'secondary',date:'2026-03-02',name:'Зольное сырьё',code:'',reference:'Баланс',quantity:'10',sourceOperationId:op.id,version:(await state()).state.version,secondaryDetails:{procedure:'SHARE',sourceLineId:'share-1',secondaryName:'Зольное сырьё',secondaryOkpd2:'38.32.33',totalRawMassKg:'100',usedEligibleSecondaryKg:'10',openingStockKg:'1',receivedKg:'10',otherInKg:'0',otherOutKg:'0',closingStockKg:'1'}};
+  const result=await api('operation','PUT',secondary);assert.equal(result.status,200,JSON.stringify(result.result));
+  const preview=await api('report-preview','GET',undefined,'&form=PP1991_SHARE_APP1');assert.equal(preview.status,200);
+  assert.ok(preview.result.draft.productBalances[0].scopeCandidates.some(c=>c.act==='2094-р'&&c.minPercent===2.5));
+  assert.ok(preview.result.draft.productBalances[0].scopeCandidates.some(c=>c.act==='2330-р'&&c.minPercent===6));
+  assert.equal(preview.result.draft.canFileWithAuthority,false);
+  await page.reload();await go('reports');
+  const group=area.locator('details.mx-report').filter({has:page.locator('summary').getByText('Подтверждение доли вторичного сырья',{exact:true})});
+  await group.locator(':scope > summary').click();await group.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const card=group.locator('.mx-report-form-card').filter({has:page.locator('[data-report-form=PP1991_SHARE_APP1]')});
+  if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
+  await card.getByText(/2094-р позиция 26/).waitFor();await card.getByText(/2330-р позиция 1/).waitFor();
+  await card.getByText('Виды закупаемых товаров по ПП № 1224',{exact:true}).click();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});assert.ok(await card.getByText(/Контейнеры и урны для мусора/).isVisible());
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': separate candidate lists, procurement categories without ROP entitlement');
+  }
+  await page.close();
+ }finally{await browser.close();}
+});

@@ -10,6 +10,7 @@ const sameName=(a,b)=>nameKey(a)===nameKey(b);
 export const goodsTnved=/^[0-9]{10}$/;
 export const materialMark=/^[A-Z-]{1,10}\/[0-9]{1,2}$/;
 const okpd=/^\d{2}\.\d{2}(?:\.(?:\d|\d{2}(?:\.\d{3})?))?$/;
+export const validDomesticCode=code=>typeof code==='string'&&okpd.test(code);
 const tnved=/^(?:\d{4}|\d{6}|\d{8,10})$/;
 const materials=catalog.data.filter(position=>position.section===3);
 const goods=catalog.data.filter(position=>position.section!==3);

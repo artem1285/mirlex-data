@@ -3,7 +3,7 @@ import {validJournalKg,exactKg,sumKg} from '../core/journal-mass.mjs';
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
 import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
-import {goodsTnved,materialMark,workingRopClassification,normalizeRopCode} from '../core/working-rop-classification.mjs';
+import {goodsTnved,materialMark,workingRopClassification,normalizeRopCode,validDomesticCode} from '../core/working-rop-classification.mjs';
 import {okpdMatch,tnvedMatch,section3NumericMatch,section3MarkingMatch,textMatch} from '../core/rop-check-predicates.mjs';
 import {year} from './scenario.mjs';
 
@@ -11,12 +11,6 @@ export const activities=['production','packaging','eaeu','nonEaeu'];
 export const journalOperationLimit=10000;
 export const flags=['export','secondary','recycling'];
 const operationTypes=[...activities,...flags,'payment'];
-const goodsByCode=new Map(),packagingByCode=new Map();
-for(const row of catalog.data){
- if(![1,2].includes(row.section)||!row.okpd)continue;
- const byCode=row.section===1?goodsByCode:packagingByCode;
- byCode.set(row.okpd,byCode.has(row.okpd)?null:row);
-}
 function catalogResult(row,code,reportYear,match){
  const group=catalog.groups[row.group];
  return {code,name:row.name,group:row.group,groupName:group.name,norm:workingNormPercent(row.group,reportYear),
@@ -219,8 +213,8 @@ export function operationInputError(input,profile,reportYear=year){
  if(packagingMark&&(!importTypes.includes(input.type)||code||!materialMark.test(packagingMark)))
   return 'Укажите маркировку импортной упаковки отдельно от кода товара.';
  if(importTypes.includes(input.type)&&code&&!goodsTnved.test(code))return 'Код ТН ВЭД ЕАЭС должен состоять из десяти цифр.';
- if((input.type==='production'&&!goodsByCode.get(code))||
-    (input.type==='packaging'&&code&&!packagingByCode.get(code)))return 'Выберите подходящий код ОКПД 2 из каталога.';
+ if((input.type==='production'&&!validDomesticCode(code))||
+    (input.type==='packaging'&&code&&!validDomesticCode(code)))return 'Укажите действительный формат кода ОКПД 2.';
  return null;
 }
 
