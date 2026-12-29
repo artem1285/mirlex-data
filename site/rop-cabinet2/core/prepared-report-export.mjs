@@ -1,5 +1,5 @@
 import {exportFormTitles} from './pp1486-report.mjs';
-import {pp741Layout,pp742Layout} from './pp741-layout.mjs';
+import {pp741Layout,pp742Layout,reportOrganizationFields} from './pp741-layout.mjs';
 import {expandReportRows} from './report-detail-rows.mjs';
 import {splitDraftTable} from './draft-print-layout.mjs';
 import {draftXlsx} from './draft-xlsx.mjs';
@@ -31,7 +31,11 @@ export function exportRevisionMetadata(revision){
 }
 function sheets(d,revision){
  const layout=d.footnotes?(pp741Layout(d)??pp742Layout(d)):null;
- const result=[{name:'Сведения',rows:[[warning],...exportRevisionMetadata(revision),['Форма',d.formId],['Год',d.year],...(layout?[[layout.title],layout.period,['Раздел I. Общие сведения <1>'],...layout.fields]:flatten(d.organization||{},'Организация')),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.footnotes?[]:d.attachments||[],'Приложения')]}];
+ const production=/^PP1991_(ROP|SHARE)_PRODUCTION$/.test(d.formId);
+ const rop=d.formId==='PP1991_ROP_PRODUCTION';
+ const productionTitle=rop?'Заявление о подтверждении производства товаров (продукции) с использованием вторичного сырья':'Заявление о подтверждении производства продукции (товаров) с использованием доли вторичного сырья';
+ const sectionI=production?[[productionTitle],['Приложение № 1 к соответствующим Правилам ПП № 1991'],['Раздел I. Общие сведения <1>'],...reportOrganizationFields({...d.organization,roles:['producer']},true),['7. Идентификационный номер в реестре подтверждений',d.technicalConfirmation?.registryNumber],['8. Реквизиты заключения о технической возможности',d.technicalConfirmation?.reference],['Дата заявления',d.applicationDate],...(rop?[['Срок представления',String(d.year+1)+'-03-15']]:[]),['Примечание','Техническое досье не заменяет заключение Минпромторга']]:null;
+ const result=[{name:'Сведения',rows:[[warning],...exportRevisionMetadata(revision),['Форма',d.formId],['Год',d.year],...(layout?[[layout.title],layout.period,['Раздел I. Общие сведения <1>'],...layout.fields]:sectionI??flatten(d.organization||{},'Организация')),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.footnotes?[]:d.attachments||[],'Приложения')]}];
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
@@ -49,11 +53,11 @@ function sheets(d,revision){
   let lastGroup=null;const rows=physicalRows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
    if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [[r.groupTitle||'Группа № '+String(r.group)],values];}return [values];});
   const exportTitle=exportFormTitles[g.name];
-  const captions=layout?[layout.section,layout.captions[i],'Таблица '+t.table]:exportTitle?
+  const captions=production?['Приложение № 1 · ПП № 1991',productionTitle,'Раздел II. Информация о продукции (товаре), произведенной с использованием вторичного сырья']:layout?[layout.section,layout.captions[i],'Таблица '+t.table]:exportTitle?
    ['Приложение № '+g.name.at(-1)+' к Правилам подтверждения факта вывоза (ПП № 1486)',exportTitle,'']:null;
-  const columnGroups=layout?.columnGroups[i]??(exportTitle?[[5,g.name==='PP1486_APP3'?5:6,t.massHeader]]:[]);
+  const columnGroups=production?[[rop?5:4,rop?15:13,'Сведения о вторичном сырье, использованном при производстве товара']]:layout?.columnGroups[i]??(exportTitle?[[5,g.name==='PP1486_APP3'?5:6,t.massHeader]]:[]);
   const groupRow=columnGroups.length?[cols.map(c=>columnGroups.find(([from])=>from===c.number)?.[2]??'')]:[];
-  result.push({captions,columnGroups,name:(g.name||'Таблица')+' '+(t.table??i+1),scrollable:d.formId.startsWith('PP742_')||Boolean(exportTitle),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(captions?captions.map(caption=>[caption]):[]),...(t.massHeader?[[t.massHeader]]:[]),...groupRow,...(layout?[cols.map(c=>c.statutoryHeading||c.label||c.key),cols.map(c=>String(c.number))]:[cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key)]),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+  result.push({captions,columnGroups,name:(g.name||'Таблица')+' '+(t.table??i+1),scrollable:production||d.formId.startsWith('PP742_')||Boolean(exportTitle),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(captions?captions.map(caption=>[caption]):[]),...(t.massHeader?[[t.massHeader]]:[]),...groupRow,...(layout?[cols.map(c=>c.statutoryHeading||c.label||c.key),cols.map(c=>String(c.number))]:[cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key)]),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
   if(exportTitle&&Array.isArray(t.notes))result.push({name:'Сноски '+g.name,rows:[[warning],...t.notes.map(note=>['<'+note.number+'>',note.text])]});
  }
  if(d.formId==='ACT762'&&Array.isArray(d.accountingRows))result.push({name:'Источники сведений',rows:[

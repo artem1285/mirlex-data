@@ -3334,7 +3334,7 @@ function operationEditor(entry,allowed,cancel){
  const materialRows=[
  ['sourceLineId','Строка производственной ведомости'],['secondaryName','Наименование вторсырья'],['secondaryOkpd2','ОКПД 2 вторсырья'],
  ['grade','Марка, сорт'],['qualityCharacteristics','Качественные характеристики'],
- ['totalRawMassKg','Общая масса сырья, кг'],['ropBaseMassKg','Масса базы РОП, кг'],
+ ['totalRawMassKg','Общая масса сырья, кг'],['ropBaseMassKg','Масса товаров до применения норматива, кг'],
  ['totalUsedSecondaryKg','Всего использовано вторсырья, кг'],['eligibleUsedSecondaryKg','Учитываемое вторсырьё, кг'],
  ['usedEligibleSecondaryKg','Использовано учитываемого вторсырья, кг'],['openingStockKg','Остаток на начало, кг'],
  ['receivedKg','Поступление, кг'],['otherInKg','Прочий приход, кг'],['otherOutKg','Прочий расход, кг'],['closingStockKg','Остаток на конец, кг'],
@@ -5258,7 +5258,7 @@ function productionStatementEditor(procedure){
  const formId='PP1991_'+procedure+'_PRODUCTION';
  const technicalFormId='PP1991_'+procedure+'_TECHNICAL';
  const dateField=field('Дата заявления о производстве','productionDate',year+'-12-01','date');
- const dateInput=dateField.querySelector('input');dateInput.min=year+'-01-01';dateInput.max=year+'-12-31';
+ const dateInput=dateField.querySelector('input');dateInput.min=year+'-01-01';if(procedure!=='ROP')dateInput.max=year+'-12-31';
  const technicalVersions=node('select');
  technicalVersions.setAttribute('aria-label','Сохранённая версия технической заявки');
  const versions=node('select');versions.setAttribute('aria-label','Сохранённые заявления о производстве');

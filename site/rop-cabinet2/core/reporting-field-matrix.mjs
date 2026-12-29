@@ -37,7 +37,7 @@ const tables=[
  ...[[1,PP1990_APP1_TABLES],[2,PP1990_APP2_TABLES],[3,PP1990_APP3_TABLES]].flatMap(([a,ts])=>ts.map(t=>['PP1990_APP'+a,t])),
  ...PP1486_TABLES.map(table=>['PP1486_APP'+table.appendix,{...table,table:1}]),
  ['ACT762',{table:1,columns:ACT762_COLUMNS}],
- ...[['PP1991_ROP_APP1',rop1991],['PP1991_SHARE_APP1',share1991]].map(([form,schema])=>
+ ...[['PP1991_ROP_APP1',rop1991],['PP1991_SHARE_APP1',share1991],['PP1991_ROP_PRODUCTION',rop1991],['PP1991_SHARE_PRODUCTION',share1991]].map(([form,schema])=>
   [form,{table:'II',columns:schema.sectionII.map(c=>({number:c.column,key:c.field}))}])
 ];
 function source(form,column){
@@ -45,7 +45,7 @@ function source(form,column){
  if(form.startsWith('PP1486_'))return 'Первичный ДТ, CN 23 или статистическая форма; сверка поля документа, отдельно от зачтённой массы';
  if(form==='ACT762')return 'Строка акта и журнал утилизатора; сверка ФККО/ОКПД 2, массы и резерва';
  if(key==='coefficient'&&form.startsWith('PP742'))return 'Подтверждённое вторсырьё; расчёт ПП № 1901';
- if(form.startsWith('PP1991_'))return sourceByKey.get(key)??'Производственная ведомость и документы движения материалов; техническая сверка источника в отдельной разработке';
+ if(form.startsWith('PP1991_'))return key==='ropBaseMassKg'?'Точная масса произведённого в РФ товара/упаковки из ведомости и исходной операции; без норматива':sourceByKey.get(key)??'Производственная ведомость и документы движения материалов; техническая сверка источника в отдельной разработке';
  if(!sourceByKey.has(key))throw Error(form+': no mapped source for '+key);
  return sourceByKey.get(key);
 }
@@ -84,9 +84,13 @@ const sections={
   ...['creditor','debtor','surety'].flatMap(role=>['name','address','inn','kpp','ogrn','representative','authority','signer',
    'account','bank','correspondentAccount','bik'].map(key=>role+'.'+key))],
  PP1991_ROP_APP1:['organization','applicationDate','technicalConfirmation','attachments'],
+ PP1991_ROP_PRODUCTION:['organization.name','organization.shortName','organization.brandName','organization.legalForm','organization.inn','organization.kpp','organization.address','organization.ogrn','organization.registrationDocument','organization.okved','organization.okato','organization.oktmo','organization.phone','organization.email','organization.preparerName','organization.preparerPosition','technicalConfirmation.registryNumber','technicalConfirmation.reference','applicationDate','attachments'],
+ PP1991_SHARE_PRODUCTION:['organization.name','organization.shortName','organization.brandName','organization.legalForm','organization.inn','organization.kpp','organization.address','organization.ogrn','organization.registrationDocument','organization.okved','organization.okato','organization.oktmo','organization.phone','organization.email','organization.preparerName','organization.preparerPosition','technicalConfirmation.registryNumber','technicalConfirmation.reference','applicationDate','attachments'],
  PP1991_SHARE_APP1:['organization','applicationDate','technicalConfirmation',...share1991.sectionI.map(field=>field.field??field),'attachments'],
- PP1991_ROP_TECHNICAL:technical1991.fields,
- PP1991_SHARE_TECHNICAL:technical1991.fields,
+ PP1991_ROP_TECHNICAL:[...technical1991.fields,...technical1991.attachments],
+ PP1991_SHARE_TECHNICAL:[...technical1991.fields,...technical1991.attachments],
+ PP1991_ROP_APP2:['organizationName','inn','registryNumber','productOrGroupOkpd2','secondarySharePercent','reductionCoefficientPercent'],
+ PP1991_SHARE_APP2:share1991.extractAppendix2,
  ACT762:['organization','place','periodStart','periodEnd','executorIdentity','customerIdentity','contractNumber','contractDate','original']
 };
 const sectionSources={
@@ -107,7 +111,7 @@ const sectionSources={
  securityDocumentId:'Защищённый оригинал обеспечения',registryNumber:'Подтверждённая запись утилизатора'
 };
 for(const [form,fields] of Object.entries(sections))for(const field of fields)result.push([
- form.split('_')[0],form,'общие сведения','—',field,sectionSources[field]??
+ form.split('_')[0],form,'общие сведения','—',field,form.startsWith('PP1991_')&&form.endsWith('_APP2')?'Выписка из реестра Минпромторга; кабинет не формирует ведомственную выписку':field.startsWith('organization.')?'Карточка организации, существующие реквизиты':field.startsWith('technicalConfirmation.')?'Ведомственная реестровая запись и заключение; не номер внутреннего досье':sectionSources[field]??
   (form==='ACT762'?'Реквизиты проверенного акта и договора':form==='SURETY_299'?'Подтверждённые реквизиты стороны договора':'Карточка предприятия и документы производственной площадки'),
  '',field==='amount'?'руб.':field.endsWith('Kopecks')?'коп. на входе; руб. при печати':'по реквизиту','Технический контракт; полнота официальной формы открыта'
 ]);
@@ -395,7 +399,32 @@ for(const row of result){
   const [note,...condition]=rules[key].split(':');
   reviewed=[note,condition.join(':').trim()];
  }
- if(reviewed){row[6]=reviewed[0]?'Сноска '+reviewed[0]:key==='number'?'Нумерация официальной таблицы':'Шапка таблицы, без отдельной сноски';row[8]='Назначение и номер сопоставлены с PDF РПН; подтверждение исходных данных/выпуска отдельно';}
+ if(!section&&form.startsWith('PP1991_')){
+  const rop=form.includes('_ROP_');
+  const conditions=rop?[
+   'Группа и позиции по ПП № 2414 за отчётный период, РФ/вторсырьё РФ',
+   'Код и наименование ОКПД 2 по каждой позиции',
+   'Масса до норматива; математическое округление до целых кг только в заявлении (баланс точный)',
+   'Точная масса всего сырья данного товара за период',
+   'Название вторсырья по ОКПД 2','Код вторсырья ОКПД 2',
+   'Марка по документам стандартизации при наличии','Особенности при необходимости',
+   'Общая масса вторсырья, в промежуточной продукции только содержащаяся вторичная часть',
+   'Точная допустимая масса по ПП № 1901, отдельно по каждому источнику и поставщику',
+   'Остаток на начало производства, не ранее 1 января',
+   'Наименование поставщика или ФИО при приобретении',
+   'Номер и дата передаточных документов; для промежуточной продукции номер реестровой записи',
+   'Остаток на конец производства, не позднее 31 декабря',
+   'Сумма графы 10 по всем источникам / графа 4; не суммировать повторяющийся знаменатель',
+   'Дополнительные разъяснения при необходимости']:
+   ['Перечень 2094-р/2330-р и условия ПП № 1224','ОКПД 2 продукции',
+    'Точная общая масса сырья','Название вторсырья по ОКПД 2','Код вторсырья ОКПД 2',
+    'Марка при наличии','Качество при необходимости','Точная масса вторсырья РФ; у промежуточной продукции только вторичная часть',
+    'Остаток на начало, не ранее 1 января','Поставщик РФ','Номер/дата документов, реестровый номер для промежуточного сырья',
+    'Остаток на конец, не позднее 31 декабря','Графа 8 / графа 3, общая доля по товару','Разъяснения при необходимости'];
+  const footnotes=rop?[2,3,4,5,6,6,7,8,9,10,11,12,13,14,15,16]:[2,3,4,'4,5',5,6,7,8,9,10,11,12,13,14];
+  reviewed=[String(footnotes[number-1]),conditions[number-1]];
+ }
+ if(reviewed){row[6]=reviewed[0]?'Сноска '+reviewed[0]:key==='number'?'Нумерация официальной таблицы':'Шапка таблицы, без отдельной сноски';row[8]=form.startsWith('PP1991_')?'Назначение и номер сопоставлены с консолидированным текстом 02.06.2026; первичная публикация/интерактивная форма и доказательства открыты':'Назначение и номер сопоставлены с PDF РПН; подтверждение исходных данных/выпуска отдельно';}
  const rule=form.startsWith('PP868_')&&!section?pp868Requirements[form][number-1][4]+'; отсутствующее поле не заполнять догадкой':reviewed?reviewed[1]:form==='PP1990_APP3'&&['grossKg','exportKg','componentsKg'].includes(key)?
   'Не заполняется при применимой сноске 4':'Зависит от вида строки или документального основания; обязательность графы отдельно не подтверждена';
  const tests=testPointers[form]??(form.startsWith('PP1486')||form.startsWith('PP1991')?

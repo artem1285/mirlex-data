@@ -104,3 +104,28 @@ test('Manual 29.12 item 2.2 experiment mass form uses statutory organization and
  assert.match(output.content,/Дата <\/p>/);
  assert.equal(draft.canFileWithAuthority,false);
 });
+
+test('Manual 29.12 item 2.7 exact material balance and statutory PP1991 production mass',async()=>{
+ const {build1991DeclaredBalance,build1991DeclaredProduction}=await import('./pp1991-report.mjs');
+ for(const procedure of ['ROP','SHARE']){
+  const row={...scope,id:'a',sourceLineId:'a',productKey:'p',procedure,productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100.125',ropBaseMassKg:'19.500',totalUsedSecondaryKg:'30.125',eligibleUsedSecondaryKg:'20.125',usedEligibleSecondaryKg:'30.125',openingStockKg:'10',receivedKg:'30.125',otherInKg:'0',otherOutKg:'0',closingStockKg:'10'};
+  const balance=build1991DeclaredBalance({...scope,procedure,rows:[row]});
+  assert.equal(balance.status,'STAGING_DECLARED_MATERIAL_BALANCE',balance.reason);
+  const production=build1991DeclaredProduction({...scope,procedure,balance,applicationDate:procedure==='ROP'?'2027-03-15':'2026-12-29',technicalRevision:{formId:'PP1991_'+procedure+'_TECHNICAL',version:1,digest:'a'.repeat(64)}});
+  assert.equal(production.status,'STAGING_DECLARED_PRODUCTION_DRAFT',production.reason);
+  assert.equal(production.canFileWithAuthority,false);
+  assert.equal(cell(production,'totalRawMassKg'),'100.125');
+  if(procedure==='ROP'){
+   assert.equal(cell(balance,'ropBaseMassKg'),'19.500');
+   assert.equal(cell(production,'ropBaseMassKg'),'20');
+   assert.equal(cell(production,'eligibleUsedSecondaryKg'),'20.125');
+   assert.deepEqual(cell(production,'secondaryShareRatio'),cell(balance,'secondaryShareRatio'));
+   const second=build1991DeclaredBalance({...scope,procedure,rows:[{...row,ropBaseMassKg:'19.499'}]});
+   const below=build1991DeclaredProduction({...scope,procedure,balance:second,applicationDate:'2027-03-16',technicalRevision:{formId:'PP1991_ROP_TECHNICAL',version:1,digest:'a'.repeat(64)}});
+   assert.equal(cell(below,'ropBaseMassKg'),'19'); // overdue draft is still viewable
+   assert.equal(below.canFileWithAuthority,false);
+   const verified=build1991ProductionDraft({...scope,procedure,applicationDate:'2027-03-15',technicalConfirmation:{verified:true,organizationId:'org',procedure,registryNumber:'reg',reference:'ref'},rows:[{...row,sourceVerified:true,domesticProductionVerified:true,domesticSecondaryVerified:true,productScopeVerified:true,stockBalanceVerified:true}]});
+   assert.equal(cell(verified,'ropBaseMassKg'),'20');
+  }else assert.equal(cell(production,'usedEligibleSecondaryKg'),'30.125');
+ }
+});

@@ -2957,3 +2957,59 @@ test('Manual 29.12 item 2.5 export attachment form HTML at four widths',{timeout
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.7 PP1991 production forms at four widths',{timeout:60000},async t=>{
+ const {build1991DeclaredBalance,build1991DeclaredProduction}=await import('../core/pp1991-report.mjs');
+ const {buildDraftRevision}=await import('../core/draft-revisions.mjs');
+ const {exportPreparedReport}=await import('../core/prepared-report-export.mjs');
+ const organization={id:'org',type:'legal',name:'ООО Учебное производство',legalForm:'ООО',inn:'1234567890',kpp:'123456789',ogrn:'1234567890123',address:'Адрес испытания',registrationDocument:'Запись',okved:'22.22',okato:'12345678',oktmo:'12345678',phone:'123',preparerName:'Эколог',preparerPosition:'Специалист',roles:['producer']};
+ const scope={organizationId:'org',year:2026,organization,attachments:[]};
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage();
+  for(const procedure of ['ROP','SHARE']){
+   const row={...scope,id:'a',sourceLineId:'a',productKey:'p',procedure,productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100.125',ropBaseMassKg:'19.500',totalUsedSecondaryKg:'30.125',eligibleUsedSecondaryKg:'20.125',usedEligibleSecondaryKg:'30.125',openingStockKg:'10',receivedKg:'30.125',otherInKg:'0',otherOutKg:'0',closingStockKg:'10'};
+   const balance=build1991DeclaredBalance({...scope,procedure,rows:[row]});
+   const draft=build1991DeclaredProduction({...scope,procedure,balance,applicationDate:procedure==='ROP'?'2027-03-15':'2026-12-29',technicalRevision:{formId:'PP1991_'+procedure+'_TECHNICAL',version:1,digest:'a'.repeat(64)}});
+   assert.equal(draft.status,'STAGING_DECLARED_PRODUCTION_DRAFT',draft.reason);
+   const sourceIds=['a'],prepared={status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:draft.formId,sourceIds,draft,officialReportAllowed:false,canFileWithAuthority:false};
+   const revision={...buildDraftRevision({organizationId:'org',year:2026,reportId:draft.formId,sourceIds,body:prepared}),persisted:true};
+   const report=exportPreparedReport({prepared,revision,format:'html'});
+   assert.equal(report.status,'STAGING_EXPORT_PACKAGE',report.reason);
+   await page.setContent(report.content);
+   for(const width of [320,390,777,1366]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.getByText('Раздел I. Общие сведения <1>',{exact:true}).isVisible());
+    assert.ok(await page.getByText('7. Идентификационный номер в реестре подтверждений',{exact:true}).isVisible());
+    assert.ok(await page.getByText('100.125',{exact:true}).isVisible());
+    if(procedure==='ROP')assert.ok(await page.locator('.mx-form-table-scroll tbody tr td:nth-child(3)').textContent()==='20');
+    const metrics=await page.locator('.mx-form-table-scroll').evaluate(e=>{e.scrollLeft=e.scrollWidth;return {client:e.clientWidth,scroll:e.scrollWidth,right:e.scrollWidth-e.clientWidth-e.scrollLeft};});
+    assert.ok(metrics.right<=2);
+    if(width<600)assert.ok(metrics.scroll>metrics.client);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),procedure+' '+width);
+    t.diagnostic(procedure+' '+width+': section I, exact raw mass, accessible columns');
+   }
+  }
+  await page.close();
+ }finally{await browser.close();}
+});
+
+test('Manual 29.12 item 2.7 ROP filing date editor accepts next calendar year',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const app=await open(browser,'ООО Дата заявления РОП',profiles.mixed);
+  await app.go('reports');
+  const card=app.area.locator('details.mx-report').filter({has:app.page.locator('summary').getByText('Подтверждение использования вторсырья для РОП',{exact:true})});
+  if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
+  const date=card.locator('input[name=productionDate]');
+  for(const width of [320,390,777,1366]){
+   await app.page.setViewportSize({width,height:844});
+   await date.fill('2027-03-15');
+   assert.ok(await date.evaluate(e=>e.validity.valid));
+   assert.equal(await date.inputValue(),'2027-03-15');
+   assert.ok(await app.page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': next-year ROP application date accepted');
+  }
+  await app.page.close();
+ }finally{await browser.close();}
+});
