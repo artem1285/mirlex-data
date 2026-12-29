@@ -30,7 +30,10 @@ import {previewStoredAct762,saveConfirmedAct762} from '../server/act762-workflow
 import {storeActOriginal,readActOriginal} from '../server/act-original-storage.mjs';
 import {changeDocumentRegistry,documentMetadata,documentRegistryHistory,listDocumentRegistry,documentHead,documentKinds} from '../server/document-registry.mjs';
 import {createReportDatabase} from '../server/report-database.mjs';
-import {savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,saveDeclaredProductionStatement,exportSavedReport} from '../server/report-workflow.mjs';
+import {savePartialReport,savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,saveDeclaredProductionStatement,exportSavedReport} from '../server/report-workflow.mjs';
+import {prepareProtectedReport,REPORT_TYPES} from '../core/protected-report-preparation.mjs';
+import {partialReport,previewSchema,reportDeadline} from '../core/report-preview.mjs';
+import {renderPreparedReportPreview} from '../core/prepared-report-export.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
 import {loadWorkingEvidence} from '../server/pp1990-working-evidence.mjs';
@@ -71,7 +74,7 @@ async function matchStoredRegistry(act,training){
  }catch{return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_UNAVAILABLE'};}
 }
 const assets=new Map(await Promise.all([
- ['/','index.html','text/html'],['/auth-entry','auth-entry.html','text/html'],['/auth-entry.mjs','auth-entry.mjs','text/javascript'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/pp868-fields.mjs','../core/pp868-fields.mjs','text/javascript'],['/style.css','style.css','text/css']
+ ['/','index.html','text/html'],['/auth-entry','auth-entry.html','text/html'],['/auth-entry.mjs','auth-entry.mjs','text/javascript'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/pp868-fields.mjs','../core/pp868-fields.mjs','text/javascript'],['/report-deadlines.mjs','../core/report-deadlines.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
 const organizationLookup=createOrganizationLookup(process.env.DADATA_API_KEY,fetch,code=>console.warn('DaData: '+code));
 const profileFields={
@@ -952,7 +955,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     }
     for(const [id,links] of linksByOperation)if(links.length===1)verifiedExports[id]=links[0];
    }
-   if(['/api/state','/api/operation','/api/journal-status','/api/report'].includes(url.pathname)){
+   if(['/api/state','/api/operation','/api/journal-status','/api/report','/api/report-preview'].includes(url.pathname)){
     for(const [form,{input,result}] of Object.entries(await report868()))if(result.status==='STAGING_REPORT_DRAFT'){
      context.reports[form]=input;context.reportSources[form]=result.sourceIds;
     }
@@ -1204,6 +1207,58 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     version:Number(url.searchParams.get('version')),format:url.searchParams.get('format')},authorize,readSavedRevision:database.readSavedRevision}),{preview:url.searchParams.get('preview')==='1'});
   }
   const formId=url.searchParams.get('form');
+  if(working&&url.pathname==='/api/report-preview'&&['GET','POST'].includes(req.method)){
+   if(!state.visited||!formId||!(REPORT_TYPES.includes(formId)||previewSchema(formId).length||isReviewedWorkingForm(formId)))throw blocked('FORM_OUTSIDE_SCENARIO',422);
+   const scope={organizationId,year,subjectId:session.subjectId,permission:'rop:draft:read'};
+   if(await authorize(scope)!==true)throw blocked('FORBIDDEN',403);
+   const work=await context(),release=url.searchParams.get('release');
+   if(release!==null&&!sessionId.test(release))throw blocked('INVALID_RELEASE_SCOPE',422);
+   const mass=formId==='PP741_APP2',fee=formId==='PP1990_APP2';
+   const choices=mass?work.massReleaseReports:work.releaseReports;
+   const releaseId=(mass||fee)?release??(mass&&work.massReleaseChoices?.length===1?work.massReleaseChoices[0].id:fee&&work.releaseChoices?.length===1?work.releaseChoices[0].id:null):release;
+   const selected=(mass||fee)&&releaseId?choices?.[releaseId]:null;
+   const input=selected?.input??work.reports?.[formId];
+   const sources=selected?.sourceIds??work.reportSources?.[formId];
+   const request={organizationId,year,formId,reportId:releaseId?formId+':'+releaseId:formId,sourceIds:sources};
+   const wrap=(draft,sourceIds)=>({status:'STAGING_PREPARED_REPORT',organizationId,year,formId,draft,sourceIds,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true});
+   let prepared=null,reason='Недостающие исходные сведения',html=null,reviewedReady=false;
+   if(input&&sources?.length){
+    const value=await prepareProtectedReport({session,request,authorize,loadReportContext:async scope=>({...scope,authenticated:true,serverEvidenceVerified:true,input})});
+    if(value.status==='STAGING_PREPARED_REPORT')prepared=value;else reason=value.reason;
+   }else if(/^PP1486_APP[123]$/.test(formId)){
+    const {result,sourceIds}=exportDrafts()[formId];const form=result.forms?.find(f=>f.formId===formId);
+    if(result.status==='STAGING_UNCONFIRMED_EXPORT_DRAFTS'&&form)prepared=wrap({formId,year,forms:[form],officialReportAllowed:false,canFileWithAuthority:false},sourceIds);
+    else reason=result.reason??reason;
+   }else if(/^PP1991_(ROP|SHARE)_APP1$/.test(formId)){
+    const {result,sourceIds}=materialDrafts()[formId];
+    if(result.status==='STAGING_DECLARED_MATERIAL_BALANCE')prepared=wrap(result,sourceIds);else reason=result.reason??reason;
+   }else if(reviewed&&isReviewedWorkingForm(formId)){
+    const available=await reviewed.available(work.releaseQuotes);
+    const ids=release?available.choices[formId]?.find(c=>c.id===release)?.sourceIds:available.sources[formId];
+    if(ids?.length){
+     const result=await reviewed.prepare({...request,sourceIds:ids});
+     if(result.status==='DOCUMENT_GENERATED'){html=result.document.content;reviewedReady=true;}
+     else reason=result.reason??reason;
+    }else reason=available.blocked?.[formId]??reason;
+   }
+   if(!prepared&&!html)prepared=partialReport({formId,organizationId,year,profile:reportingProfile,records:work.records,positions:work.calculation?.positions,operations:scopedOperations,reason,release:selected?.input});
+   const partial=prepared?.draft?.partial===true;
+   if(req.method==='POST'){
+    if(!partial||!prepared.sourceIds.length)throw blocked('PARTIAL_REPORT_SOURCE_REQUIRED',422);
+    const journalSources=await reportJournalSources({pool,organizationId,year,operations:scopedOperations,sourceIds:prepared.sourceIds});
+    const saved=await savePartialReport({session,request,prepared,database,authorize,journalSources});
+    return reply(res,saved.status==='STAGING_SAVED_REPORT'?201:422,saved);
+   }
+   if(prepared){
+    if(supports1990Or750Form(formId)&&!['PP1990_APP4','PP1990_APP6','PP1990_APP8'].includes(formId))html=print1990Or750Form(prepared).content;
+    html??=renderPreparedReportPreview(prepared);
+   }
+   const missing=reportingSources({profile:reportingProfile,calculation:work.calculation,operations:scopedOperations,releaseChoices:work.massReleaseChoices});
+   return reply(res,200,{status:'REPORT_PREVIEW',formId,year,deadline:reportDeadline(formId,year),html,partial,reviewedReady,
+    canSavePartial:Boolean(partial&&prepared?.sourceIds?.length),ready:Boolean(prepared&&!partial||reviewedReady),
+    draft:prepared?.draft??null,reason:prepared&&!partial||reviewedReady?null:reason,missing,sourceIds:prepared?.sourceIds??[],
+    officialReportAllowed:false,canFileWithAuthority:false});
+  }
   if(working&&url.pathname==='/api/report'&&/^PP1991_(ROP|SHARE)_TECHNICAL$/.test(formId??'')){
    const request={organizationId,year,formId,reportId:formId};
    if(req.method==='POST'){

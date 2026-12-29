@@ -1420,3 +1420,25 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-868-grid{margin-top:8px;min-width:0}
 #mirlex-cabinet2 .mx-868-grid>label[hidden],#mirlex-cabinet2 .mx-868-details[hidden]{display:none}
 @media(max-width:600px){#mirlex-cabinet2 .mx-868-grid{grid-template-columns:1fr}}
+
+/* Approved reporting card, reuse the existing report controls and document tables. */
+#mirlex-cabinet2 .mx-report-form-card{border:1px solid var(--mx-line);border-radius:8px;margin:8px 0;padding:10px;min-width:0}
+#mirlex-cabinet2 .mx-report-form-card>summary{display:flex;flex-wrap:wrap;align-items:center;gap:8px;cursor:pointer}
+#mirlex-cabinet2 .mx-report-form-card>summary strong{flex:1 1 220px;font-size:.925rem}
+#mirlex-cabinet2 .mx-report-form-card>summary small{flex:0 1 auto}
+#mirlex-cabinet2 .mx-report-status{background:#edf4ee;padding:3px 7px;border-radius:4px;color:#216b40}
+#mirlex-cabinet2 .mx-report-live{min-width:0;margin-top:8px}
+#mirlex-cabinet2 .mx-report-live-status{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#mirlex-cabinet2 .mx-report-missing{background:#fffcf4;border:1px solid #ebd5a5;border-radius:6px;padding:8px;margin:8px 0}
+#mirlex-cabinet2 .mx-report-missing-row{align-items:flex-start;gap:8px;border-top:1px solid #efdfc0;padding:5px 0}
+#mirlex-cabinet2 .mx-report-missing-row>span{flex:1 1 170px;min-width:0}
+#mirlex-cabinet2 .mx-report-document{border:1px solid var(--mx-line);border-radius:6px;padding:8px;min-width:0}
+#mirlex-cabinet2 .mx-report-document-part{margin:8px 0;border-top:1px solid var(--mx-line);padding:5px 0}
+#mirlex-cabinet2 .mx-report-document-part>summary{font-weight:500;cursor:pointer}
+#mirlex-cabinet2 .mx-report-document h1{font-size:1rem}
+#mirlex-cabinet2 .mx-report-document h2,#mirlex-cabinet2 .mx-report-document h3{font-size:.92rem;margin:5px 0}
+#mirlex-cabinet2 .mx-report-document .mx-report-table-scroll{max-width:100%;overflow-x:auto;margin:5px 0}
+#mirlex-cabinet2 .mx-report-document table{border-collapse:collapse;width:100%;font-size:.8rem;margin:0}
+#mirlex-cabinet2 .mx-report-document table :is(td,th){border:1px solid #d5dfd9;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-report-document th{background:#edf1ee}
+@media(max-width:600px){#mirlex-cabinet2 .mx-report-form-card>summary strong{flex-basis:100%}#mirlex-cabinet2 .mx-report-missing-row{flex-wrap:wrap}#mirlex-cabinet2 .mx-report-form-card{padding:7px}}

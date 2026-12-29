@@ -27,6 +27,15 @@ export async function saveReleaseMassReport({session,request,draft,authorize,dat
  return persistPreparedReport({session,request,prepared,database});
 }
 
+// Save only a server-built partial draft; never accept values from the client.
+export async function savePartialReport({session,request,prepared,database,authorize,journalSources}){
+ if(prepared?.status!=='STAGING_PREPARED_REPORT'||prepared.draft?.partial!==true||
+    prepared.formId!==request.formId||prepared.organizationId!==request.organizationId||prepared.year!==request.year||
+    !Array.isArray(prepared.sourceIds)||!prepared.sourceIds.length||!id(request.reportId)||
+    await authorize({organizationId:request.organizationId,year:request.year,subjectId:session.subjectId,permission:'rop:draft:read'})!==true)return deny('PARTIAL_REPORT_SOURCE_REQUIRED');
+ return persistPreparedReport({session,request,prepared:{...prepared,journalSources},database});
+}
+
 async function persistPreparedReport({session,request,prepared,database}){
  try{
   const revision=await persistDraftInTransaction({session,organizationId:prepared.organizationId,year:prepared.year,reportId:request.reportId,body:prepared,sourceIds:prepared.sourceIds,database});

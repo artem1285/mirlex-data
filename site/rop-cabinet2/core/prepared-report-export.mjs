@@ -37,7 +37,7 @@ function sheets(d,revision){
  const rop=d.formId==='PP1991_ROP_PRODUCTION';
  const productionTitle=rop?'Заявление о подтверждении производства товаров (продукции) с использованием вторичного сырья':'Заявление о подтверждении производства продукции (товаров) с использованием доли вторичного сырья';
  const sectionI=production?[[productionTitle],['Приложение № 1 к соответствующим Правилам ПП № 1991'],['Раздел I. Общие сведения <1>'],...reportOrganizationFields({...d.organization,roles:['producer']},true),['7. Идентификационный номер в реестре подтверждений',d.technicalConfirmation?.registryNumber],['8. Реквизиты заключения о технической возможности',d.technicalConfirmation?.reference],['Дата заявления',d.applicationDate],...(rop?[['Срок представления',String(d.year+1)+'-03-15']]:[]),['Примечание','Техническое досье не заменяет заключение Минпромторга']]:null;
- const result=[{name:'Сведения',rows:[[warning],...exportRevisionMetadata(revision),['Форма',d.formId],['Год',d.year],...(layout?[[layout.title],layout.period,['Раздел I. Общие сведения <1>'],...layout.fields]:sectionI??flatten(d.organization||{},'Организация')),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.footnotes?[]:d.attachments||[],'Приложения')]}];
+ const result=[{name:'Сведения',rows:[[warning],...(revision?exportRevisionMetadata(revision):[['Статус','Текущий предпросмотр, версия не сохранена']]),['Форма',d.formId],['Год',d.year],...(layout?[[layout.title],layout.period,['Раздел I. Общие сведения <1>'],...layout.fields]:sectionI??flatten(d.organization||{},'Организация')),...flatten(d.fields||{},'Сведения'),...flatten(Object.fromEntries(['title','applicationDate','releaseDate','technicalConfirmation','actNumber','actDate','original'].filter(k=>d[k]!=null).map(k=>[k,d[k]])),'Документ'),...flatten(d.source||{},'Источник'),...flatten(d.applicableEdition||{},'Применимая редакция'),...flatten(d.footnotes?[]:d.attachments||[],'Приложения')]}];
  const groups=d.forms?d.forms.map(f=>({name:f.formId,tables:[f.table]})):d.sites?d.sites.map((s,i)=>({name:'Площадка '+(i+1),tables:[s]})):[{name:d.formId,tables:d.tables||[]}];
  for(const g of groups)for(const [i,t] of g.tables.entries()){
   if(!Array.isArray(t.columns)||!Array.isArray(t.rows))throw Error('TABLE_SHAPE');
@@ -113,6 +113,11 @@ function printTable(t){
  });
  const extra=t.rows.filter(r=>r[0]&&typeof r[0]==='string'&&(/^(Итого|Площадка)\./.test(r[0])));
  return parts.join('')+(extra.length?plain(extra):'');
+}
+export function renderPreparedReportPreview(prepared){
+ if(prepared?.status!=='STAGING_PREPARED_REPORT'||prepared.canFileWithAuthority!==false||prepared.officialReportAllowed!==false)return null;
+ try{return sheets({...prepared.draft,formId:prepared.formId,year:prepared.year},null).map(t=>printTable(t)).join('');}
+ catch{return null;}
 }
 export function exportPreparedReport({prepared,revision,format}={}){
  if(prepared?.status!=='STAGING_PREPARED_REPORT'||prepared.officialReportAllowed!==false||prepared.canFileWithAuthority!==false||!revision||revision.persisted!==true||revision.organizationId!==prepared.organizationId||revision.year!==prepared.year||!['html','xls','xlsx','json'].includes(format))return bad('EXPORT_CONTEXT_REQUIRED');

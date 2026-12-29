@@ -3154,3 +3154,55 @@ test('Manual 29.12 item 2.9 PP868 saved drafts from actual imported supply and n
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.10 live normative preview updates from corrected organization and partial drafts',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,go,state}=await open(browser,'ООО Текущий предпросмотр',profiles.mixed);
+  const api=async(path,method,input,params='')=>page.evaluate(async({path,method,input,params})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026'+params,{method,...(input===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(input)})});
+   return {status:r.status,result:await r.json()};
+  },{path,method,input,params});
+  const result=await api('operation','PUT',{type:'production',date:'2026-03-01',name:'Мониторы, подключаемые к компьютеру',code:'26.20.17.110',reference:'УПД-10',quantity:'20',packagingStatus:'none',version:(await state()).state.version});
+  assert.equal(result.status,200,JSON.stringify(result.result));
+  await page.reload();await go('reports');
+  const group=area.locator('details.mx-report').filter({has:page.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true})}).first();
+  if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+  await group.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  const card=group.locator('.mx-report-form-card').filter({has:page.locator('[data-report-form=PP741_APP1]')});
+  if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
+  await card.getByText('Предпросмотр нормативной формы',{exact:true}).waitFor();
+  await card.getByText('Подписант и основание полномочий',{exact:true}).waitFor();
+  assert.ok(await card.locator('.mx-report-document table').count());
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   const scroll=card.locator('.mx-report-table-scroll:visible').first();
+   assert.ok(await scroll.count());
+   t.diagnostic('Width '+width+': live document and source correction link visible');
+  }
+  await card.getByRole('button',{name:'Организация →',exact:true}).last().click();
+  await area.locator('input[name=signerName]').fill('Иванов Иван Иванович');await area.locator('input[name=signerAuthority]').fill('Устав');
+  await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+  await area.getByRole('navigation',{name:'Подразделы учёта'}).waitFor();
+  await go('reports');
+  await card.getByText('Предпросмотр нормативной формы',{exact:true}).waitFor();
+  assert.equal(await card.getByText('Подписант и основание полномочий',{exact:true}).count(),0);
+  assert.match(await card.locator('.mx-report-document').textContent(),/Иванов Иван Иванович/);
+  assert.equal((await state()).history.filter(x=>x.report_id==='PP741_APP1').length,0);
+  // Remove one optional reporting requisite; source rows remain present in a partial draft.
+  const snapshot=await state();
+  const update=await api('state','PUT',{name:snapshot.profile.name,grossKg:'0',version:snapshot.state.version,profileDetails:{registrationDocument:''}});
+  assert.equal(update.status,200);
+  const partial=await api('report-preview','GET',undefined,'&form=PP741_APP1');
+  assert.equal(partial.status,200,JSON.stringify(partial.result));
+  assert.equal(partial.result.partial,true);
+  assert.equal(partial.result.canSavePartial,true);
+  assert.match(partial.result.html,/Мониторы/);
+  assert.equal(partial.result.draft.tables[0].rows[0].cells.find(c=>c.key==='grossKg').value,'20');
+  const saved=await api('report-preview','POST',undefined,'&form=PP741_APP1');
+  assert.equal(saved.status,201,JSON.stringify(saved.result));
+  assert.equal(saved.result.prepared.draft.partial,true);assert.equal(saved.result.canFileWithAuthority,false);
+  await page.close();
+ }finally{await browser.close();}
+});

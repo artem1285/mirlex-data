@@ -53,5 +53,5 @@ export function reviewedWorkingDocuments({pool,database,authorize,organizationId
    return {sources,choices,blocked};
   }finally{c.release();}
  }
- return {available,save:request=>service.save({session,request}),download:request=>service.download({session,request})};
+ return {available,prepare:request=>service.prepare({session,request}),save:request=>service.save({session,request}),download:request=>service.download({session,request})};
 }

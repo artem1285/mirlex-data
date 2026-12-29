@@ -1,4 +1,5 @@
 import {organizationErrors,organizationFields} from './organization-requisites.mjs';
+import {reportDeadline} from './report-deadlines.mjs';
 import {enumeration,packPurposes,packTypes,characteristicChoices,closurePurposes,closureNames,normalize868Details} from './pp868-fields.mjs';
 import {topics,materials} from './guide.mjs';
 const root=document.querySelector('#mirlex-cabinet2');
@@ -79,7 +80,8 @@ INVALID_WORD_CARD:'Не удалось прочитать карточку Word.
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
 let section='organization',kind=selector.value,current,loading=0,reportSection='Формы',accountSection='Журнал',calcSection='Утилизация',agency='Все';
 const isWorking=()=>['work','training'].includes(kind);
-const openedReports=new Set();
+const openedReports=new Set(),openedReportForms=new Set();
+let reportNomenclatureTarget=null;
 let workingYear=2026;
 try{if(sessionStorage.getItem('mirlex-report-year')==='2027')workingYear=2027;}catch{}
 function node(tag,text,...children){
@@ -2761,6 +2763,10 @@ function nomenclature(){
  lookupType.addEventListener('change',()=>lookup.resetResults());
  const add=button('Добавить позицию',()=>start());add.className='mx-nom-add';
  add.setAttribute('aria-label','Добавить позицию');
+ if(reportNomenclatureTarget){
+  const target=active.find(item=>item.id===reportNomenclatureTarget);reportNomenclatureTarget=null;
+  if(target)queueMicrotask(()=>{if(editor.isConnected){start(target);const details=editor.querySelector('.mx-868-details');if(details)details.open=true;editor.scrollIntoView({block:'start'});}});
+ }
  const extra=styled('details','mx-nom-extra',null,node('summary','Фильтры и поиск по перечню ПП № 2414'),node('label','Вид сохранённой позиции',filters),lookup);
  return [styled('div','mx-nom-heading',null,node('h3','Номенклатура'),
   node('p','Здесь хранятся сведения о ваших товарах и упаковке. При добавлении записей в журнал можно выбирать ранее сохранённые позиции, не заполняя их повторно.'),
@@ -5271,7 +5277,89 @@ function reportingSourceNotes(key,missingForms){
  if(key==='refund')add('Для сверки, зачёта или возврата нужны подтверждённые сведения о платежах и основания по выбранной процедуре.');
  return notes.length?notes:[node('p','За выбранный год нет данных, применимых к этой форме.')];
 }
-function prepareReport(id){
+function reportSourceLink(issue){
+ if(issue.nomenclatureId)return button('Открыть позицию номенклатуры',()=>{
+  reportNomenclatureTarget=issue.nomenclatureId;accountSection='Номенклатура';navigate('accounting');
+ });
+ if(issue.operationId)return button('Открыть исходную операцию',()=>openJournalSources([issue.operationId]));
+ return null;
+}
+function reportLivePreview(id,select,scope,ready){
+ const preview=styled('div','mx-report-live');preview.setAttribute('aria-live','polite');
+ const update=async()=>{
+  const token=++sequence,owner=current.profile.id,year=current.year,scenario=kind;
+  const still=()=>token===sequence&&preview.isConnected&&current?.profile.id===owner&&current?.year===year&&kind===scenario;
+  preview.replaceChildren(node('p','Подготавливаем текущий предпросмотр…'));
+  try{
+   const model=await request(endpoint('report-preview',{form:id,...(select?.value?{release:select.value}:{})}));
+   if(!still())return;
+   const draft=model.draft;
+   const readyLabel=model.ready?'Черновик доступен':model.canSavePartial?'Предварительный результат':'Не хватает исходных данных';
+   ready.textContent=readyLabel;
+   const summary=styled('div','mx-report-live-status',null,node('strong',readyLabel),node('small','Официальная подача не выполняется.'));
+   const missing=styled('div','mx-report-missing',null,node('strong','Что необходимо дополнить'));
+   const fields=model.missing?.fields??[];
+   for(const field of fields){
+    const open=button('Организация →',()=>{navigate('organization');workspace.querySelector('form')?.elements.namedItem(field==='roles'?'activities':field)?.focus?.();});
+    missing.append(styled('div','mx-line mx-report-missing-row',null,node('span',organizationFields[field]?.label??field),open));
+   }
+   if(!current.profile.signerName||!current.profile.signerAuthority)missing.append(styled('div','mx-line mx-report-missing-row',null,node('span','Подписант и основание полномочий'),button('Организация →',()=>{navigate('organization');workspace.querySelector('input[name=signerName]')?.focus();})));
+   if(id==='PP741_APP2'&&draft&&!draft.importDate)missing.append(styled('div','mx-line mx-report-missing-row',null,node('span','Фактическая дата ввоза'),button('Поставки →',()=>{const ids=model.sourceIds??[];if(ids.length)openJournalSources(ids);else{accountSection='Поставки';navigate('accounting');}})));
+   const issues=[...(draft?.issues??[]),...(model.partial?model.missing?.issues??[]:[])];
+   for(const issue of issues.slice(0,20)){
+    const direct=reportSourceLink(issue);
+    missing.append(styled('div','mx-line mx-report-missing-row',null,node('span',issue.reason??'Сверьте исходные сведения'),...(direct?[direct]:[])));
+   }
+   for(const table of draft?.tables??[])for(const row of table.rows??[]){
+    if(!row.missing?.length)continue;
+    const direct=reportSourceLink({nomenclatureId:row.nomenclatureId,operationId:row.sourceRefs?.[0]});
+    missing.append(styled('div','mx-line mx-report-missing-row',null,node('span',row.missing.map(key=>table.columns.find(c=>c.key===key)?.label??({extraPresence:'Наличие дополнительных элементов',closurePresence:'Наличие укупорочного средства'}[key]??key)).join('; ')),...(direct?[direct]:[])));
+   }
+   if(model.partial||!model.ready)missing.append(node('p','Неполные сведения остаются незаполненными. '+(model.reason?'Причина: '+(stateErrors[model.reason]??model.reason):'')));
+   if(missing.children.length===1)missing.append(node('small','Сведения доступны. Подпись и дату подачи указывают при окончательном оформлении.'));
+   const actual=styled('div','mx-report-document',null,node('strong','Предпросмотр нормативной формы'));
+   if(model.html){
+    // DOM built solely from escaped output of the existing authenticated generators.
+    const doc=new DOMParser().parseFromString(model.html,'text/html');
+    for(const element of [...doc.body.querySelectorAll('script,style,link,meta,iframe,object,embed,form')])element.remove();
+    for(const element of doc.body.querySelectorAll('*'))for(const attr of [...element.attributes])if(/^on/i.test(attr.name)||['src','href','srcdoc'].includes(attr.name))element.removeAttribute(attr.name);
+    const sections=[...doc.body.children];let block,part=0;
+    for(const child of sections){
+     const isSection=child.tagName==='SECTION'||child.tagName==='H2'&&child.textContent.includes('Сноски');
+     if(isSection){
+      const title=child.querySelector('h2,h3')?.textContent??child.textContent.slice(0,110);
+      block=styled('details','mx-report-document-part',null,node('summary',title));block.open=part++===0;
+      if(child.tagName==='SECTION')block.append(...[...child.children]);else block.append(child);
+      actual.append(block);
+     }else{
+      if(child.tagName==='H1')actual.append(child);
+      else if(block&&child.tagName!=='H2')block.append(child);
+      else actual.append(child);
+     }
+    }
+    for(const table of actual.querySelectorAll('table')){
+     const wrap=styled('div','mx-report-table-scroll');wrap.tabIndex=0;
+     const cols=Array.from(table.rows).reduce((max,row)=>Math.max(max,Array.from(row.cells).reduce((n,c)=>n+c.colSpan,0)),0);
+     if(cols>3)table.style.minWidth=Math.max(580,cols*120)+'px';
+     table.before(wrap);wrap.append(table);
+    }
+   }else actual.append(node('p','Нормативная форма ещё не может быть сформирована из текущих источников.'));
+   if(model.canSavePartial){
+    const save=button('Сохранить предварительный черновик',async()=>{
+     save.disabled=true;
+     try{const saved=await request(endpoint('report-preview',{form:id,...(select?.value?{release:select.value}:{})}),'POST');if(still()){await load();status.textContent='Сохранена предварительная версия '+saved.revision.version+'.';}}
+     catch(error){if(still())showError(error);}finally{save.disabled=false;}
+    });
+    summary.append(save);
+   }
+   preview.replaceChildren(summary,missing,actual);
+  }catch(error){if(still())preview.textContent=error.message;}
+ };
+ let sequence=0;
+ select?.addEventListener('change',update);
+ return {preview,update};
+}
+function prepareReport(id,available=true){
  const choices=isWorking()?(id==='PP741_APP2'?current.massReleaseChoices:id==='PP1990_APP2'?current.releaseChoices:current.reviewedChoices?.[id])??[]:[];
  let release;
  if(choices.length>1){
@@ -5319,10 +5407,20 @@ function prepareReport(id){
   finally{action.disabled=false;}
  });
  const sole=choices.length===1?node('small',choices[0].date+' · '+choices[0].reference):null;
+ action.disabled=!available;
+ const ready=styled('small','mx-report-status',available?'Черновик доступен':'Нужны сведения');
+ const live=reportLivePreview(id,release,current,ready);
  const row=styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:sole?[sole]:[]),action);
+ const basis=id==='SURETY_299'?'Приказ № 299':id==='PP750_INTENT_NOTICE'?'ПП № 750':'ПП № '+(id.match(/^PP(\d+)/)?.[1]??'')+(id.match(/_APP(\d+)$/)?' · приложение № '+id.match(/_APP(\d+)$/)[1]:'');
+ const details=styled('details','mx-report-form-card',null,node('summary',null,node('strong',formNames[id]),node('small',basis),ready,node('small',reportDeadline(id,current.year))),row,live.preview);
+ const openKey=current.profile.id+':'+current.year+':'+id;
+ details.open=openedReportForms.has(openKey);
+ details.addEventListener('toggle',()=>{if(!details.isConnected)return;if(details.open&&isWorking()){openedReportForms.add(openKey);live.update();}else openedReportForms.delete(openKey);});
+ row.dataset.reportForm=id;
+ if(!isWorking())return row;
  if(/^PP1991_(ROP|SHARE)_APP1$/.test(id))row.append(balancePreview);
  row.dataset.reportForm=id;
- return row;
+ return details;
 }
 
 function productionStatementEditor(procedure){
@@ -5735,15 +5833,28 @@ function reporting({forms,history,year}){
   for(const [key,title,law,office,ids] of reportCatalog){
    if(agency!=='Все'&&agency!==office)continue;
    const available=ids.filter(id=>forms.includes(id));
+   const visibleIds=isWorking()?ids.filter(id=>{
+    if(available.includes(id))return true;
+    const profile=current.profile,activities=profile.activities??[],flags=profile.flags??[];
+    if(id==='PP868_APP4')return profile.roles.includes('importer');
+    if(['PP741_APP2','PP750_APP2','PP750_APP3','PP1990_APP2','PP1990_APP3','PP750_INTENT_NOTICE','SURETY_299'].includes(id))return activities.includes('nonEaeu');
+    if(id.startsWith('PP1486_'))return flags.includes('export');
+    if(id.startsWith('PP1991_'))return profile.roles.includes('producer')&&flags.includes('secondary');
+    return true;
+   }):available;
    const summary=node('summary',null,styled('span','mx-icon','≡'),
-    node('span',null,node('strong',title),node('small',law+' · '+office)));
+    node('span',null,node('strong',title),node('small',law+' · '+office),...(isWorking()?[node('small',(available.length?'Черновик доступен':'Нужны сведения')+' · '+[...new Set(ids.map(id=>reportDeadline(id,year)))].join(' / '))]:[])));
    const details=styled('details','mx-card mx-report',null,summary,
-    ...available.map(prepareReport),
+    ...(isWorking()?visibleIds.map(id=>prepareReport(id,available.includes(id))):available.map(id=>prepareReport(id))),
     ...(['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?materialReportEditors(key==='share'?'SHARE':'ROP'):[]),
     ...(isWorking()&&available.length<ids.length?reportingSourceNotes(key,ids.filter(id=>!forms.includes(id))):
      available.length||['secondary','share'].includes(key)&&isWorking()&&current.profile.roles.includes('producer')?[]:[node('p',ids.length?'Форма недоступна для выбранного учебного сценария.':'Формирование в этом кабинете пока не подключено.')]));
    details.open=openedReports.has(key);
-   details.addEventListener('toggle',()=>{if(details.open)openedReports.add(key);else openedReports.delete(key);});
+   if(details.open&&isWorking()&&available.length===1){const child=[...details.querySelectorAll('.mx-report-form-card')].find(card=>card.querySelector('[data-report-form]')?.dataset.reportForm===available[0]);if(child)child.open=true;}
+   details.addEventListener('toggle',()=>{if(!details.isConnected)return;if(details.open){
+    openedReports.add(key);
+    if(isWorking()&&available.length===1){const child=details.querySelector('.mx-report-form-card:has([data-report-form="'+available[0]+'"])');if(child)child.open=true;}
+   }else openedReports.delete(key);});
    children.push(details);
   }
  }
