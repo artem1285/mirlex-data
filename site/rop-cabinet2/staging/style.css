@@ -1442,3 +1442,9 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-report-document table :is(td,th){border:1px solid #d5dfd9;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 #mirlex-cabinet2 .mx-report-document th{background:#edf1ee}
 @media(max-width:600px){#mirlex-cabinet2 .mx-report-form-card>summary strong{flex-basis:100%}#mirlex-cabinet2 .mx-report-missing-row{flex-wrap:wrap}#mirlex-cabinet2 .mx-report-form-card{padding:7px}}
+
+#mirlex-cabinet2 .mx-report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px;margin:8px 0}
+#mirlex-cabinet2 .mx-report-metrics>.mx-card{margin:0;padding:8px;background:#f4f8f5;min-width:0}
+#mirlex-cabinet2 .mx-report-metrics strong{display:block;color:#20663c}
+#mirlex-cabinet2 .mx-report-metrics small{font-size:.75rem}
+@media(max-width:600px){#mirlex-cabinet2 .mx-report-metrics{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}}

@@ -3364,3 +3364,35 @@ test('Manual 29.12 item 3.4 standalone packaging source resolves directly from P
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 3.5 preliminary metrics and exact fee in report preview at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,go,state}=await open(browser,'ООО Предварительные показатели',profiles.mixed);
+  const scope=await state();
+  const result=await page.evaluate(async version=>{
+   const r=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({type:'production',date:'2026-03-01',name:'Мониторы, подключаемые к компьютеру',code:'26.20.17.110',reference:'УПД-10',quantity:'20',packagingStatus:'none',version})});
+   return r.status;
+  },scope.state.version);assert.equal(result,200);
+  await page.reload();await go('reports');
+  const g=area.locator('details.mx-report').filter({has:page.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true})}).first();
+  await g.locator(':scope > summary').click();await g.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const c=g.locator('.mx-report-form-card').filter({has:page.locator('[data-report-form=PP741_APP1]')});
+  if(await c.getAttribute('open')===null)await c.locator(':scope > summary').click();
+  await c.locator('.mx-report-metrics').getByText('20 кг',{exact:true}).waitFor();
+  await c.locator('.mx-report-metrics').getByText('35 %',{exact:true}).waitFor();
+  await c.locator('.mx-report-metrics').getByText('7 кг',{exact:true}).waitFor();
+  const fee=area.locator('details.mx-report').filter({has:page.locator('summary').getByText('Расчёт экологического сбора',{exact:true})}).first();
+  await fee.locator(':scope > summary').click();await fee.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  const f=fee.locator('.mx-report-form-card').filter({has:page.locator('[data-report-form=PP1990_APP1]')});
+  if(await f.getAttribute('open')===null)await f.locator(':scope > summary').click();
+  await f.locator('.mx-report-metrics').getByText('230,118 руб.',{exact:true}).waitFor();
+  await f.getByText(/Правило округления окончательной суммы требует подтверждения/).waitFor();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});assert.ok(await f.locator('.mx-report-metrics').isVisible());
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': 20 kg / 35% / 7 kg and precise preliminary fee');
+  }
+  await page.close();
+ }finally{await browser.close();}
+});

@@ -33,7 +33,7 @@ import {changeDocumentRegistry,documentMetadata,documentRegistryHistory,listDocu
 import {createReportDatabase} from '../server/report-database.mjs';
 import {savePartialReport,savePreparedReport,saveExportDraft,saveDeclaredMaterialBalance,saveDeclaredTechnicalDossier,saveDeclaredProductionStatement,exportSavedReport} from '../server/report-workflow.mjs';
 import {prepareProtectedReport,REPORT_TYPES} from '../core/protected-report-preparation.mjs';
-import {partialReport,previewSchema,reportDeadline} from '../core/report-preview.mjs';
+import {partialReport,previewSchema,reportDeadline,reportPreviewMetrics} from '../core/report-preview.mjs';
 import {renderPreparedReportPreview} from '../core/prepared-report-export.mjs';
 import {print1990Or750Form,supports1990Or750Form} from '../core/pp1990-750-forms.mjs';
 import {reviewedWorkingDocuments,isReviewedWorkingForm} from '../server/pp1990-working-documents.mjs';
@@ -1257,7 +1257,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const missing=reportingSources({profile:reportingProfile,calculation:work.calculation,operations:scopedOperations,releaseChoices:work.massReleaseChoices});
    return reply(res,200,{status:'REPORT_PREVIEW',formId,year,deadline:reportDeadline(formId,year),html,partial,reviewedReady,
     canSavePartial:Boolean(partial&&prepared?.sourceIds?.length),ready:Boolean(prepared&&!partial||reviewedReady),
-    draft:prepared?.draft??null,reason:prepared&&!partial||reviewedReady?null:reason,missing,sourceIds:prepared?.sourceIds??[],
+    draft:prepared?.draft??null,metrics:reportPreviewMetrics(prepared?.draft),reason:prepared&&!partial||reviewedReady?null:reason,missing,sourceIds:prepared?.sourceIds??[],
     officialReportAllowed:false,canFileWithAuthority:false});
   }
   if(working&&url.pathname==='/api/report'&&/^PP1991_(ROP|SHARE)_TECHNICAL$/.test(formId??'')){

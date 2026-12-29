@@ -22,7 +22,7 @@ const sections=[...root.querySelectorAll('[data-section]')];
 const formNames={PP868_APP4:'Информация об упаковке · приложение № 4',PP868_APP5:'Информация о товарах · приложение № 5',PP1991_ROP_PRODUCTION:'Заявление о производстве · РОП',PP1991_SHARE_PRODUCTION:'Заявление о производстве · доля вторсырья',PP1991_ROP_TECHNICAL:'Техническая заявка · РОП',PP1991_SHARE_TECHNICAL:'Техническая заявка · доля вторсырья',PP1991_ROP_APP1:'Предварительный баланс · понижающий коэффициент РОП',PP1991_SHARE_APP1:'Предварительный баланс · доля вторсырья',PP1486_APP1:'Сведения о декларациях на товары · приложение № 1',PP1486_APP2:'Сведения о CN 23 · приложение № 2',PP1486_APP3:'Сведения о статистических формах · приложение № 3',PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
-const stateErrors={ORGANIZATION_CONTEXT_CHANGED:'Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',
+const stateErrors={HISTORICAL_EXPORT_FORM_MAPPING_REVIEW:'Пункт 6 ПП № 1486 требует корректировки массы после вывоза товара с ранее выполненной утилизацией. Заполнение граф ПП № 742 требует нормативной сверки.',HISTORICAL_EXPORT_OR_GROUP_REVIEW:'Историческая корректировка вывоза требует сверки граф расчёта по ПП № 1990.',MONEY_ROUNDING_REVIEW:'Точная сумма рассчитана. Правило округления окончательной суммы требует подтверждения.',ORGANIZATION_CONTEXT_CHANGED:'Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',
 WORD_IMPORT_BUSY:'Сейчас обрабатываются другие карточки Word. Повторите попытку через несколько секунд.',
 STAGING_DATABASE_UNAVAILABLE:'Хранилище временно недоступно. Перед повтором проверьте, сохранилось ли изменение.',
  MIRLEX_LOGIN_REQUIRED:'Сессия истекла. Войдите в кабинет в другой вкладке и повторите действие здесь.',
@@ -5373,7 +5373,8 @@ function reportLivePreview(id,select,scope,ready){
     });
     summary.append(save);
    }
-   preview.replaceChildren(summary,missing,actual);
+   const metrics=styled('div','mx-report-metrics',null,...(model.metrics??[]).map(item=>styled('div','mx-card',null,node('strong',item.value.replace('.',',')+' '+item.unit),node('small',item.label))));
+   preview.replaceChildren(summary,...(metrics.childNodes.length?[metrics]:[]),missing,actual);
   }catch(error){if(still())preview.textContent=error.message;}
  };
  let sequence=0;
