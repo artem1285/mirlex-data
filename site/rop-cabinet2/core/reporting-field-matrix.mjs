@@ -337,7 +337,21 @@ for(const row of result){
   reviewed=[note,feeFormula[form+':'+table]?.[key]??feeRules[key]];
   if(form==='PP1990_APP3'&&note.split(',').includes('4'))reviewed[1]+='; не заполняется, если применима сноска 4 в редакции по дате подачи';
  }
- if(reviewed){row[6]=reviewed[0]?'Сноска '+reviewed[0]:'Нумерация официальной таблицы';row[8]='Назначение и номер сопоставлены с PDF РПН; подтверждение исходных данных/выпуска отдельно';}
+ if(!section&&form.startsWith('PP1486_')){
+  const rules={declarationNumber:'1: регистрационный номер полной ДТ, графа А (экспорт/реэкспорт)',
+   cn23RegistrationNumber:'1: регистрационный номер CN 23, проставленный таможенным органом',
+   postalTrackingNumber:'2: отдельный 13-символьный буквенно-цифровой номер отправления CN 23',
+   statFormRegistrationNumber:'1: номер статистической формы, присвоенный при регистрации таможней',
+   tnved:(form==='PP1486_APP2'?'3':'2')+': код ТН ВЭД по первичному документу',
+   tnvedName:(form==='PP1486_APP2'?'3':'2')+': наименование позиции ТН ВЭД по первичному документу',
+   description:'3: описание товара/упаковки из '+(form==='PP1486_APP1'?'графы 31 ДТ':'графы 12 статформы № 891'),
+   grossKg:': документальная масса брутто, кг; не нормативная масса зачёта',
+   netKg:': документальная масса нетто, кг; не подменять зачтённой массой',
+   additionalQuantity:'4: количество по дополнительной единице ТН ВЭД, если применяется'};
+  const [note,...condition]=rules[key].split(':');
+  reviewed=[note,condition.join(':').trim()];
+ }
+ if(reviewed){row[6]=reviewed[0]?'Сноска '+reviewed[0]:key==='number'?'Нумерация официальной таблицы':'Шапка таблицы, без отдельной сноски';row[8]='Назначение и номер сопоставлены с PDF РПН; подтверждение исходных данных/выпуска отдельно';}
  const rule=reviewed?reviewed[1]:form==='PP1990_APP3'&&['grossKg','exportKg','componentsKg'].includes(key)?
   'Не заполняется при применимой сноске 4':'Зависит от вида строки или документального основания; обязательность графы отдельно не подтверждена';
  const tests=testPointers[form]??(form.startsWith('PP1486')||form.startsWith('PP1991')?

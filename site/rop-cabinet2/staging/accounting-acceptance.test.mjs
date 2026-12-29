@@ -2916,3 +2916,44 @@ test('Manual 29.12 item 2.4 fee report print layouts at four widths',{timeout:60
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.5 export attachment form HTML at four widths',{timeout:60000},async t=>{
+ const {build1486UnconfirmedDrafts}=await import('../core/pp1486-report.mjs');
+ const {buildDraftRevision}=await import('../core/draft-revisions.mjs');
+ const {exportPreparedReport}=await import('../core/prepared-report-export.mjs');
+ const documents=['DT','CN23','STAT'].map(type=>({id:'doc-'+type,organizationId:'org',sourceLineKey:'row-'+type,
+  type,destination:type==='STAT'?'EAEU':'NON_EAEU',actualExportDate:'2026-03-01',
+  tnved:'3923210000',tnvedName:'Пакеты с длинным описанием',description:'Пакеты',
+  declarationNumber:'DT-test',cn23RegistrationNumber:'CN23-test',postalTrackingNumber:'AB123456789RU',statFormRegistrationNumber:'STAT-test',
+  netKg:'40.125',grossKg:'41.250',additionalUnitApplicable:false,thirdParty:false}));
+ const result=build1486UnconfirmedDrafts({organizationId:'org',year:2026,documents});
+ assert.equal(result.status,'STAGING_UNCONFIRMED_EXPORT_DRAFTS',result.reason);
+ assert.equal(result.publicationAllowed,false);
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage();
+  for(const form of result.forms){
+   const sourceIds=form.table.rows.map(row=>row.id),draft={formId:form.formId,year:2026,forms:[form],officialReportAllowed:false,canFileWithAuthority:false};
+   const prepared={status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:form.formId,sourceIds,draft,officialReportAllowed:false,canFileWithAuthority:false};
+   const revision={...buildDraftRevision({organizationId:'org',year:2026,reportId:form.formId,sourceIds,body:prepared}),persisted:true};
+   const report=exportPreparedReport({prepared,revision,format:'html'});
+   assert.equal(report.status,'STAGING_EXPORT_PACKAGE',report.reason);
+   await page.setContent(report.content);
+   for(const width of [320,390,777,1366]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.getByText(form.table.title,{exact:true}).isVisible());
+    assert.ok(await page.getByText('40.125',{exact:true}).isVisible());
+    assert.ok(await page.getByText(form.table.notes[0].text,{exact:true}).isVisible());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+    const metrics=await page.locator('.mx-form-table-scroll').evaluateAll(elements=>elements.map(e=>{
+     e.scrollLeft=e.scrollWidth;
+     return {client:e.clientWidth,scroll:e.scrollWidth,right:e.scrollWidth-e.clientWidth-e.scrollLeft};
+    }));
+    assert.ok(metrics.length>0&&metrics.every(e=>e.right<=2));
+    if(width<600)assert.ok(metrics.some(e=>e.scroll>e.client));
+    t.diagnostic(form.formId+' @ '+width+': official title, notes, original exact net mass, all columns accessible');
+   }
+  }
+  await page.close();
+ }finally{await browser.close();}
+});

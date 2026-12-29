@@ -1,3 +1,4 @@
+import {exportFormTitles} from './pp1486-report.mjs';
 import {pp741Layout,pp742Layout} from './pp741-layout.mjs';
 import {expandReportRows} from './report-detail-rows.mjs';
 import {splitDraftTable} from './draft-print-layout.mjs';
@@ -47,10 +48,13 @@ function sheets(d,revision){
   if(cols.some((c,j)=>c.number!==j+1||typeof c.key!=='string')||new Set(cols.map(c=>c.key)).size!==cols.length)throw Error('COLUMN_SHAPE');
   let lastGroup=null;const rows=physicalRows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
    if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [[r.groupTitle||'Группа № '+String(r.group)],values];}return [values];});
-  const captions=layout?[layout.section,layout.captions[i],'Таблица '+t.table]:null;
-  const columnGroups=layout?.columnGroups[i]??[];
+  const exportTitle=exportFormTitles[g.name];
+  const captions=layout?[layout.section,layout.captions[i],'Таблица '+t.table]:exportTitle?
+   ['Приложение № '+g.name.at(-1)+' к Правилам подтверждения факта вывоза (ПП № 1486)',exportTitle,'']:null;
+  const columnGroups=layout?.columnGroups[i]??(exportTitle?[[5,g.name==='PP1486_APP3'?5:6,t.massHeader]]:[]);
   const groupRow=columnGroups.length?[cols.map(c=>columnGroups.find(([from])=>from===c.number)?.[2]??'')]:[];
-  result.push({captions,columnGroups,name:(g.name||'Таблица')+' '+(t.table??i+1),scrollable:d.formId.startsWith('PP742_'),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(captions?captions.map(caption=>[caption]):[]),...(t.massHeader?[[t.massHeader]]:[]),...groupRow,...(layout?[cols.map(c=>c.statutoryHeading||c.label||c.key),cols.map(c=>String(c.number))]:[cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key)]),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+  result.push({captions,columnGroups,name:(g.name||'Таблица')+' '+(t.table??i+1),scrollable:d.formId.startsWith('PP742_')||Boolean(exportTitle),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(captions?captions.map(caption=>[caption]):[]),...(t.massHeader?[[t.massHeader]]:[]),...groupRow,...(layout?[cols.map(c=>c.statutoryHeading||c.label||c.key),cols.map(c=>String(c.number))]:[cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key)]),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+  if(exportTitle&&Array.isArray(t.notes))result.push({name:'Сноски '+g.name,rows:[[warning],...t.notes.map(note=>['<'+note.number+'>',note.text])]});
  }
  if(d.formId==='ACT762'&&Array.isArray(d.accountingRows))result.push({name:'Источники сведений',rows:[
   [warning],['Источники сведений'],

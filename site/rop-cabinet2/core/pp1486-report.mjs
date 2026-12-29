@@ -23,8 +23,8 @@ function statutoryHeading(key,appendix){
 const commodityNote='Код и наименование каждого товара или упаковки берутся из ТН ВЭД ЕАЭС.';
 const quantityNote='Количество приводится в дополнительных единицах по ТН ВЭД ЕАЭС.';
 const sourceNotes={
- 1:['Регистрационный номер полной ДТ при экспорте или реэкспорте берётся из графы А.',
-  commodityNote,'Описание берётся из графы 31 ДТ.',quantityNote],
+ 1:['Регистрационный номер полной ДТ при экспорте или реэкспорте берётся из графы А (решение КТС от 20.05.2010 № 257).',
+  commodityNote,'Описание берётся из графы 31 ДТ «Грузовые места и описание товаров» (решение КТС № 257).',quantityNote],
  2:['Регистрационный номер CN 23 присваивает таможенный орган.',
   'Номер почтового отправления берётся из CN 23 и соответствует 13-символьному буквенно-цифровому штрихкоду.',
   commodityNote,quantityNote],
@@ -32,11 +32,16 @@ const sourceNotes={
   commodityNote,'Описание берётся из графы 12 статистической формы по ПП № 891.',
   'Количество в дополнительной единице приводится, если она предусмотрена ЕТТ ЕАЭС для этого товара.']
 };
+export const exportFormTitles={
+ PP1486_APP1:'Сведения о таможенных декларациях на товары, по которым осуществлен выпуск товаров в таможенной процедуре экспорта или реэкспорта и товары были вывезены из Российской Федерации',
+ PP1486_APP2:'Сведения о таможенных декларациях CN 23',
+ PP1486_APP3:'Сведения о статистических формах учета перемещения товаров'
+};
 const schema=[
  [1,'DT',['declarationNumber','tnved','tnvedName','description','grossKg','netKg','additionalQuantity'],'aaf1f62f0492d45c9d120135f3995428985adfe5'],
  [2,'CN23',['cn23RegistrationNumber','postalTrackingNumber','tnved','tnvedName','grossKg','netKg','additionalQuantity'],'0d79ac84e8c296cb7fcae33f1534f43e94c411ed'],
  [3,'STAT',['statFormRegistrationNumber','tnved','tnvedName','description','netKg','additionalQuantity'],'a199b0065d6bacce0670d2b6841ec43a7c910d1f']
-].map(([appendix,type,keys,url])=>({appendix,type,notes:sourceNotes[appendix].map((text,index)=>({number:index+1,text})),massHeader:'Данные о массе товаров, упаковки, которые были вывезены из Российской Федерации',columns:keys.map((key,i)=>({key,number:i+1,label:labels[key],statutoryHeading:statutoryHeading(key,appendix)})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
+].map(([appendix,type,keys,url])=>({appendix,type,title:exportFormTitles['PP1486_APP'+appendix],notes:sourceNotes[appendix].map((text,index)=>({number:index+1,text})),massHeader:'Данные о массе товаров, упаковки, которые были вывезены из Российской Федерации',columns:keys.map((key,i)=>({key,number:i+1,label:labels[key],statutoryHeading:statutoryHeading(key,appendix)})),source:'https://www.consultant.ru/document/cons_doc_LAW_489920/'+url+'/'}));
 export const PP1486_TABLES=schema;
 const str=v=>typeof v==='string'&&v.trim().length>0;
 const bad=reason=>({status:'BLOCKED',reason,officialReportAllowed:false,canFileWithAuthority:false});
