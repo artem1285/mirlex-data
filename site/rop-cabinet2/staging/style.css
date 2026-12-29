@@ -1390,3 +1390,4 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-payment-editor > :is(div,p):empty{display:none}
 #mirlex-cabinet2 .mx-payment-editor .mx-payment-actions{flex-wrap:wrap}
 @media(max-width:600px){#mirlex-cabinet2 .mx-payment-editor .mx-payment-core{grid-template-columns:minmax(0,1fr)}}
+#mirlex-cabinet2 .mx-registry-recorded{color:#53645a;font-weight:400}

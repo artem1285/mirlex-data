@@ -3752,8 +3752,8 @@ function specializedOverview(scope,operations){
   const money=rows=>exactPaymentRubles(rows.reduce((total,row)=>total+paymentKopecks(row.quantity),0n));
   const total=card('Всего внесено платежей',money(active));
   total.style.gridColumn='1 / -1';
-  return grid(total,styled('article','mx-card mx-registry-confirmed',null,node('p','Подтверждённые платежи'),node('strong',money(active.filter(op=>approved.has(op.id))))),
-   card('Требуют проверки',money(active.filter(op=>!approved.has(op.id)))));
+  return grid(total,styled('article','mx-card mx-registry-confirmed',null,node('p','Сопоставлено с платёжным источником'),node('strong',money(active.filter(op=>approved.has(op.id))))),
+   card('Внесено в учёт без сверки',money(active.filter(op=>!approved.has(op.id)))));
  }
  if(scope==='export'){
   const kind=op=>current.exportCategories?.[op.id]??op.exportKind;
@@ -4386,7 +4386,6 @@ function workingAccounting({profile,state},children,supplyImport){
     })]:[]),
     ...(linked?[button('Исходная операция · '+linked.reference+(linked.archived?' · архив':''),()=>openJournalSources([linked.id]))]:[]),
     ...(exportRegistry&&entry.destinationCountry?[node('small','Страна назначения: '+entry.destinationCountry)]:[]),
-    ...(paymentRegistry&&!entry.archived?[node('small',confirmedPayments.has(entry.id)?'Подтверждён':'Требуется проверка')]:[]),
     ...(entry.archived?[node('small','Архивная операция')]:[]),actions);
    if(journalView){
     const heading=card.firstElementChild;
@@ -4461,8 +4460,8 @@ function workingAccounting({profile,state},children,supplyImport){
      node('small',date+(exportRegistry&&entry.destinationCountry?' · '+entry.destinationCountry:'')),
      node('span',paymentRegistry?exactPaymentRubles(paymentKopecks(entry.quantity)):
       (kind==='goods'?'Товары: ':kind==='packaging'?'Упаковка: ':'Масса без категории: ')+kg(entry.quantity)),
-     styled('small',verified?'mx-registry-confirmed':'mx-registry-review',
-      entry.archived?'В архиве':verified?(paymentRegistry?'Подтверждён':'Проверено'):partial?'Проверено '+kg(proof.kg)+' · требует проверки '+
+     styled('small',verified?'mx-registry-confirmed':paymentRegistry?'mx-registry-recorded':'mx-registry-review',
+      entry.archived?'В архиве':verified?(paymentRegistry?'Сопоставлен с источником':'Проверено'):paymentRegistry?'Внесён в учёт':partial?'Проверено '+kg(proof.kg)+' · требует проверки '+
        kg(String(BigInt(entry.quantity)-BigInt(proof.kg))):'Требуется проверка'));
     const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать','Восстановить','Удалить из архива'].includes(child.textContent));
     for(const control of controls){
@@ -4474,7 +4473,7 @@ function workingAccounting({profile,state},children,supplyImport){
     const details=node('details',null,summary,card);
     details.open=openEntries.has(entry.id);
     details.addEventListener('toggle',()=>{if(details.open)openEntries.add(entry.id);else openEntries.delete(entry.id);});
-    if(paymentRegistry&&!entry.archived)card.append(node('p','Отчётный период: '+current.year),node('p',verified?'Платёж учтён при сверке расчёта.':'Платёж сохранён в журнале, но пока не подтверждён для зачёта. Проверьте сумму и платёжный документ.'));
+    if(paymentRegistry&&!entry.archived)card.append(node('p','Отчётный период: '+current.year),node('p',verified?'Платёж сопоставлен с проверенным источником для расчёта остатка.':'Платёж внесён в журнал. Для проверенного остатка требуется сопоставление с платёжным источником; отдельное ручное подтверждение не предусмотрено.'));
     if(proof)card.append(node('p','Допустимо к расчёту: '+kg(proof.kg)+' · группа '+proof.group));
     const choice=controls.find(control=>control.tagName==='LABEL'),check=choice?.querySelector('input');choice?.remove();
     target.append(compactRegistryCard('mx-registry-entry',check,details,controls.filter(control=>control!==choice)));
@@ -4524,7 +4523,7 @@ function workingAccounting({profile,state},children,supplyImport){
   Object.assign(query,{type:'search',value:filters.query});
   const type=selectField('journal-type',[['',exportRegistry||supplyRegistry?'Все операции':'Все виды'],...Object.entries(operationLabels).filter(([id])=>!specialized||ownTypes.includes(id)).map(([id,label])=>[id,supplyRegistry?supplyOperationLabel(id):label])],filters.type);
   const paymentStatus=paymentRegistry?selectField('payment-status',[
-   ['','Все платежи'],['confirmed','Подтверждённые платежи'],['unconfirmed','Требуют проверки']
+   ['','Все платежи'],['confirmed','Сопоставленные с источником'],['unconfirmed','Без сверки с источником']
   ],filters.paymentStatus??''):null;
   if(paymentStatus)paymentStatus.addEventListener('change',()=>{filters.paymentStatus=paymentStatus.value;draw();});
   const fromField=!hasSeparateArchive||supplyRegistry?journalDate('Дата с','journal-from',filters.from,false,true):null;
@@ -4945,14 +4944,17 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
    const covered=valid&&balance?.status==='RECONCILED'?BigInt(c.feeKopecks)-BigInt(balance.remainingKopecks):null;
    const overpayment=balance?.status==='RECONCILED'?sum(balance.forms,item=>item.overpayment):null;
    const paymentCard=collapsible('mx-card mx-calc-category mx-calc-payment',styled('div','mx-calc-summary',null,node('strong','Расчёты по экологическому сбору'),
-    detail('Осталось уплатить',balanceValue),
+    detail('Всего внесено платежей',fee(payments.reduce((value,op)=>value+paymentKopecks(op.quantity),0n))),
+    detail('Остаток по сопоставленным платежам',balanceValue),
+    ...(pending.length?[node('small','Сумма по данным учёта показана отдельно. Проверенный остаток учитывает платежи, сопоставленные с источниками.')]:[]),
     ...(covered!=null?[bar('Оплачено по формам',Number(covered),Number(c.feeKopecks))]:[])),
     ...kinds.map(([label,rows])=>styled('div','mx-calc-payment-line mx-line',null,node('span',label),node('strong',valid?exactFee(accrued(rows)):'—'))),
     fields(detail('Всего начислено',gross),detail('Экосбор к уплате до сверки платежей',valid?fee(c.feeKopecks):'—')),
     collapsible('mx-calc-expand',detail('Подтверждённые платежи',confirmed==null?'—':fee(confirmed)),
      ...confirmedRows.map(op=>source('РОП-Учёт → Журнал · Платежи',[op.id],[node('strong',op.reference),node('small',op.date.split('-').reverse().join('.')+' · Отчётный период: '+current.year),node('strong',fee(paymentKopecks(op.quantity)))]))),
-    collapsible('mx-calc-expand',detail('Платежи, требующие проверки',fee(pending.reduce((value,op)=>value+paymentKopecks(op.quantity),0n))),
+    collapsible('mx-calc-expand',detail('Платежи без сверки с источником',fee(pending.reduce((value,op)=>value+paymentKopecks(op.quantity),0n))),
      ...pending.map(op=>source('РОП-Учёт → Журнал · Платежи',[op.id],[node('span',op.reference),node('small',op.date.split('-').reverse().join('.')),node('span',fee(paymentKopecks(op.quantity)))]))),
+    node('small','Сопоставление платёжного источника служит проверке факта перечисления и периода. Это не отдельное ручное подтверждение платежа и не акт совместной сверки Росприроднадзора (ПП № 1990, п. 9, 14–16).'),
     ...(overpayment&&BigInt(overpayment.numerator)!==0n?[detail('Переплата по отдельным формам',exactFee(overpayment))]:[]));
    content.push(paymentCard);
   }

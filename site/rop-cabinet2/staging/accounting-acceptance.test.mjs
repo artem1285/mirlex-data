@@ -1455,7 +1455,7 @@ test('Approved calculation layout: groups, disclosure, rates and payment balance
   await pack.getByRole('link',{name:'ПП № 1041'}).first().waitFor();
   const payment=area.locator('.mx-calc-payment');
   await payment.locator(':scope > summary').click();
-  await payment.getByText('Платежи, требующие проверки',{exact:true}).click();
+  await payment.getByText('Платежи без сверки с источником',{exact:true}).click();
   await payment.getByText('Платёж № 1',{exact:true}).waitFor();
   await payment.locator('.mx-calc-source').getByText(/10,00/).waitFor();
   await area.locator('.mx-calc-toolbar').getByRole('link',{name:'Скачать Excel'}).waitFor();
@@ -1543,7 +1543,7 @@ test('Manual acceptance fixes: local validation, compact calendar, catalogue sea
   await area.locator('[name=quantity]').fill('100,25');
   await button('Сохранить операцию').click();await page.getByText('Операция сохранена.').waitFor();
   await area.locator('.mx-registry-entry summary').click();
-  await area.getByText('Платёж сохранён в журнале, но пока не подтверждён для зачёта. Проверьте сумму и платёжный документ.',{exact:true}).waitFor();
+  await area.getByText('Платёж внесён в журнал. Для проверенного остатка требуется сопоставление с платёжным источником; отдельное ручное подтверждение не предусмотрено.',{exact:true}).waitFor();
   await tab('Журнал');assert.equal((await state()).state.operations.length,2);
   await tab('Документы');await button('Реестр документов').click();
   // Linked original is protected. A second unlinked original can be cleared without deleting its bytes.
@@ -2549,5 +2549,45 @@ test('Manual 29.12 item 1.11 compact manual payment at four widths',{timeout:900
    t.diagnostic('Width '+width+': compact manual payment with no invented source row, exact kopecks, existing source line preserved');
    await page.close();
   }
+ }finally{await browser.close();}
+});
+
+// Manual acceptance #21/#22: show the entered ledger total before opening
+// calculation cards; do not imply that ordinary manual entries verify bank transfers.
+test('Manual 29.12 item 1.12 recorded payment total and verified balance',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,go,state}=await open(browser,'ООО Платёж и сверка',profiles.mixed);
+  const api=data=>page.evaluate(async data=>{
+   const r=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+   return r.status;
+  },data);
+  assert.equal(await api({type:'production',date:'2026-03-01',name:blanket,code:'13.92.11.110',reference:'УПД-42',quantity:'1200',packagingStatus:'none',version:(await state()).state.version}),200);
+  assert.equal(await api({type:'payment',date:'2026-03-02',name:'Экологический сбор',code:'',reference:'ПП-20',quantity:'20000',version:(await state()).state.version}),200);
+  const baseline=await state();
+  assert.equal(baseline.confirmedPaymentIds.length,0);
+  await page.reload();await tab('Платежи');
+  const registry=area.locator('.mx-registry-entry').first();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   await registry.getByText('Внесён в учёт',{exact:true}).waitFor();
+   await registry.locator(':scope > details > summary').click();
+   await registry.getByText(/отдельное ручное подтверждение не предусмотрено/).waitFor();
+   assert.equal(await registry.getByRole('button',{name:/Подтвердить плат[её]ж/}).count(),0);
+   await go('calculation');
+   await area.getByRole('button',{name:'Экосбор',exact:true}).click();
+   const payment=area.locator('.mx-calc-payment');
+   await payment.locator(':scope > summary').waitFor();
+   assert.equal(await payment.getAttribute('open'),null);
+   const entered=payment.locator(':scope > summary .mx-calc-field').filter({hasText:'Всего внесено платежей'});
+   assert.ok(await entered.isVisible());assert.match(await entered.textContent(),/20[\s\u00a0\u202f]+000,00/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   await go('accounting');await tab('Платежи');
+   t.diagnostic('Width '+width+': ledger payment visible in closed calculation card, no manual confirmation action');
+  }
+  const after=await state();
+  assert.deepEqual(after.calculation,baseline.calculation);
+  assert.deepEqual(after.state.operations,baseline.state.operations);
+  await page.close();
  }finally{await browser.close();}
 });
