@@ -291,7 +291,12 @@ export async function readNomenclatureWorkbook(buffer,{mapping,edits={},withLayo
  for(const [key,edit] of Object.entries(edits))
   if(!validRows.has(key)||!edit||typeof edit!=='object'||Array.isArray(edit)||Object.entries(edit).some(([field,value])=>!fields.includes(field)||typeof value!=='string'||value.length>500))
    throw new WorkbookImportError('INVALID_NOMENCLATURE');
- const result=rows.map(({cells,row})=>({row,candidate:{...Object.fromEntries(fields.map(field=>[field,String(cells[indexes[field]]??'').trim()])),...edits[row]}}));
+ const result=rows.map(({cells,row})=>{
+  const candidate={...Object.fromEntries(fields.map(field=>[field,String(cells[indexes[field]]??'').trim()])),...edits[row]};
+  // The nomenclature export is human-readable; retain support for old technical IDs and mapped edits.
+  candidate.type=types.get(lower(candidate.type))??candidate.type;
+  return {row,candidate};
+ });
  return withLayout?{rows:result,layout}:result.map(({candidate})=>candidate);
 }
 

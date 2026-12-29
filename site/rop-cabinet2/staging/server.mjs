@@ -8,7 +8,7 @@ import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mj
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
 import {changeNomenclature,duplicatesJournalPayment,findDuplicateJournalPayment,insertJournalNomenclature,journalNomenclature,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
 import {parseActWord,parseOrganizationCard} from '../server/word-import-worker.mjs';
-import {importBodyLimit,importFile,journalProof,journalTemplate,nomenclatureColumns,readNomenclatureWorkbook,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
+import {importBodyLimit,importFile,journalProof,journalTemplate,nomenclatureColumns,operationLabels as excelOperationLabels,readNomenclatureWorkbook,prepareJournalImport,saveJournalImport,WorkbookImportError} from '../server/work-file-import.mjs';
 import {createOrganizationLookup} from '../server/dadata-organization.mjs';
 import {duplicatesWorkingSource,needsGroup40Reclassification,workingSourceGuard} from '../core/pp1990-working-journal.mjs';
 import {organizationErrors} from '../core/organization-requisites.mjs';
@@ -352,7 +352,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     [['Дата','Тип','Наименование','Код','Маркировка упаковки','Количество','Реквизиты документа','Состояние'],
      ...journal.map(op=>[op.date,op.type,op.name,op.code,op.packagingMark??'',op.quantity,op.reference,op.archived?'Архив':'Действует'])]:
     [Object.values(nomenclatureColumns),
-     ...(url.searchParams.get('template')==='1'?[]:await listNomenclature(pool,organizationId)).map(item=>[item.name,item.code,item.type,item.article??'',item.unitMassKg??'',item.details.characteristics??''])];
+     ...(url.searchParams.get('template')==='1'?[]:await listNomenclature(pool,organizationId)).map(item=>[item.name,item.code,excelOperationLabels[item.type]??item.type,item.article??'',item.unitMassKg??'',item.details.characteristics??''])];
    const content=draftXlsx([{name:register==='journal'?'Журнал':'Номенклатура',rows}]);
    res.writeHead(200,{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'Content-Disposition':'attachment; filename="'+register+'-'+year+'.xlsx"','Cache-Control':'no-store'});

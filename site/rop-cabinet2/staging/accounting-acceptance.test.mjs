@@ -2258,3 +2258,47 @@ test('Manual 29.12 item 1.4 independent ROP catalogue search at four widths',{ti
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #5: user-facing Russian nomenclature labels, backward
+// compatible parser and exact Excel values. Only the changed export is exercised.
+test('Manual 29.12 item 1.5 Russian nomenclature Excel round trip',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,state}=await open(browser,'ООО Номенклатура Excel',profiles.mixed);
+  const api=(path,data)=>page.evaluate(async({path,data})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+   return {status:r.status,body:await r.json()};
+  },{path,data});
+  const examples=[
+   ['production','13.92.11.110','Одеяло Учебное','Производство товаров'],
+   ['packaging','16.24.11.110','Поддоны Учебные','Производство упаковки'],
+   ['eaeu','6301209000','Одеяло ЕАЭС','Поставка из ЕАЭС'],
+   ['nonEaeu','6301209000','Одеяло вне ЕАЭС','Поставка вне ЕАЭС']
+  ];
+  for(const [type,code,name] of examples){
+   const r=await api('nomenclature',{type,code,name,article:'A-1',unitMassKg:'0,123456789',characteristics:'Учебные характеристики',version:0});
+   assert.equal(r.status,201,JSON.stringify(r.body));
+  }
+  await page.reload();await tab('Номенклатура');
+  const readExcel=require('read-excel-file/node').default;
+  const {readNomenclatureWorkbook}=await import('../server/work-file-import.mjs');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   const pending=page.waitForEvent('download');
+   await area.getByRole('link',{name:'Экспорт Excel'}).click();
+   const download=await pending,bytes=await readFile(await download.path());
+   const rows=await readExcel(bytes),parsed=await readNomenclatureWorkbook(bytes);
+   for(const [type,code,name,label] of examples){
+    const row=rows.find(row=>row[0]===name),candidate=parsed.find(row=>row.name===name);
+    assert.ok(row&&candidate);assert.equal(row[1],code);assert.equal(row[2],label);
+    assert.equal(candidate.type,type);assert.equal(candidate.unitMassKg,'0.123456789');
+   }
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': real Excel download; Russian type labels and reverse parser preserve all four types, codes and 9-digit mass');
+  }
+  const old=draftXlsx([{name:'Номенклатура',rows:[['Наименование','Код','Тип'],...examples.map(([type,code,name])=>[name,code,type])]}]);
+  assert.deepEqual((await readNomenclatureWorkbook(old)).map(row=>row.type),examples.map(row=>row[0]));
+  assert.equal((await state()).nomenclature.length,4);
+  await page.close();
+ }finally{await browser.close();}
+});
