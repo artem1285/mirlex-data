@@ -2959,6 +2959,7 @@ document.addEventListener('pointerdown',event=>{
 function operationEditor(entry,allowed,cancel){
  const journal=['Журнал','Поставки'].includes(accountSection);
  const supplyEditor=accountSection==='Поставки';
+ const paymentEditor=accountSection==='Платежи';
  const journalReference=accountSection==='Журнал';
  const compactAdd=journalReference&&!entry;
  const select=selectField('type',allowed.map(key=>[key,key==='payment'?'Уплата экологического сбора':supplyOperationLabel(key)]),entry?.type??allowed[0]);
@@ -3118,7 +3119,17 @@ function operationEditor(entry,allowed,cancel){
  });
  void syncActs();
  const sourceLine=requisite('Номер строки первичного документа','sourceLine',entry?.sourceLine??'',{maxLength:40,required:false});
- sourceLine.querySelector('input').readOnly=entry?.importedFromWorkbook===true;
+ const sourceLineInput=sourceLine.querySelector('input');
+ const syncSourceLine=()=>{
+  const payment=select.value==='payment';
+  // A manually entered payment is identified by its payment requisites, not an
+  // invented spreadsheet line. Preserve actual imported/previous source data.
+  sourceLine.hidden=payment&&!entry?.sourceLine;
+  sourceLineInput.disabled=sourceLine.hidden;
+  sourceLineInput.readOnly=entry?.importedFromWorkbook===true||payment&&Boolean(entry?.sourceLine);
+  sourceLine.firstChild.textContent=payment&&entry?.sourceLine?'Сохранённая строка источника':'Номер строки первичного документа';
+ };
+ select.addEventListener('change',syncSourceLine);syncSourceLine();
  const quantity=field('Фактическая масса, кг','quantity',entry?.quantity??'');
  const quantityInput=quantity.querySelector('input');
  const updateQuantityUnit=()=>{
@@ -3396,6 +3407,8 @@ function operationEditor(entry,allowed,cancel){
   const [filePicker,upload,result,explanation]=journalDocumentUpload;
   const additional=node('details',null,node('summary','Дополнительные реквизиты'),sourceLine);
   additional.open=Boolean(entry?.sourceLine);
+  const syncAdditional=()=>{additional.hidden=sourceLine.hidden;};
+  select.addEventListener('change',syncAdditional);syncAdditional();
   if(journalReference)additional.classList.add('mx-jrn-additional');
   const queuedFile=filePicker.querySelector('input');
   const clearFile=button('Убрать выбранный файл',()=>{queuedFile.value='';queuedFile.dispatchEvent(new Event('change'));});
@@ -3473,6 +3486,11 @@ function operationEditor(entry,allowed,cancel){
    },true);
    form.append(operationCard,more,sourceLabel,exportPanel,customsPanel,materialPanel,actions,duplicateNotice,reasonField);
   }else form.append(operationCard,primary,agreement,sourceLabel,panel,exportPanel,customsPanel,materialPanel,actions,duplicateNotice,reasonField);
+ }else if(paymentEditor){
+  form.classList.add('mx-payment-editor');
+  form.append(styled('div','mx-grid mx-payment-core',null,operationType,date,operationName,quantity,reference,original),
+   sourceLine,code,packaging,ropResult,securityLabel,actLabel,contractField,unlinkDocument,sourceLabel,panel,exportPanel,customsPanel,materialPanel,
+   styled('div','mx-pills mx-payment-actions',null,submit,cancelButton),duplicateNotice,reasonField);
  }else form.append(operationType,date,operationName,code,packaging,ropResult,quantity,reference,sourceLine,original,
   securityLabel,actLabel,contractField,unlinkDocument,sourceLabel,panel,exportPanel,customsPanel,materialPanel,submit,cancelButton,duplicateNotice,reasonField);
  formFeedback(form,duplicateNotice);
@@ -4350,7 +4368,7 @@ function workingAccounting({profile,state},children,supplyImport){
     node('strong',entry.type==='payment'?exactPaymentRubles(paymentKopecks(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
     ...(entry.primaryDocumentType||entry.primaryDocumentDate?[node('small',[documentKindOptions().find(([value])=>value===entry.primaryDocumentType)?.[1],entry.primaryDocumentDate?.split('-').reverse().join('.')].filter(Boolean).join(' · '))]:[]),
-    ...(entry.sourceLine?[node('small','Строка первичного документа · '+entry.sourceLine)]:[]),
+    ...(entry.sourceLine&&(entry.type!=='payment'||entry.importedFromWorkbook)?[node('small',(entry.type==='payment'?'Строка исходной книги Excel':'Строка первичного документа')+' · '+entry.sourceLine)]:[]),
     ...(entry.distinctOperationReason?[node('p','Причина самостоятельной операции · '+entry.distinctOperationReason)]:[]),
     ...(entry.packagingGroup||entry.packagingMaterial?[node('p','Справочная группа материала '+(entry.packagingMaterial?.group??entry.packagingGroup)+' · справочная маркировка '+(entry.packagingMaterial?.reference??entry.packagingMark??entry.code)+
      ' · фактическая '+(entry.actualMarkingRaw??entry.actualMarking??'не указана'))]:[]),

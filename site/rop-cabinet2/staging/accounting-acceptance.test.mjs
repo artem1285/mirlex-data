@@ -2505,3 +2505,49 @@ test('Manual 29.12 item 1.10 exact mass display and supply totals at four widths
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #15/#16: new manual payment has no arbitrary source-line
+// input; an existing source line survives an edit. Only changed form behavior.
+test('Manual 29.12 item 1.11 compact manual payment at four widths',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  for(const width of [320,390,777,1366]){
+   const {page,area,tab,button,state}=await open(browser,'ООО Компактный платёж '+width,profiles.mixed);
+   await tab('Платежи');await page.setViewportSize({width,height:width<600?844:900});
+   await button('Ручной ввод').click();
+   const form=area.locator('.mx-payment-editor');
+   assert.equal(await form.locator('input[name=sourceLine]').isVisible(),false);
+   const grid=form.locator('.mx-payment-core');
+   assert.equal(await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),width<600?1:2);
+   await form.locator('input[name=name]').fill('Экологический сбор');
+   await form.locator('input[name=quantity]').fill('10000,25');
+   await form.locator('input[name=reference]').fill('ПП-'+width);
+   await form.locator('.mx-date-text').first().fill('01.03.2026');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   await button(/^Сохранить (?:операцию|запись)$/).click();
+   await page.getByText('Операция сохранена.').waitFor();
+   const parsed=(await state()).state.operations[0];
+   assert.equal(parsed.quantity,'10000.25');assert.equal(parsed.reference,'ПП-'+width);assert.equal(parsed.sourceLine,undefined);
+   const paymentCard=area.locator('.mx-registry-entry').first();
+   await paymentCard.locator(':scope > details > summary').click();
+   assert.equal(await paymentCard.getByText(/Строка первичного документа/).count(),0);
+   // A previous record with source provenance is not stripped when edited.
+   const saved=await page.evaluate(async data=>{
+    const r=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    return r.status;
+   },{type:'payment',name:'Ранее внесённый платёж',date:'2026-03-02',reference:'ПП-источник-'+width,code:'',quantity:'500',sourceLine:'12',version:(await state()).state.version});
+   assert.equal(saved,200);
+   await page.reload();await tab('Платежи');
+   await area.locator('.mx-registry-entry').filter({hasText:'ПП-источник-'+width}).getByRole('button',{name:'Изменить',exact:true}).click();
+   assert.equal(await form.locator('input[name=sourceLine]').inputValue(),'12');
+   assert.equal(await form.locator('input[name=sourceLine]').evaluate(el=>el.readOnly),true);
+   await form.locator('input[name=quantity]').fill('600');
+   await button(/^Сохранить (?:операцию|запись)$/).click();
+   await page.getByText('Операция сохранена.').waitFor();
+   const retained=(await state()).state.operations.find(op=>op.reference==='ПП-источник-'+width);
+   assert.equal(retained.sourceLine,'12');assert.equal(retained.quantity,'600');
+   t.diagnostic('Width '+width+': compact manual payment with no invented source row, exact kopecks, existing source line preserved');
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
