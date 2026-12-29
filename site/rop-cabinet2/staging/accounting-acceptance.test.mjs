@@ -3113,3 +3113,44 @@ test('Manual 29.12 item 2.8c optional PP868 product and package fields persist',
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.9 PP868 saved drafts from actual imported supply and nomenclature',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,go,state}=await open(browser,'ООО Формы 868',profiles.mixed);
+  const api=async(path,method,input,params='')=>page.evaluate(async({path,method,input,params})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026'+params,{method,...(input===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(input)})});
+   return {status:r.status,result:await r.json()};
+  },{path,method,input,params});
+  const materials=(await state()).packagingMaterials;
+  const index=materials.findIndex(p=>p.group===33);
+  assert.ok(index>=0);
+  const material=materials[index],referenceMarking='PET/1';
+  const pack={group:33,materialName:material.name,referenceMarking,actualMarking:'PET 01',unitMassKg:'0.012345678',pp868:{packPurpose:'2',packType:'14',packCharacteristics:'1',bodyMassGrams:'10.123456789',extraPresence:'no',closurePresence:'yes',closureType:'11',closureName:'2',closureMassGrams:'2.222221211',tnved:'3923300000',tnName:'Бутыли',packOkpd:'22.22.14.130',packOkpdName:'Бутылки'}};
+  const item={type:'eaeu',code:'6301209000',name:blanket,unitMassKg:'0.123456789',pp868:{trademark:'Учебный знак',standard:'ГОСТ 123',tnName:'Одеяла'},packaging:[pack],version:0};
+  const n=await api('nomenclature','PUT',item);assert.equal(n.status,201,JSON.stringify(n.result));
+  const o=await api('operation','PUT',{type:item.type,code:item.code,name:item.name,date:'2026-03-01',reference:'УПД-868',quantity:'1000',version:(await state()).state.version,packagingRows:[{materialIndex:index,materialName:material.name,materialGroup:33,referenceMarking,actualMarking:'PET 01',quantity:'100'}]});
+  assert.equal(o.status,200,JSON.stringify(o.result));
+  await page.reload();await go('reports');
+  for(const [form,widths] of [['PP868_APP4',22],['PP868_APP5',9]]){
+   const saved=await api('report','POST',undefined,'&form='+form);
+   assert.equal(saved.status,201,JSON.stringify(saved.result));
+   const draft=saved.result.prepared.draft;assert.equal(draft.tables[0].columns.length,widths);assert.equal(draft.tables[0].rows.length,1);assert.equal(draft.canFileWithAuthority,false);
+   const fields=Object.fromEntries(draft.tables[0].rows[0].cells.map(c=>[c.key,c.value]));
+   assert.equal(fields[form.endsWith('4')?'totalMassGrams':'unitMassKg'],form.endsWith('4')?'12.345678':'0.123456789');
+   const html=await page.evaluate(async({form,version})=>{const r=await fetch('/api/report?scenario=training&year=2026&form='+form+'&version='+version+'&format=html&preview=1');return {status:r.status,content:await r.text()};},{form,version:saved.result.revision.version});
+   assert.equal(html.status,200);const preview=await browser.newPage();await preview.setContent(html.content);
+   for(const width of [320,390,777,1366]){
+    await preview.setViewportSize({width,height:844});
+    assert.ok(await preview.locator('.mx-form-table-scroll').count());
+    assert.ok(await preview.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+    const metrics=await preview.locator('.mx-form-table-scroll').evaluateAll(nodes=>nodes.map(e=>{e.scrollLeft=e.scrollWidth;return e.scrollWidth-e.clientWidth-e.scrollLeft;}));
+    assert.ok(metrics.every(v=>v<=2));
+    t.diagnostic(form+' '+width+': authentic draft, all columns accessible');
+   }
+   await preview.close();
+  }
+  assert.equal((await state()).history.filter(x=>x.report_id.startsWith('PP868_')).length,2);
+  await page.close();
+ }finally{await browser.close();}
+});

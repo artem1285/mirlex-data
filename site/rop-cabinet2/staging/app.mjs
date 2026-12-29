@@ -17,7 +17,7 @@ if(root.dataset.authenticatedOnly==='true'){
  for(const option of [...selector.options])if(option.value!=='work')option.remove();
 }else if(new URL(location.href).searchParams.get('scenario')==='training')selector.value='training';
 const sections=[...root.querySelectorAll('[data-section]')];
-const formNames={PP1991_ROP_PRODUCTION:'Заявление о производстве · РОП',PP1991_SHARE_PRODUCTION:'Заявление о производстве · доля вторсырья',PP1991_ROP_TECHNICAL:'Техническая заявка · РОП',PP1991_SHARE_TECHNICAL:'Техническая заявка · доля вторсырья',PP1991_ROP_APP1:'Предварительный баланс · понижающий коэффициент РОП',PP1991_SHARE_APP1:'Предварительный баланс · доля вторсырья',PP1486_APP1:'Сведения о декларациях на товары · приложение № 1',PP1486_APP2:'Сведения о CN 23 · приложение № 2',PP1486_APP3:'Сведения о статистических формах · приложение № 3',PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
+const formNames={PP868_APP4:'Информация об упаковке · приложение № 4',PP868_APP5:'Информация о товарах · приложение № 5',PP1991_ROP_PRODUCTION:'Заявление о производстве · РОП',PP1991_SHARE_PRODUCTION:'Заявление о производстве · доля вторсырья',PP1991_ROP_TECHNICAL:'Техническая заявка · РОП',PP1991_SHARE_TECHNICAL:'Техническая заявка · доля вторсырья',PP1991_ROP_APP1:'Предварительный баланс · понижающий коэффициент РОП',PP1991_SHARE_APP1:'Предварительный баланс · доля вторсырья',PP1486_APP1:'Сведения о декларациях на товары · приложение № 1',PP1486_APP2:'Сведения о CN 23 · приложение № 2',PP1486_APP3:'Сведения о статистических формах · приложение № 3',PP741_APP1:'Отчётность о массе товаров и упаковки',PP741_APP2:'Довыпускная отчётность о массе товаров и упаковки',PP742_APP1:'Отчётность об утилизации',PP1990_APP1:'Расчёт экологического сбора',PP1990_APP2:'Довыпускной расчёт для уплаты экосбора',PP1990_APP3:'Годовой расчёт экосбора по эксперименту',PP750_APP2:'ПП № 750 · Годовая масса',PP750_APP3:'ПП № 750 · Отчётность об утилизации',
  PP1990_APP4:'Заявление о совместной сверке',PP1990_APP6:'Заявление о зачёте',PP1990_APP8:'Заявление о возврате',
  PP750_INTENT_NOTICE:'Уведомление о намерении самостоятельной утилизации',SURETY_299:'Проект договора поручительства'};
 const stateErrors={ORGANIZATION_CONTEXT_CHANGED:'Организация в сессии изменилась. Откройте актуальную карточку перед сохранением.',
@@ -2397,7 +2397,7 @@ function pp868Block(initial={},variant,type=()=>'',group=()=>null){
  add('standard','ГОСТ / ТУ');add('trademark','Товарный знак');
  const yesno=[['yes','Да'],['no','Нет']];
  if(variant==='product'){
-  add('alternateCode','Дополнительный код');add('alternateName','Наименование по дополнительному коду');
+  add('alternateCode','Дополнительный код');add('alternateName','Наименование по дополнительному коду');add('tnName','Наименование позиции ТН ВЭД ЕАЭС');
   add('hasPackaging','Наличие упаковки',yesno);
  }else{
   add('packPurpose','Предназначение упаковки',enumeration(packPurposes));
@@ -2419,7 +2419,7 @@ function pp868Block(initial={},variant,type=()=>'',group=()=>null){
   if(variant==='product'){
    const domestic=['production','packaging'].includes(type());
    controls.get('alternateCode').wrapper.firstChild.textContent=domestic?'Дополнительный ТН ВЭД ЕАЭС (при наличии)':'Дополнительный ОКПД 2 (при наличии)';
-   controls.get('alternateName').wrapper.firstChild.textContent=domestic?'Наименование позиции ТН ВЭД ЕАЭС':'Наименование по ОКПД 2';
+   controls.get('alternateName').wrapper.firstChild.textContent=domestic?'Наименование позиции ТН ВЭД ЕАЭС':'Наименование по ОКПД 2';hide('tnName',domestic);
   }else{
    const options=characteristicChoices(group()),input=controls.get('packCharacteristics').input,old=input.value;
    input.replaceChildren(...[['','Не указано'],...options].map(([value,label])=>{const option=node('option',label);option.value=value;return option;}));
@@ -5197,7 +5197,7 @@ const reportCatalog=[
  ['fee','Расчёт экологического сбора','ПП № 1990','Росприроднадзор',['PP1990_APP1']],
  ['1486','Подтверждение экспорта','ПП № 1486','Росприроднадзор',['PP1486_APP1','PP1486_APP2','PP1486_APP3']],
  ['750','Документы эксперимента','ПП № 750','Росприроднадзор',['PP750_APP2','PP750_APP3','PP1990_APP2','PP1990_APP3','PP750_INTENT_NOTICE','SURETY_299']],
- ['868','Сведения о товарах и упаковке','ПП № 868','Росприроднадзор',[]],
+ ['868','Сведения о товарах и упаковке','ПП № 868','Росприроднадзор',['PP868_APP4','PP868_APP5']],
  ['capacity','Подтверждение возможности производства','ПП № 1991','Минпромторг',[]],
  ['secondary','Подтверждение использования вторсырья для РОП','ПП № 1991, 1901','Минпромторг',['PP1991_ROP_APP1']],
  ['share','Подтверждение доли вторичного сырья','ПП № 1991, 681; распоряжения № 2094-р, 2330-р','Минпромторг',['PP1991_SHARE_APP1']],

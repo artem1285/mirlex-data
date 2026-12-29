@@ -1,3 +1,4 @@
+import {pp868Titles} from './pp868-report.mjs';
 import {exportFormTitles} from './pp1486-report.mjs';
 import {pp741Layout,pp742Layout,reportOrganizationFields} from './pp741-layout.mjs';
 import {expandReportRows} from './report-detail-rows.mjs';
@@ -31,6 +32,7 @@ export function exportRevisionMetadata(revision){
 }
 function sheets(d,revision){
  const layout=d.footnotes?(pp741Layout(d)??pp742Layout(d)):null;
+ const information=pp868Titles[d.formId];
  const production=/^PP1991_(ROP|SHARE)_PRODUCTION$/.test(d.formId);
  const rop=d.formId==='PP1991_ROP_PRODUCTION';
  const productionTitle=rop?'Заявление о подтверждении производства товаров (продукции) с использованием вторичного сырья':'Заявление о подтверждении производства продукции (товаров) с использованием доли вторичного сырья';
@@ -53,11 +55,11 @@ function sheets(d,revision){
   let lastGroup=null;const rows=physicalRows.flatMap(r=>{if(!Array.isArray(r.cells)||r.cells.length!==cols.length||r.cells.some((c,j)=>c.number!==cols[j].number||c.key!==cols[j].key))throw Error('ROW_SHAPE');const values=r.cells.map(c=>show(c.value));
    if(r.group!=null&&r.group!==lastGroup){lastGroup=r.group;return [[r.groupTitle||'Группа № '+String(r.group)],values];}return [values];});
   const exportTitle=exportFormTitles[g.name];
-  const captions=production?['Приложение № 1 · ПП № 1991',productionTitle,'Раздел II. Информация о продукции (товаре), произведенной с использованием вторичного сырья']:layout?[layout.section,layout.captions[i],'Таблица '+t.table]:exportTitle?
+  const captions=information?['Приложение № '+d.formId.at(-1)+' к Положению ПП № 868',information,'Отчётный год '+d.year]:production?['Приложение № 1 · ПП № 1991',productionTitle,'Раздел II. Информация о продукции (товаре), произведенной с использованием вторичного сырья']:layout?[layout.section,layout.captions[i],'Таблица '+t.table]:exportTitle?
    ['Приложение № '+g.name.at(-1)+' к Правилам подтверждения факта вывоза (ПП № 1486)',exportTitle,'']:null;
   const columnGroups=production?[[rop?5:4,rop?15:13,'Сведения о вторичном сырье, использованном при производстве товара']]:layout?.columnGroups[i]??(exportTitle?[[5,g.name==='PP1486_APP3'?5:6,t.massHeader]]:[]);
   const groupRow=columnGroups.length?[cols.map(c=>columnGroups.find(([from])=>from===c.number)?.[2]??'')]:[];
-  result.push({captions,columnGroups,name:(g.name||'Таблица')+' '+(t.table??i+1),scrollable:production||d.formId.startsWith('PP742_')||Boolean(exportTitle),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(captions?captions.map(caption=>[caption]):[]),...(t.massHeader?[[t.massHeader]]:[]),...groupRow,...(layout?[cols.map(c=>c.statutoryHeading||c.label||c.key),cols.map(c=>String(c.number))]:[cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key)]),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
+  result.push({captions,columnGroups,name:(g.name||'Таблица')+' '+(t.table??i+1),scrollable:Boolean(information)||production||d.formId.startsWith('PP742_')||Boolean(exportTitle),printBands:splitDraftTable(d.sites?'ACT762':g.name||d.formId,{...t,rows:physicalRows}),rows:[[warning],...(captions?captions.map(caption=>[caption]):[]),...(t.massHeader?[[t.massHeader]]:[]),...groupRow,...(layout?[cols.map(c=>c.statutoryHeading||c.label||c.key),cols.map(c=>String(c.number))]:[cols.map(c=>String(c.number)),cols.map(c=>c.statutoryHeading||c.label||c.key)]),...rows,...flatten(Object.fromEntries(['siteAddress','siteCadastralNumber','siteOktmo'].filter(k=>t[k]!=null).map(k=>[k,t[k]])),'Площадка'),...flatten(t.summary||{},'Итого')]});
   if(exportTitle&&Array.isArray(t.notes))result.push({name:'Сноски '+g.name,rows:[[warning],...t.notes.map(note=>['<'+note.number+'>',note.text])]});
  }
  if(d.formId==='ACT762'&&Array.isArray(d.accountingRows))result.push({name:'Источники сведений',rows:[
@@ -65,14 +67,15 @@ function sheets(d,revision){
   ['Строка акта','Документ учёта','Операция','Источник резерва','Редакция конвертера','Принято, кг','Продукция, кг','Вторсырьё, кг'],
   ...d.accountingRows.map(r=>[r.rowId,r.documentId,r.operationId,r.reservationSourceId,r.converterEdition,r.acceptedKg,r.productKg,r.secondaryUsedKg])
  ]});
+ if(information&&(d.issues?.length||d.tables?.some(t=>t.rows.some(r=>r.missing?.length))))result.push({name:'Недостающие сведения',rows:[[warning],...(d.issues??[]).map(i=>[i.operationId,i.reason]),...(d.tables??[]).flatMap(t=>t.rows.filter(r=>r.missing?.length).map(r=>[r.id,r.missing.map(k=>t.columns.find(c=>c.key===k)?.label??k).join('; ')]))]});
  if(d.footnotes){
   if(Array.isArray(d.attachments))result.push({name:'Прилагаемые документы',rows:[
    [warning],
    ...(layout?[[layout.attachmentsCaption]]:[]),
    ['№ п/п','Наименование прилагаемого документа'],
    ...d.attachments.map((attachment,index)=>[String(index+1),attachment.name]),
-   ['Должностное лицо, ответственное за представление отчётности',d.signatory?.name??d.organization?.signerName??''],
-   ['Дата',d.signatory?.date??'']
+   [information?'Должностное лицо, ответственное за предоставление информации':'Должностное лицо, ответственное за представление отчётности',d.signatory?.name??d.organization?.signerName??''],
+   ['Дата',d.signatory?.date??''],...(information?[['Сведения о сертификате электронной подписи','']]:[])
   ]});
   result.push({name:'Сноски',rows:[[warning],...Object.entries(d.footnotes).map(([number,note])=>['<'+number+'>',note])]});
  }

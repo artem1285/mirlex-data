@@ -5,6 +5,7 @@ import {specializedTypes,exportSpecializedLedger} from '../server/specialized-ac
 import {workingRopClassification,normalizeRopCode} from '../core/working-rop-classification.mjs';
 import {build1991DeclaredBalance,build1991DeclaredTechnical,build1991DeclaredProduction} from '../core/pp1991-report.mjs';
 import {build1486UnconfirmedDrafts,PP1486_TABLES} from '../core/pp1486-report.mjs';
+import {build868Draft} from '../core/pp868-report.mjs';
 import {reportingSources,reportJournalSources} from '../server/reporting-sources.mjs';
 import {changeNomenclature,duplicatesJournalPayment,findDuplicateJournalPayment,insertJournalNomenclature,journalNomenclature,listNomenclature,saveNomenclature} from '../server/accounting-nomenclature.mjs';
 import {parseActWord,parseOrganizationCard} from '../server/word-import-worker.mjs';
@@ -912,6 +913,12 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     return [formId,{result,sourceIds}];
    }));
   };
+  let nomenclatureCache;
+  const report868=async()=>{
+   const nomenclature=await (nomenclatureCache??=listNomenclature(pool,organizationId,{includeArchived:true}));
+   const input={organizationId,year,organization:reportingProfile,operations:scopedOperations,nomenclature,asOf:new Date().toISOString().slice(0,10),serverEvidenceVerified:true};
+   return Object.fromEntries([4,5].map(appendix=>['PP868_APP'+appendix,{input,result:build868Draft({...input,appendix})}]));
+  };
   const context=async()=>{
    if(!working)return scenarioContext(organizationId,kind,state);
    const scope={pool,organizationId,year,operations:workingPeriod(state,year)};
@@ -944,6 +951,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      linksByOperation.set(id,links);
     }
     for(const [id,links] of linksByOperation)if(links.length===1)verifiedExports[id]=links[0];
+   }
+   if(['/api/state','/api/operation','/api/journal-status','/api/report'].includes(url.pathname)){
+    for(const [form,{input,result}] of Object.entries(await report868()))if(result.status==='STAGING_REPORT_DRAFT'){
+     context.reports[form]=input;context.reportSources[form]=result.sourceIds;
+    }
    }
    return {...context,exportCategories,verifiedExports,confirmedPaymentIds:context.calculation.paymentBalance?.status==='RECONCILED'?
     [...new Set(payments.filter(item=>item.verified===true&&item.accountingReconciled===true).map(item=>item.operationId))]:[]};
@@ -999,7 +1011,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    const calculationBaseRates=working?Object.fromEntries([...new Set((calculation.positions??[]).map(p=>p.group))].map(group=>[group,calculationRates.groups[group].base])):undefined;
    return reply(res,200,{calculationBaseRates,calculationHistory,calculationDigest:snapshot?.digest,journalRop,state:working?{...state,operations:workingPeriod(state,year)}:state,profile,record,records,calculation,totals,history:history.filter(item=>item.report_id!==calculationRegisterId),year,documents,documentRegistry,operationScope,massByKind,confirmedPaymentIds,verifiedExports,exportCategories,
     ...(working?{reportingSources:reportingSources({profile,calculation,operations:workingPeriod(state,year),releaseChoices:massReleaseChoices})}:{}),
-    mirlexAuthenticated:Boolean(identity),training,packagingMaterials:working?packagingMaterials():[],nomenclature:working?await listNomenclature(pool,organizationId,{includeArchived:true}):[],contracts:working?await contracts():[],contractRegistry:working?await contracts(true):[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
+    mirlexAuthenticated:Boolean(identity),training,packagingMaterials:working?packagingMaterials():[],nomenclature:working?await (nomenclatureCache??=listNomenclature(pool,organizationId,{includeArchived:true})):[],contracts:working?await contracts():[],contractRegistry:working?await contracts(true):[],releaseChoices:releaseChoices??[],massReleaseChoices:massReleaseChoices??[],reviewedSourceIssues:approved.blocked??{},reviewedChoices:Object.fromEntries(Object.entries(approved.choices).map(([form,choices])=>[form,choices.map(({id,date,reference})=>({id,date,reference}))])),forms:[...new Set([
     ...materialForms,...exportForms,...Object.keys(reports),...Object.keys(approved.sources),...Object.keys(approved.choices),...(releaseChoices?.length?['PP1990_APP2']:[]),...(massReleaseChoices?.length?['PP741_APP2']:[])
    ])]});
   }
@@ -1321,7 +1333,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     return sendReport(res,{...output,status:'STAGING_EXPORT_PACKAGE',encoding:'utf8'},{preview:format==='preview'});
    }
   }
-  if(url.pathname==='/api/report'&&(Object.hasOwn(availableForms,formId)||working&&['PP741_APP2','PP1990_APP2','PP1990_APP3'].includes(formId))){
+  if(url.pathname==='/api/report'&&(Object.hasOwn(availableForms,formId)||working&&['PP741_APP2','PP1990_APP2','PP1990_APP3','PP868_APP4','PP868_APP5'].includes(formId))){
    const release=working&&['PP741_APP2','PP1990_APP2'].includes(formId)?url.searchParams.get('release'):null;
    if(release!==null&&!sessionId.test(release))throw blocked('INVALID_RELEASE_SCOPE',422);
    const reportRequest={organizationId,year,formId,reportId:release?formId+':'+release:formId,sourceIds:availableForms[formId]};

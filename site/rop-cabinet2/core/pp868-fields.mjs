@@ -8,7 +8,7 @@ export const closureNames=['Пробки','Крышки','Колпачки (вк
 export const enumeration=(list,first=1)=>list.map((label,i)=>[String(first+i),label]);
 export const characteristicChoices=group=>enumeration(packCharacteristics).filter(([id])=>[33,34].includes(group)?+id<=3:[50,51].includes(group)?[4,5].includes(+id):group===46?[6,7].includes(+id):false);
 const common={standard:'text',trademark:'text'};
-const product={...common,alternateCode:'code',alternateName:'text',hasPackaging:'yesno'};
+const product={...common,alternateCode:'code',alternateName:'text',tnName:'text',hasPackaging:'yesno'};
 const packaging={...common,packPurpose:packPurposes,packType:packTypes,tnved:'tnved',tnName:'text',packOkpd:'okpd',packOkpdName:'text',packCharacteristics:'characteristic',bodyMassGrams:'mass',extraPresence:'yesno',extraElements:'text',extraMaterial:'text',extraMassGrams:'mass',closurePresence:'yesno',closureType:'closure',closureName:closureNames,closureMassGrams:'mass'};
 export function normalize868Details(input,{kind,type,group}={}){
  if(!input||typeof input!=='object'||Array.isArray(input))return null;
@@ -31,6 +31,7 @@ export function normalize868Details(input,{kind,type,group}={}){
    rule==='mass'&&!/^\d{1,12}(?:[.,]\d{1,9})?$/.test(value))return null;
   out[key]=rule==='mass'?value.replace(',','.'):value;
  }
+ if(kind==='product'&&['production','packaging'].includes(type))delete out.tnName;
  if(kind==='packaging'){
   if(out.extraPresence!=='yes')for(const k of ['extraElements','extraMaterial','extraMassGrams'])delete out[k];
   if(out.closurePresence!=='yes')for(const k of ['closureType','closureName','closureMassGrams'])delete out[k];

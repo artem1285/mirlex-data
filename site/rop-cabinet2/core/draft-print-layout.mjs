@@ -2,6 +2,7 @@
 // checked against RPN consolidated edition 30.05.2026. This is a draft print
 // layout, not a certification of exact typography or official submission format.
 const bands=Object.freeze({
+ PP868_APP4:{1:[12,22]},PP868_APP5:{1:[9]},
  PP741_APP1:{1:[14,30,34],2:[15]},PP741_APP2:{1:[8],2:[10]},
  PP742_APP1:{1:[15,20],2:[14,23,28],3:[16,21]},PP742_APP2:{1:[9,19,28,33],2:[14,23,28]},
  PP1990_APP1:{1:[11],2:[13,16],3:[12]},PP1990_APP2:{1:[12],2:[14]},PP1990_APP3:{1:[15,32],2:[14,27]},
