@@ -2462,3 +2462,46 @@ test('Manual 29.12 item 1.9 compact supply primary document at four widths',{tim
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #10/#12: significant precision retained; concise supply totals
+// distinguish all active supplies from the calculation cut-off.
+test('Manual 29.12 item 1.10 exact mass display and supply totals at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,state}=await open(browser,'ООО Масса и показатели',profiles.mixed);
+  const api=(path,data)=>page.evaluate(async({path,data})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+   return {status:r.status,body:await r.json()};
+  },{path,data});
+  for(const [name,mass] of [['Одеяло целая масса','20.000000000'],['Одеяло точная масса','0.123456789']]){
+   const r=await api('nomenclature',{type:'production',name,code:'13.92.11.110',unitMassKg:mass,version:0});
+   assert.equal(r.status,201,JSON.stringify(r.body));
+  }
+  const fixture={type:'production',name:blanket,code:'13.92.11.110',reference:'Поставка',quantity:'20',version:(await state()).state.version,date:'2026-03-01'};
+  assert.equal((await api('operation',fixture)).status,200);
+  assert.equal((await api('operation',{...fixture,reference:'План',quantity:'40',date:'2026-12-31',version:(await state()).state.version})).status,200);
+  const baseline=await state();
+  const whole=baseline.nomenclature.find(item=>item.name==='Одеяло целая масса'),precise=baseline.nomenclature.find(item=>item.name==='Одеяло точная масса');
+  await page.reload();await tab('Поставки');
+  await button('＋ Добавить операцию').click();
+  const reuse=area.locator('select[name=nomenclatureId]'),hint=area.locator('.mx-reuse-hint'),overview=area.locator('.mx-supply-overview');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   await reuse.selectOption(whole.id);
+   await hint.getByText('Масса единицы: 20 кг. Укажите количество или фактическую массу.',{exact:true}).waitFor();
+   await reuse.selectOption(precise.id);
+   await hint.getByText('Масса единицы: 0,123456789 кг. Укажите количество или фактическую массу.',{exact:true}).waitFor();
+   await overview.getByText('60 кг',{exact:true}).waitFor();
+   assert.equal(await overview.locator(':scope > .mx-card').count(),3);
+   assert.ok(await overview.getByText(/включая запланированные/).isVisible());
+   const breakdown=overview.locator('.mx-supply-stat-details').first();
+   if(await breakdown.getAttribute('open')===null)await breakdown.locator(':scope > summary').click();
+   await breakdown.getByText(/Из них запланировано: 40 кг/).waitFor();
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': no insignificant zeros and exact 9 decimals, 60 kg total with 40 planned disclosed');
+  }
+  assert.deepEqual((await state()).nomenclature,baseline.nomenclature);
+  assert.deepEqual((await state()).state.operations,baseline.state.operations);
+  await page.close();
+ }finally{await browser.close();}
+});

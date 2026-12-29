@@ -1375,3 +1375,11 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 @media(max-width:600px){
  #mirlex-cabinet2 .mx-supply-primary :is(.mx-supply-primary-grid,.mx-supply-document-controls){grid-template-columns:minmax(0,1fr)}
 }
+#mirlex-cabinet2 .mx-supply-overview > .mx-supply-overview-note{grid-column:1/-1;color:#59635e;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-supply-stat-details{margin:.25rem 0 0;padding:0;border:0;text-align:start}
+#mirlex-cabinet2 .mx-supply-stat-details > summary{font-size:13px;font-weight:400;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-supply-stat-details > small{display:block;color:#59635e;overflow-wrap:anywhere}
+@media(min-width:700px){
+ #mirlex-cabinet2 .mx-supply-overview{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #mirlex-cabinet2 .mx-supply-overview > .mx-supply-total{grid-column:auto}
+}

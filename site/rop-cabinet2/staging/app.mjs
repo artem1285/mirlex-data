@@ -647,6 +647,8 @@ function actDocuments(){
 
 const numbers=new Intl.NumberFormat('ru-RU');
 const kg=value=>numbers.format(Number(value))+' кг';
+// Presentation only: preserve every significant decimal digit without Number conversion.
+const exactUnitMass=value=>String(value).replace(',','.').replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1').replace('.',',');
 const rub=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:0});
 const paymentRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:2});
 function exactPaymentRubles(amount){
@@ -3587,7 +3589,7 @@ function operationEditor(entry,allowed,cancel){
   if(calculatedQuantity&&quantityInput.value===calculatedQuantity)quantityInput.value='';calculatedQuantity='';
   reusedItem=item;unitsInput.value='';units.hidden=!item?.unitMassKg;unitsInput.disabled=units.hidden;massHint.textContent='';packageHint.replaceChildren();
   if(!item)return;
-  if(item.unitMassKg)massHint.textContent='Масса единицы: '+item.unitMassKg+' кг. Укажите количество или фактическую массу.';
+  if(item.unitMassKg)massHint.textContent='Масса единицы: '+exactUnitMass(item.unitMassKg)+' кг. Укажите количество или фактическую массу.';
   if(item.details?.packaging?.length){
    packageHint.append(node('p','Упаковка: '+item.details.packaging.map(row=>row.materialName+' · '+row.referenceMarking).join('; ')),button('Открыть учёт упаковки',()=>{panel.open=true;if(draftPackaging&&!draftPackaging.panel.hidden)draftPackaging.panel.open=true;panel.scrollIntoView({block:'nearest'});}));
    if(draftPackaging)for(const row of item.details.packaging)packageHint.append(button('Добавить упаковку: '+row.materialName,async()=>{
@@ -3718,12 +3720,13 @@ function specializedOverview(scope,operations){
    card('Масса упаковки',unknown&&!materials.length?'Не указана':kg(sum(materials))));
   overview.classList.add('mx-supply-overview');
   const planned=active.filter(isPlannedSupply);
-  if(planned.length){
-   const goods=planned.filter(op=>!packaging(op)),packs=planned.filter(packaging);
-   if(goods.length)overview.children[1].append(node('small','Из них запланировано: '+kg(sum(goods))+'.'));
-   if(packs.length)overview.children[2].append(node('small','Из них запланировано: '+kg(sum(packs))+'.'));
-  }
-  if(unknown)overview.lastElementChild.append(node('small','По части операций сведения об упаковке отсутствуют.'));
+  const goods=planned.filter(op=>!packaging(op)),packs=planned.filter(packaging);
+  const details=(target,lines)=>{if(lines.length)target.append(styled('details','mx-supply-stat-details',null,node('summary','Подробности'),...lines.map(line=>node('small',line))));};
+  details(overview.children[1],goods.length?['Из них запланировано: '+kg(sum(goods))+'.']:[]);
+  if(unknown)overview.children[2].append(node('small','Есть операции без сведений об упаковке.'));
+  details(overview.children[2],[...(packs.length?['Из них запланировано: '+kg(sum(packs))+'.']:[]),
+   ...(unknown?['Масса упаковки учитывает только указанные сведения. Неуказанная масса не считается нулевой.']:[])]);
+  overview.append(styled('small','mx-supply-overview-note','Все активные поставки за выбранный год, включая запланированные. Обзор отражает текущий учёт для расчёта.'));
   return overview;
  }
  if(scope==='payment'){
