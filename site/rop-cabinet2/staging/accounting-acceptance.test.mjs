@@ -3013,3 +3013,28 @@ test('Manual 29.12 item 2.7 ROP filing date editor accepts next calendar year',{
   await app.page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.8a organization signer fields persist separately at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const app=await open(browser,'ООО Подписант',profiles.mixed);
+  await app.go('organization');
+  for(const width of [320,390,777,1366]){
+   await app.page.setViewportSize({width,height:844});
+   const signer=app.area.locator('input[name=signerName]'),authority=app.area.locator('input[name=signerAuthority]');
+   await signer.fill('Иванов Иван Иванович');await authority.fill('Доверенность № 7 от 01.12.2026');
+   assert.ok(await signer.isVisible());assert.ok(await authority.isVisible());
+   assert.ok(await app.page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': separate optional signer and authority inputs');
+  }
+  await app.area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
+  const saved=await app.state();
+  assert.equal(saved.profile.signerName,'Иванов Иван Иванович');
+  assert.equal(saved.profile.signerAuthority,'Доверенность № 7 от 01.12.2026');
+  assert.equal(saved.profile.preparerName,'Эколог');
+  await app.page.reload();await app.go('organization');
+  assert.equal(await app.area.locator('input[name=signerName]').inputValue(),'Иванов Иван Иванович');
+  assert.equal(await app.area.locator('input[name=signerAuthority]').inputValue(),'Доверенность № 7 от 01.12.2026');
+  await app.page.close();
+ }finally{await browser.close();}
+});

@@ -416,3 +416,20 @@ test('Manual 29.12 item 2.4 statutory annual fee mass rounding preserves analyti
  assert.equal(cell(massReport,1,'requiredKg'),'0.5');
  assert.equal(draft.canFileWithAuthority,false);
 });
+
+test('Manual 29.12 item 2.8a profile signer fills draft but never certifies signature',async()=>{
+ const {buildDraftRevision}=await import('./draft-revisions.mjs');
+ const {exportPreparedReport}=await import('./prepared-report-export.mjs');
+ const draft=build741Draft({...scope,organization:{...organization,signerName:'Иванов Иван Иванович',signerAuthority:'Доверенность № 7'},rows:[row]});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.equal(draft.organization.signerName,'Иванов Иван Иванович');
+ assert.equal(draft.organization.signerAuthority,'Доверенность № 7');
+ assert.equal(draft.signatory,undefined);
+ assert.equal(draft.canFileWithAuthority,false);
+ const sourceIds=['invoice-1'],prepared={status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:draft.formId,sourceIds,draft,officialReportAllowed:false,canFileWithAuthority:false};
+ const revision={...buildDraftRevision({organizationId:'org',year:2026,reportId:draft.formId,sourceIds,body:prepared}),persisted:true};
+ const report=exportPreparedReport({prepared,revision,format:'html'});
+ assert.equal(report.status,'STAGING_EXPORT_PACKAGE',report.reason);
+ assert.match(report.content,/Иванов Иван Иванович/);
+ assert.equal(report.canFileWithAuthority,false);
+});

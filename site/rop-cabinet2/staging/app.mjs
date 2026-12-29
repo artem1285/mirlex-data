@@ -224,11 +224,11 @@ function organizationFormValidation(form){
   if(['inn','ogrn','okpo','okato','oktmo','okved','phone'].includes(key))input.inputMode=key==='okved'?'decimal':key==='phone'?'tel':'numeric';
   if(key==='kpp'){input.inputMode='text';input.autocapitalize='characters';}
   input.after(message);
-  const hints={registrationDocument:'Укажите реквизиты листа записи ЕГРЮЛ / ЕГРИП либо ранее выданного свидетельства о государственной регистрации. Используется при формировании отчётности по РОП.',preparerPosition:'Должность лица, которое заполняет отчётность по РОП. Например, инженер-эколог.'};
+  const hints={registrationDocument:'Укажите реквизиты листа записи ЕГРЮЛ / ЕГРИП либо ранее выданного свидетельства о государственной регистрации. Используется при формировании отчётности по РОП.',preparerPosition:'Должность лица, которое заполняет отчётность по РОП. Например, инженер-эколог.',signerName:'Лицо, уполномоченное представлять отчётность. Может отличаться от составителя.',signerAuthority:'Устав, доверенность или иной документ; укажите реквизиты. Сведения не заменяют подтверждение полномочий.'};
   if(hints[key]){
    const hint=styled('small','mx-requisite-hint',hints[key]);
    hint.id='organization-hint-'+key;
-   input.placeholder=key==='registrationDocument'?'Лист записи ЕГРЮЛ от ДД.ММ.ГГГГ':'Например, инженер-эколог';
+   input.placeholder=key==='registrationDocument'?'Лист записи ЕГРЮЛ от ДД.ММ.ГГГГ':key==='preparerPosition'?'Например, инженер-эколог':key==='signerName'?'Фамилия, имя, отчество':'Документ и реквизиты';
    input.after(hint);
    input.setAttribute('aria-describedby',hint.id+' '+message.id);
   }
@@ -733,7 +733,7 @@ function removeOrganizationControl(profile){
 function organization({profile}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
  const extra=isWorking()?[['shortName','Сокращённое наименование'],['legalForm','Организационно-правовая форма'],['registrationDocument','Документ о внесении записи в ЕГРЮЛ / ЕГРИП'],
-  ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['email','Электронная почта'],['preparerPosition','Должность ответственного за отчётность']]
+  ['okved','ОКВЭД'],['okpo','ОКПО'],['okato','ОКАТО'],['oktmo','ОКТМО'],['phone','Телефон'],['email','Электронная почта'],['preparerPosition','Должность ответственного за отчётность'],['signerName','Подписант отчётности'],['signerAuthority','Основание полномочий подписанта']]
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
  return [

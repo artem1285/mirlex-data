@@ -78,7 +78,7 @@ const profileFields={
  inn:/^(?:[0-9]{10}|[0-9]{12})$/,kpp:/^(?:[0-9]{9})?$/,ogrn:/^(?:[0-9]{13}|[0-9]{15})$/,
  legalForm:/^.{1,60}$/u,registrationDocument:/^.{1,150}$/u,okved:/^[0-9.]{2,12}$/,
  okpo:/^(?:[0-9]{8}|[0-9]{10})$/,okato:/^[0-9]{8,11}$/,oktmo:/^(?:[0-9]{8}|[0-9]{11})$/,phone:/^[+0-9 ()-]{5,30}$/,preparerPosition:/^.{1,150}$/u,
- email:/^.{1,150}$/u,address:/^.{1,250}$/u,preparerName:/^.{1,150}$/u
+ email:/^.{1,150}$/u,address:/^.{1,250}$/u,preparerName:/^.{1,150}$/u,signerName:/^.{0,150}$/u,signerAuthority:/^.{0,250}$/u
 };
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const dateValue=value=>{

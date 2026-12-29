@@ -30,7 +30,9 @@ export const organizationFields={
  oktmo:{label:'ОКТМО',max:11,chars:/[^0-9]/g},
  email:{label:'Электронная почта',max:150},
  phone:{label:'Телефон',max:30,chars:/[^+0-9 ()-]/g},
- preparerPosition:{label:'Должность составителя',max:150}
+ preparerPosition:{label:'Должность составителя',max:150},
+ signerName:{label:'Подписант отчётности',max:150,chars:/[^\p{L}\p{M} .’'\-]/gu},
+ signerAuthority:{label:'Основание полномочий подписанта',max:250}
 };
 const patterns={
  email:[/^[^\s@,;]+@[^\s@,;.]+(?:\.[^\s@,;.]+)+$/u,'Введите адрес электронной почты, например office@example.org.'],
@@ -67,7 +69,7 @@ export function organizationErrors(profile,{draft=false}={}){
     'Проверьте ОГРН. Нужны 13 цифр, первая 1 или 5 и верная контрольная цифра.';
   if(key==='okpo'&&!(ip?/^\d{10}$/:/^\d{8}$/).test(value))errors[key]=ip?'Введите 10 цифр ОКПО ИП.':'Введите 8 цифр ОКПО организации.';
   if(key==='phone'&&!/^\d{7,15}$/.test(value.replace(/[^0-9]/g,'')))errors[key]=patterns.phone[1];
-  if(key==='preparerName'&&(!/\p{L}/u.test(value)||value.replace(field.chars,'')!==value))
+  if(['preparerName','signerName'].includes(key)&&(!/\p{L}/u.test(value)||value.replace(field.chars,'')!==value))
    errors[key]='Введите имя буквами. Допустимы пробел, дефис, точка и апостроф.';
  }
  return errors;

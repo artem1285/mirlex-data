@@ -71,7 +71,7 @@ function sheets(d,revision){
    ...(layout?[[layout.attachmentsCaption]]:[]),
    ['№ п/п','Наименование прилагаемого документа'],
    ...d.attachments.map((attachment,index)=>[String(index+1),attachment.name]),
-   ['Должностное лицо, ответственное за представление отчётности',d.signatory?.name??''],
+   ['Должностное лицо, ответственное за представление отчётности',d.signatory?.name??d.organization?.signerName??''],
    ['Дата',d.signatory?.date??'']
   ]});
   result.push({name:'Сноски',rows:[[warning],...Object.entries(d.footnotes).map(([number,note])=>['<'+number+'>',note])]});

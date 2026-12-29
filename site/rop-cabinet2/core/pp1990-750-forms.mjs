@@ -106,7 +106,7 @@ function reportBody(draft){
    '<h3>К настоящей отчетности прилагаются следующие документы &lt;'+(mass?38:28)+'&gt;</h3><table><thead><tr><th>№ п/п</th><th>Наименование прилагаемого документа</th></tr></thead><tbody>'+
    draft.attachments.map((d,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(d.name)+'</td></tr>').join('')+'</tbody></table>'+
    '<p>Полноту и достоверность сведений, представленных в документе и прилагаемых к нему документах, подтверждаю.</p>'+
-   paragraph('Должностное лицо, ответственное за представление отчетности (Ф.И.О.)',draft.signatory?.name)+
+   paragraph('Должностное лицо, ответственное за представление отчетности (Ф.И.О.)',draft.signatory?.name??draft.organization?.signerName)+
    paragraph('Дата',draft.signatory?.date)+reportFootnotes(draft);
  }
  const app1=draft.formId==='PP1990_APP1',app3=draft.formId==='PP1990_APP3';
@@ -127,7 +127,7 @@ function reportBody(draft){
   '<h3>К настоящему расчету прилагаются следующие документы</h3><table><thead><tr><th>№ п/п</th><th>Наименование прилагаемого документа</th></tr></thead><tbody>'+
   draft.attachments.map((d,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(d.name)+'</td></tr>').join('')+'</tbody></table>'+
   '<p>Полноту и достоверность сведений, представленных в документе и прилагаемых к нему документах, подтверждаю.</p>'+
-  paragraph('Должностное лицо, ответственное за представление расчета (Ф.И.О.)',draft.signatory?.name)+
+  paragraph('Должностное лицо, ответственное за представление расчета (Ф.И.О.)',draft.signatory?.name??draft.organization?.signerName)+
   paragraph('Дата',draft.signatory?.date)+reportFootnotes(draft);
 }
 
