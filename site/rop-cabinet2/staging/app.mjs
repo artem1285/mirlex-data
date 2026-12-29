@@ -4709,7 +4709,9 @@ function accounting({record,calculation,supplyImport}){
 }
 function workingSettlement({record,calculation:c,totals,calculationHistory=[],calculationDigest},amount){
  if(calcSection==='Нормативная база')calcSection='Утилизация';
- const valid=c.feeKopecks!=null&&c.positions?.length>0&&!c.issues?.length&&!c.evidenceWarning&&!c.moneyRoundingReviewRequired;
+ const calculable=c.feeKopecks!=null&&c.positions?.length>0&&!c.issues?.length&&!c.evidenceWarning;
+ const valid=calculable&&!c.moneyRoundingReviewRequired;
+ const preliminary=calculable&&c.moneyRoundingReviewRequired;
  const hasMass=c.feeKopecks!=null&&c.positions?.length>0;
  const ratio=value=>value?Number(value.numerator)/Number(value.denominator):null;
  const fraction=value=>{
@@ -4733,6 +4735,10 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
   const n=BigInt(value.numerator),d=BigInt(value.denominator);
   return fee((n*2n+d)/(2n*d));
  };
+ // Preserve the exact result in roubles when official rounding is unresolved.
+ const rawFee=value=>value==null?'—':exactRatio({numerator:value.numerator,denominator:String(BigInt(value.denominator)*100n)})+' руб.';
+ const shownFee=value=>calculable?(preliminary?rawFee(value):exactFee(value)):'—';
+ const feeLabel=label=>preliminary?label+' (предварительно)':label;
  const legalLink=basis=>{const anchor=link(basis.label,basis.url);anchor.target='_blank';anchor.rel='noopener noreferrer';return anchor;};
  const detail=(label,value,basis)=>styled('div','mx-calc-field'+(['Учтено утилизации','Подтверждённые платежи'].includes(label)?' mx-calc-credit':''),null,node('small',label),node('strong',value),
   ...(basis?[node('small',null,legalLink(basis))]:[]));
@@ -4747,7 +4753,7 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  const content=[head,node('p','Расчёт по сохранённым операциям РОП-Учёта. Данные на '+c.asOf.split('-').reverse().join('.')+'.'),
   pills('Подразделы расчёта',['Утилизация','Экосбор'],calcSection,value=>{calcSection=value;})];
  content[2].classList.add('mx-calc-tabs');
- if(c.moneyRoundingReviewRequired)content.push(node('p','Округление суммы требует проверки перед выпуском формы.'));
+ if(c.moneyRoundingReviewRequired)content.push(node('p','Суммы показаны предварительно, без округления до копеек. Правило округления требует проверки перед выпуском формы.'));
  const messages={
   VERIFIED_JOURNAL_EVIDENCE_OUTDATED:'Подтверждение относится к прежней версии операции. В расчёте оно не учтено.',
   VERIFIED_JOURNAL_EVIDENCE_AMBIGUOUS:'В учёте несколько активных подтверждений. Уточните применимую версию.',
@@ -4881,8 +4887,8 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
    detail('Базовая ставка',numbers.format(p.baseRubPerTonne)+' руб./т',p.rateBasis),
    detail(p.coefficient>1?'Повышающий коэффициент':'Коэффициент',exactRatio(p.coefficient),p.coefficientBasis),
    detail('Ставка экологического сбора',exactRatio({numerator:String(BigInt(p.baseRubPerTonne)*fraction(p.coefficient).numerator),denominator:String(fraction(p.coefficient).denominator)})+' руб./т'),
-   detail('Начислено экосбора',valid?exactFee(p.accrued):'—'),
-   ...(p.deduction?[detail('Вычет расходов на гарантию или поручительство',valid?exactFee(p.deduction):'—'),detail('После вычета',valid?exactFee(p.feeAfterDeduction):'—')]:[])),
+   detail(feeLabel('Начислено экосбора'),shownFee(p.accrued)),
+   ...(p.deduction?[detail(feeLabel('Вычет расходов на гарантию или поручительство'),shownFee(p.deduction)),detail(feeLabel('После вычета'),shownFee(p.feeAfterDeduction))]:[])),
    collapsible('mx-calc-expand',node('span','Основание ставки и коэффициента'),
     node('p','Коэффициент учитывает сложность извлечения отходов, возможность их утилизации, изменение свойств материалов и востребованность вторичного сырья.'),
     ...(p.coefficientRule?[detail('Основание коэффициента для группы № 5',p.coefficientRule.explanation,p.coefficientRule)]:[]),
@@ -4893,7 +4899,7 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  const groupCard=rows=>{
   const p=rows[0],norms=[...new Set(rows.map(r=>r.normPercent))],sourceIds=ids(rows),proof=evidence(rows);
   const title=styled('div','mx-calc-position-title',null,node('span','Группа № '+p.group),node('span',p.groupName),
-   eco?detail('Начислено экосбора',valid?exactFee(accrued(rows)):'—'):
+   eco?detail(feeLabel('Начислено экосбора'),shownFee(accrued(rows))):
     node('small','Норматив утилизации — '+norms.join(' / ')+' %'),
    ...(!eco?[node('small','Осталось: '+mass(total(rows,'remainingKg')))]:[]));
   const result=collapsible('mx-card mx-calc-position',title);
@@ -4927,7 +4933,7 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
    const required=total(rows,'requiredKg'),credited=total(rows,'creditedKg'),remaining=total(rows,'remainingKg');
    const shown=value=>hasMass?mass(value):'—';
    const section=collapsible('mx-card mx-calc-category',styled('div','mx-calc-summary',null,
-    node('strong',label),detail(eco?'Начислено экосбора':'Осталось утилизировать',eco?(valid?exactFee(accrued(rows)):'—'):shown(remaining)),
+    node('strong',label),detail(eco?feeLabel('Начислено экосбора'):'Осталось утилизировать',eco?shownFee(accrued(rows)):shown(remaining)),
     ...(eco?[node('small','Групп РОП: '+groups(rows).length)]:hasMass?[bar('Выполнено',ratio(credited),ratio(required))]:[])));
    if(!eco)section.append(grossField(rows,'grossKg','Общая масса','Журнал'),grossField(rows,'exportKg','Вывезено из России','Экспорт'),
     collapsible('mx-calc-expand',detail('Масса для расчёта РОП',shown(total(rows,'normBaseKg'))),node('small','Масса для норматива из действующего расчёта с учётом подтверждённых исключений.')));
@@ -4944,7 +4950,7 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
    const pending=payments.filter(op=>!approved.has(op.id));
    const confirmedRows=payments.filter(op=>approved.has(op.id));
    const balanceValue=valid&&balance?.status==='RECONCILED'?fee(balance.remainingKopecks):'—';
-   const gross=valid?exactFee(accrued(positions)):'—';
+   const gross=shownFee(accrued(positions));
    const covered=valid&&balance?.status==='RECONCILED'?BigInt(c.feeKopecks)-BigInt(balance.remainingKopecks):null;
    const overpayment=balance?.status==='RECONCILED'?sum(balance.forms,item=>item.overpayment):null;
    const paymentCard=collapsible('mx-card mx-calc-category mx-calc-payment',styled('div','mx-calc-summary',null,node('strong','Расчёты по экологическому сбору'),
@@ -4952,8 +4958,8 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
     detail('Остаток по сопоставленным платежам',balanceValue),
     ...(pending.length?[node('small','Сумма по данным учёта показана отдельно. Проверенный остаток учитывает платежи, сопоставленные с источниками.')]:[]),
     ...(covered!=null?[bar('Оплачено по формам',Number(covered),Number(c.feeKopecks))]:[])),
-    ...kinds.map(([label,rows])=>styled('div','mx-calc-payment-line mx-line',null,node('span',label),node('strong',valid?exactFee(accrued(rows)):'—'))),
-    fields(detail('Всего начислено',gross),detail('Экосбор к уплате до сверки платежей',valid?fee(c.feeKopecks):'—')),
+    ...kinds.map(([label,rows])=>styled('div','mx-calc-payment-line mx-line',null,node('span',label),node('strong',shownFee(accrued(rows))))),
+    fields(detail(feeLabel('Всего начислено'),gross),detail(feeLabel('Экосбор к уплате до сверки платежей'),valid?fee(c.feeKopecks):preliminary?rawFee(sum(c.settlementForms??[],f=>f.exactPayableKopecks)):'—')),
     collapsible('mx-calc-expand',detail('Подтверждённые платежи',confirmed==null?'—':fee(confirmed)),
      ...confirmedRows.map(op=>source('РОП-Учёт → Журнал · Платежи',[op.id],[node('strong',op.reference),node('small',op.date.split('-').reverse().join('.')+' · Отчётный период: '+current.year),node('strong',fee(paymentKopecks(op.quantity)))]))),
     collapsible('mx-calc-expand',detail('Платежи без сверки с источником',fee(pending.reduce((value,op)=>value+paymentKopecks(op.quantity),0n))),
@@ -4968,8 +4974,8 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
   for(const f of c.settlementForms){
    const b=balance?.forms?.find(item=>item.formId===f.id);
    totalsDetails.append(styled('section','mx-calc-form',null,node('h4',route(f.id)+' · приложение '+f.id.match(/APP(\d+)/)?.[1]+', таблица '+f.id.at(-1)),
-    styled('div','mx-calc-fields',null,detail('Начислено',fee(f.grossKopecks)),detail('Зачтено по форме',fee(f.offsetKopecks)),
-     detail('К уплате',fee(f.payableKopecks)),...(b?[detail('Подтверждённые платежи',fee(b.paidKopecks)),detail('Остаток к уплате',exactFee(b.remaining)),
+    styled('div','mx-calc-fields',null,detail(feeLabel('Начислено'),preliminary?rawFee(f.exactGrossKopecks):fee(f.grossKopecks)),detail('Зачтено по форме',fee(f.offsetKopecks)),
+     detail(feeLabel('К уплате'),preliminary?rawFee(f.exactPayableKopecks):fee(f.payableKopecks)),...(b?[detail('Подтверждённые платежи',fee(b.paidKopecks)),detail('Остаток к уплате',exactFee(b.remaining)),
       ...(b.overpayment.numerator!=='0'?[detail('Переплата',exactFee(b.overpayment))]:[])]:[]))));
   }
   totalsDetails.append(node('p','Платежи, внесённые в журнал: '+paymentRubles.format(Number(totals.payment??0))));

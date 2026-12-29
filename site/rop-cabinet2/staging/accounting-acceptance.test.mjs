@@ -2672,3 +2672,43 @@ test('Manual 29.12 item 1.14 bulk journal archival and restoration',{timeout:900
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #24: a sub-kopeck exact fee must not vanish from preview.
+test('Manual 29.12 item 1.15 exact group 10 preliminary fee',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,go,state}=await open(browser,'ООО Мониторы',profiles.mixed);
+  const saved=await page.evaluate(async data=>(await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)})).status,
+   {type:'production',date:'2026-03-01',name:'Мониторы, подключаемые к компьютеру',code:'26.20.17.110',reference:'УПД-10',quantity:'20',packagingStatus:'none',version:(await state()).state.version});
+  assert.equal(saved,200);
+  const baseline=(await state()).calculation;
+  t.diagnostic(JSON.stringify({issues:baseline.issues,fee:baseline.feeKopecks,rounding:baseline.moneyRoundingReviewRequired,positions:baseline.positions,warning:baseline.reportWarning}));
+  assert.equal(baseline.issues.length,0);
+  assert.equal(baseline.positions.length,1);
+  const p=baseline.positions[0];
+  assert.equal(p.group,10);assert.equal(p.normPercent,35);assert.equal(p.baseRubPerTonne,32874);assert.equal(p.coefficient,1);
+  assert.deepEqual(p.remainingKg,{numerator:'7',denominator:'1'});
+  assert.equal(BigInt(p.accrued.numerator)*5n,115059n*BigInt(p.accrued.denominator));
+  assert.equal(baseline.moneyRoundingReviewRequired,true);
+  await page.reload();await go('calculation');
+  await area.getByRole('button',{name:'Экосбор',exact:true}).click();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   const goods=area.locator('.mx-calc-totals > .mx-calc-category').first();
+   await goods.locator(':scope > summary').getByText('230,118 руб.',{exact:true}).waitFor();
+   await goods.locator(':scope > summary').click();
+   const group=goods.locator('.mx-calc-position');
+   await group.locator(':scope > summary').getByText('230,118 руб.',{exact:true}).waitFor();
+   await group.locator(':scope > summary').click();
+   await group.getByText(/32[\s\u00a0\u202f]+874 руб\.\/т/).first().waitFor();
+   await group.getByText('7 кг',{exact:true}).first().waitFor();
+   assert.ok(await area.getByText(/предварительно.*округлен/i).first().isVisible());
+   assert.equal(await area.getByRole('button',{name:'Сохранить версию',exact:true}).count(),0);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   await group.locator(':scope > summary').click();await goods.locator(':scope > summary').click();
+   t.diagnostic('Width '+width+': exact preliminary fee 230.118 RUB, final release still guarded');
+  }
+  assert.deepEqual((await state()).calculation,baseline);
+  await page.close();
+ }finally{await browser.close();}
+});
