@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcile1991DecisionVersions as run} from './pp1991-decision-versions.mjs';
+const d=(extra={})=>({organizationId:'o',year:2026,procedure:'ROP_SECONDARY',revisionId:'r1',decisionId:'d1',state:'CONFIRMED',grams:'100',evidenceVerified:true,...extra});
+const args=(extra={})=>({organizationId:'o',year:2026,procedure:'ROP_SECONDARY',selectedRevision:'r1',decisions:[d()],...extra});
+test('confirmed snapshot is staging, never official',()=>{const r=run(args());assert.equal(r.status,'STAGING');assert.equal(r.confirmedGrams,'100');assert.equal(r.officialConfirmation,false)});
+test('submitted revision cannot be credited',()=>assert.equal(run(args({decisions:[d({state:'SUBMITTED'})]})).reason,'NOT_CONFIRMED'));
+test('rejected revision cannot be credited',()=>assert.equal(run(args({decisions:[d({state:'REJECTED'})]})).reason,'NOT_CONFIRMED'));
+test('foreign organization blocked',()=>assert.equal(run(args({decisions:[d({organizationId:'x'})]})).reason,'INVALID_DECISION'));
+test('wrong procedure blocked',()=>assert.equal(run(args({decisions:[d({procedure:'MANDATORY_SHARE'})]})).reason,'INVALID_DECISION'));
+test('unverified decision blocked',()=>assert.equal(run(args({decisions:[d({evidenceVerified:false})]})).reason,'INVALID_DECISION'));
+test('duplicate decision blocked',()=>assert.equal(run(args({decisions:[d(),d()]})).reason,'DUPLICATE_DECISION'));
+test('ambiguous revision blocked',()=>assert.equal(run(args({decisions:[d(),d({decisionId:'d2'})]})).reason,'AMBIGUOUS_REVISION'));
+test('multiple confirmed revisions blocked',()=>assert.equal(run(args({decisions:[d(),d({revisionId:'r2',decisionId:'d2'})]})).reason,'MULTIPLE_ACTIVE_CONFIRMATIONS'));
+test('missing revision blocked',()=>assert.equal(run(args({selectedRevision:'r9'})).reason,'REVISION_NOT_FOUND'));
+test('24-digit mass stays exact',()=>assert.equal(run(args({decisions:[d({grams:'999999999999999999999999'})]})).confirmedGrams,'999999999999999999999999'));
+test('share procedure kept separate',()=>assert.equal(run(args({procedure:'MANDATORY_SHARE',decisions:[d({procedure:'MANDATORY_SHARE'})]})).status,'STAGING'));

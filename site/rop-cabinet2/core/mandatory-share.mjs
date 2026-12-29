@@ -1,4 +1,5 @@
 // Staging only. Prefix search returns candidates, not classification. Trusted scope and date verification required.
+export const shareCandidates=(data,okpd2)=>typeof okpd2==='string'&&/^\d{2}\.\d{1,2}(?:\.\d{1,2}(?:\.\d{3})?)?$/.test(okpd2)?data.rows.filter(r=>r.codes.some(c=>okpd2.replaceAll('.','').startsWith(c.replaceAll('.','')))):[];
 export function assessShare(data,input){
  const bad=reason=>({status:"BLOCKED",reason});
  const {okpd2,positionId,scopeVerified,dateApplicabilityVerified,foodConsumerPackaging,availableWithin100km,naturalMineralRoadDistanceOver30km,totalGrams,eligibleGrams,shareBasisVerified}=input;

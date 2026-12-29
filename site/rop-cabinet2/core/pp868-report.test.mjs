@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build868Draft,PP868_TABLES} from './pp868-report.mjs';
+import {prepareProtectedReport} from './protected-report-preparation.mjs';
+const organizationId='org',year=2026,organization={id:organizationId,type:'legal',name:'Учебный импорт',signerName:'Подписант',signerAuthority:'Устав'};
+const op={id:'import1',type:'eaeu',code:'6301209000',name:'Одеяла (кроме электрических одеял)',date:'2026-03-01',quantity:'1000',reference:'УПД'};
+const pack={group:33,materialName:'Полиэтилентерефталат бесцветный',referenceMarking:'PET/1',actualMarking:'PET 01',unitMassKg:'0.012345678',pp868:{packPurpose:'2',packType:'14',packCharacteristics:'1',bodyMassGrams:'10.123456789',extraPresence:'no',closurePresence:'yes',closureType:'11',closureName:'2',closureMassGrams:'2.222221211',tnved:'3923300000',tnName:'Бутыли',packOkpd:'22.22.14.130',packOkpdName:'Бутылки'}};
+const nom={id:'nom1',version:2,type:op.type,code:op.code,name:op.name,unitMassKg:'0.123456789',details:{pp868:{trademark:'Учебный знак',standard:'ГОСТ 123',tnName:'Одеяла'},packaging:[pack]}};
+const child={id:'pack1',type:'eaeu',date:op.date,quantity:'100',reference:op.reference,name:pack.materialName,code:'',packagingMark:pack.referenceMarking,packagingGroup:33,packagingParentId:op.id,actualMarking:pack.actualMarking};
+const options={organizationId,year,organization,operations:[op,child,{...op,id:'future',date:'2026-12-31'},{...op,id:'archive',archived:true}],nomenclature:[nom],asOf:'2026-12-29',serverEvidenceVerified:true};
+const cells=row=>Object.fromEntries(row.cells.map(c=>[c.key,c.value]));
+test('Manual 29.12 item 2.9 PP868 22 and 9 columns use exact unit weights, not lot masses',async()=>{
+ assert.deepEqual(Object.values(PP868_TABLES).map(t=>t.columns.length),[22,9]);
+ const a=build868Draft({...options,appendix:4});assert.equal(a.status,'STAGING_REPORT_DRAFT',a.reason);
+ const w=cells(a.tables[0].rows[0]);assert.equal(w.totalMassGrams,'12.345678');assert.equal(w.bodyMassGrams,'10.123456789');assert.equal(w.extraMassGrams,'0');assert.equal(w.closureMassGrams,'2.222221211');assert.equal(w.materialCode,'01');assert.equal(a.issues.length,0);
+ assert.deepEqual(a.sourceIds,['import1','pack1']);
+ const b=build868Draft({...options,appendix:5});assert.equal(b.status,'STAGING_REPORT_DRAFT',b.reason);
+ const v=cells(b.tables[0].rows[0]);assert.equal(v.unitMassKg,'0.123456789');assert.equal(v.hasPackaging,'Да');assert.equal(v.trademark,'Учебный знак');assert.equal(v.tnName,'Одеяла');
+ const request={organizationId,year,formId:b.formId,sourceIds:b.sourceIds};
+ const result=await prepareProtectedReport({session:{authenticated:true,subjectId:'user'},request,authorize:()=>true,loadReportContext:scope=>({...scope,authenticated:true,serverEvidenceVerified:true,input:options})});
+ assert.equal(result.status,'STAGING_PREPARED_REPORT',result.reason);assert.equal(result.canFileWithAuthority,false);
+ const missing=build868Draft({...options,appendix:4,nomenclature:[]});assert.equal(missing.status,'STAGING_REPORT_DRAFT');assert.equal(cells(missing.tables[0].rows[0]).totalMassGrams,null);assert.ok(missing.tables[0].rows[0].missing.includes('totalMassGrams'));
+});
+test('Manual 29.12 item 3.4 direct standalone imported packaging and factual no-package status',()=>{
+ const standalone={id:'standalone',type:'eaeu',code:'PAP/20',packagingMark:'PAP/20',packagingGroup:46,name:'Гофрированный картон',date:'2026-03-01',quantity:'100',reference:'УПД-упаковка'};
+ const position={id:'nom-pack',version:3,type:'eaeu',code:'PAP/20',name:standalone.name,unitMassKg:'0.012345678',details:{pp868Packaging:{packPurpose:'3',packType:'20',packCharacteristics:'6',bodyMassGrams:'12.345678',extraPresence:'no',closurePresence:'no',actualMarking:'PAP 20'}}};
+ const draft=build868Draft({...options,appendix:4,operations:[standalone],nomenclature:[position]});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ const w=cells(draft.tables[0].rows[0]);assert.equal(w.totalMassGrams,'12.345678');assert.equal(w.bodyMassGrams,'12.345678');assert.equal(w.materialLetter,'PAP');assert.equal(w.materialCode,'20');
+ assert.equal(draft.tables[0].rows[0].nomenclatureId,'nom-pack');
+ const other=build868Draft({...options,appendix:5,operations:[{...op,packagingStatus:'none'}]});
+ assert.equal(cells(other.tables[0].rows[0]).hasPackaging,'Нет');
+});

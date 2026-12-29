@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {validate1991ClaimBatch as check} from './pp1991-claim-batch.mjs';
+const org='org';
+const d={organizationId:org,year:2026,procedure:'ROP_SECONDARY',decisionId:'d',revisionId:'r',state:'CONFIRMED',evidenceVerified:true,grams:'100'};
+const source={organizationId:org,year:2026,sourceId:'s',lineId:'1',evidenceVerified:true,grams:'100'};
+const claim={organizationId:org,year:2026,procedure:'ROP_SECONDARY',decisionId:'d',revisionId:'r',claimId:'c',sourceId:'s',lineId:'1',evidenceVerified:true,grams:'60'};
+const input=()=>({organizationId:org,year:2026,procedure:'ROP_SECONDARY',decisions:[{...d}],selectedRevision:'r',sourceLines:[{...source}],newClaims:[{...claim}]});
+test('both capacities succeed without official approval',()=>{const x=check(input());assert.equal(x.status,'STAGING');assert.equal(x.newGrams,'60');assert.equal(x.decisionRemainingGrams,'40');assert.equal(x.publicationAllowed,false)});
+test('decision mass overclaim blocked',()=>{const x=input();x.decisions[0].grams='50';assert.deepEqual([check(x).stage,check(x).reason],['DECISION_CAPACITY','DECISION_MASS_EXCEEDED'])});
+test('physical source overclaim blocked',()=>{const x=input();x.sourceLines[0].grams='50';assert.deepEqual([check(x).stage,check(x).reason],['SOURCE_CAPACITY','SOURCE_MASS_OVERCLAIMED'])});
+test('prior other-procedure claim reduces physical capacity',()=>{const x=input();x.priorClaims=[{...claim,claimId:'prior',procedure:'MANDATORY_SHARE',decisionId:'other',revisionId:'other',grams:'50'}];assert.equal(check(x).reason,'SOURCE_MASS_OVERCLAIMED')});
+test('prior other decision in same procedure reduces source, not decision capacity',()=>{const x=input();x.priorClaims=[{...claim,claimId:'prior',decisionId:'old',revisionId:'old',grams:'40'}];assert.equal(check(x).status,'STAGING')});
+test('prior selected decision consumes both capacities',()=>{const x=input();x.priorClaims=[{...claim,claimId:'prior',grams:'40'}];assert.equal(check(x).decisionRemainingGrams,'0')});
+test('duplicate claim blocked',()=>{const x=input();x.priorClaims=[{...claim}];assert.equal(check(x).reason,'DUPLICATE_CLAIM')});
+test('unverified source blocked',()=>{const x=input();x.sourceLines[0].evidenceVerified=false;assert.equal(check(x).stage,'SOURCE_CAPACITY')});
+test('unconfirmed decision blocked',()=>{const x=input();x.decisions[0].state='SUBMITTED';assert.equal(check(x).stage,'DECISION_VERSION')});
+test('foreign organization blocked',()=>{const x=input();x.newClaims[0].organizationId='foreign';assert.equal(check(x).status,'BLOCKED')});
+test('no claims blocked',()=>{const x=input();x.newClaims=[];assert.equal(check(x).status,'BLOCKED')});
+test('exact 24-digit mass',()=>{const x=input();x.decisions[0].grams='999999999999999999999999';x.sourceLines[0].grams=x.decisions[0].grams;x.newClaims[0].grams='999999999999999999999998';assert.equal(check(x).decisionRemainingGrams,'1')});
+
+test('active prior reservation of same decision on older revision fails closed',()=>{const x=input();x.priorClaims=[{...claim,claimId:'prior',revisionId:'old',grams:'30'}];assert.deepEqual([check(x).stage,check(x).reason],['DECISION_CAPACITY','STALE_DECISION_RESERVATION'])});
+test('other decision and revision remains independent',()=>{const x=input();x.priorClaims=[{...claim,claimId:'prior',decisionId:'other',revisionId:'old',grams:'30'}];assert.equal(check(x).status,'STAGING')});

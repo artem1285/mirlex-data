@@ -3,7 +3,10 @@ export function route742({origin, eventDate, reportingYear, legacyTransitionConf
  const bad=(reason)=>({status:"BLOCKED",reason});
  if (!Number.isInteger(reportingYear)||reportingYear<2024||reportingYear>2030||typeof eventDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||Number.isNaN(Date.parse(eventDate+"T00:00:00Z"))||new Date(eventDate+"T00:00:00Z").toISOString().slice(0,10)!==eventDate) return bad("INVALID_DATE_OR_YEAR");
  if (!["production_rf","import_eaeu","import_non_eaeu"].includes(origin)) return bad("INVALID_ORIGIN");
- if (origin==="production_rf"||origin==="import_eaeu") return {status:"ROUTE",form:"PP742_APPENDIX_1",reason:"GENERAL"};
+ if (origin==="production_rf"||origin==="import_eaeu"){
+  if(Number(eventDate.slice(0,4))!==reportingYear)return bad("REPORTING_YEAR_CONFLICT");
+  return {status:"ROUTE",form:"PP742_APPENDIX_1",reason:"GENERAL"};
+ }
  if (eventDate<"2024-01-01") return bad("LEGACY_BEFORE_SCOPE");
  if (eventDate<"2028-01-01"&&experimentStatus==="applicable") return bad("PP750_SPECIAL_ROUTE_REQUIRES_VERIFICATION");
  if (eventDate<"2026-01-01") return legacyTransitionConfirmed===true&&experimentStatus==="not_applicable"&&Number(eventDate.slice(0,4))===reportingYear?{status:"ROUTE",form:"PP742_APPENDIX_1",reason:"CONFIRMED_TRANSITION"}:bad("LEGACY_TRANSITION_UNVERIFIED");

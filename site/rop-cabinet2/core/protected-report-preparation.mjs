@@ -2,6 +2,7 @@ import {feeReportEdition,annualImportReportEdition} from './pp1990-edition.mjs';
 // Block 3.8–3.9. One protected entrypoint for all report draft builders.
 // No values, verification flags or calculated amounts are accepted from the browser.
 import {pp741AccountingInput} from './pp741-accounting.mjs';
+import {build868Draft} from './pp868-report.mjs';
 import {build741Draft} from './pp741-report.mjs';
 import {pp742AccountingInput} from './pp742-accounting.mjs';
 import {route742} from './pp742-rules.mjs';
@@ -14,6 +15,7 @@ import {build1486Drafts} from './pp1486-report.mjs';
 import {build1991ProductionDraft,build1991TechnicalDraft} from './pp1991-report.mjs';
 import {buildAct762Review} from './act762-report.mjs';
 const definitions={
+ PP868_APP4:[build868Draft,{appendix:4}],PP868_APP5:[build868Draft,{appendix:5}],
  PP741_APP1:[build741Draft,{appendix:1}],PP741_APP2:[build741Draft,{appendix:2}],
  PP742_APP1:[build742Draft,{appendix:1}],PP742_APP2:[build742DraftFromImportSources,{appendix:2}],
  PP1990_APP1:[build1990App1Draft,{}],PP1990_APP2:[build1990App2Draft,{}],PP1990_APP3:[build1990App3Draft,{}],

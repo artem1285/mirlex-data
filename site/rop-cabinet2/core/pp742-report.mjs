@@ -1,3 +1,4 @@
+import pp2414 from '../../../rop-2414.json' with {type:'json'};
 import pp742Form from '../data/pp742-form.v2026-05-30.json' with {type:'json'};
 import {recyclerReportLines} from './recycler-report-lines.mjs';
 // PP742 edition 30.05.2026, section II. Indexed internal draft columns,
@@ -108,9 +109,11 @@ export function build742Draft({organizationId,year,appendix,organization,massRep
    }
    const cells=target.columns.map(c=>({number:c.number,key:c.key,value:row[c.key]??null}));
    if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return fail('INVALID_CELL',r.id);
-   target.rows.push({id:r.id,group:r.group,sourceRefs:[r.massRowId],cells,continuationRows,allocationIds});
+   const groupName=year<=2027?pp2414.groups[r.group]?.name:null;
+   target.rows.push({id:r.id,group:r.group,...(groupName?{groupTitle:'Группа № '+r.group+' \"'+groupName+'\"'}:{}),sourceRefs:[r.massRowId],cells,continuationRows,allocationIds});
   }catch(e){return fail(e.message==='FRACTIONAL_REPORT_PRECISION_REVIEW'?e.message:'INVALID_REPORT_MASS',r.id);}
  }
+ for(const table of tables){table.rows.sort((a,b)=>a.group-b.group);table.rows.forEach((row,index)=>{row.cells[0].value=String(index+1);});}
  if(signatory!=null&&(!text(signatory.name)||!/^\d{4}-\d{2}-\d{2}$/.test(signatory.date??'')||
     !Number.isFinite(Date.parse(signatory.date))||new Date(signatory.date).toISOString().slice(0,10)!==signatory.date))
   return fail('SIGNATORY_FIELDS_INVALID');

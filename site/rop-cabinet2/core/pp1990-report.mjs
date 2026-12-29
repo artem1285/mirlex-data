@@ -1,3 +1,4 @@
+import pp2414 from '../../../rop-2414.json' with {type:'json'};
 import {historic2024Rate} from './pp2406-legacy-rates.mjs';
 import {mapGuaranteeReport} from './guarantee-report-map.mjs';
 import {experimentFee1990} from './experiment-core.mjs';
@@ -18,6 +19,9 @@ export const PP1990_APP1_TABLES=[
  {table:1,columns:cols([...ids,'feeMassKg',...rate])},
  {table:2,columns:cols([...ids.slice(0,3),'secondaryBaseKg','normPercent','secondaryShare','secondaryDocs','reductionCoefficient','requiredKg','creditedKg','feeMassKg',...rate])},
  {table:3,columns:cols([...packs,'feeMassKg',...rate])}];
+const groupTitle=(year,group)=>year>=2026&&year<=2027&&pp2414.groups[group]?.name?
+ {groupTitle:'Группа № '+group+' "'+pp2414.groups[group].name+'"'}:{};
+const orderTables=tables=>{for(const t of tables){t.rows.sort((a,b)=>a.group-b.group);t.rows.forEach((r,i)=>{r.cells[0].value=String(i+1);});}};
 const bad=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false,canFileWithAuthority:false});
 const eq=([a,b],[c,d])=>a*d===b*c;
 const decimal=([n,d])=>{if(n<0n||d<=0n)throw Error('INVALID_DECIMAL');let s=(n/d).toString(),r=n%d;if(!r)return s;s+='.';const seen=new Set();while(r){if(seen.has(r)||seen.size>=24)throw Error('REPORT_PRECISION_REVIEW');seen.add(r);r*=10n;s+=(r/d).toString();r%=d;}return s;};
@@ -59,7 +63,7 @@ export function build1990App1Draft({organizationId,year,organization,massReport,
     if(!nonempty(m.secondaryShare)||!nonempty(m.secondaryDocs))return bad('SECONDARY_CONFIRMATION_REQUIRED',d.id);
     Object.assign(row,{secondaryBaseKg:secondary.baseKg,reductionCoefficient:decimal(readMoney(secondary.coefficient)),requiredKg:decimal(required),creditedKg:decimal(credit)});
    }
-   target.rows.push({id:d.id,group:d.group,sourceRefs:[r.massRowId,d.id],cells:target.columns.map(c=>({...c,value:row[c.key]??null}))});
+   target.rows.push({id:d.id,group:d.group,...groupTitle(year,d.group),sourceRefs:[r.massRowId,d.id],cells:target.columns.map(c=>({...c,value:row[c.key]??null}))});
    sums.set(formId,addMoney(sums.get(formId)||[0n,1n],calculated));
   }
   if(settlement.massDetails.some(d=>!used.has(d.id)))return bad('MISSING_CALCULATION_ROWS');
@@ -72,6 +76,7 @@ export function build1990App1Draft({organizationId,year,organization,massReport,
    t.summary={grossRub:rub(gross),offsetRub:rub(offset),offsetDecisionRefs:[...f.decisionRefs],payableRub:rub(payable)};
   }
  }catch(e){return bad(e.message==='REPORT_PRECISION_REVIEW'?e.message:'INVALID_CALCULATION_VALUES');}
+ orderTables(tables);
  if(attachments.some(a=>!a||!nonempty(a.name)||!nonempty(a.documentId)||a.verified!==true))return bad('ATTACHMENT_UNVERIFIED');
  return {status:'STAGING_REPORT_DRAFT',formId:'PP1990_APP1',organizationId,year,organization:profile,tables,attachments,source:{edition:'2025-12-30',source},officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
@@ -104,12 +109,13 @@ export function build1990App2Draft({organizationId,year,organization,massReport,
    const fee=[required[0]*s[0]*100n,required[1]*s[1]*1000n];
    if(fee[0]%fee[1]!==0n)return bad('MONEY_ROUNDING_REVIEW',r.massRowId);
    const row={...m,number:String(target.rows.length+1),baseRubPerTonne:decimal(base),coefficient:decimal(k),rateRubPerTonne:decimal(s),feeRub:rub(fee)};
-   target.rows.push({id:r.massRowId,group:x.group,sourceRefs:[r.massRowId],cells:target.columns.map(c=>({...c,value:row[c.key]??null}))});
+   target.rows.push({id:r.massRowId,group:x.group,...groupTitle(year,x.group),sourceRefs:[r.massRowId],cells:target.columns.map(c=>({...c,value:row[c.key]??null}))});
    sums.set(r.table,addMoney(sums.get(r.table)||[0n,1n],fee));
   }
   if(massReport.tables.flatMap(t=>t.rows).some(r=>!used.has(r.id)))return bad('MISSING_CALCULATION_ROWS');
   for(const t of tables)t.summary={payableRub:rub(sums.get(t.table)||[0n,1n])};
  }catch{return bad('INVALID_CALCULATION_VALUES');}
+ orderTables(tables);
  if(attachments.some(a=>!a||!nonempty(a.name)||!nonempty(a.documentId)||a.verified!==true))return bad('ATTACHMENT_UNVERIFIED');
  return {status:'STAGING_REPORT_DRAFT',formId:'PP1990_APP2',organizationId,year,releaseDate:massReport.releaseDate,organization:profile,tables,attachments,source:{edition:'2025-12-30',source},officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
@@ -220,7 +226,7 @@ export function build1990App3Draft({organizationId,year,organization,calculation
     continuationRows=mapped.lines.slice(1).map(g=>({id:'security:'+g.id,values:lineValues(g)}));
    }
    if(r.sourceMode==='omit_per_note4')for(const key of ['grossKg',...exports3,...components3])row[key]=null;
-   target.rows.push({id:r.calculationRowId,group:r.group,sourceRefs:[...new Set([r.sourceRowId,r.recyclingSourceRowId,r.calculationRowId,security?.id].filter(Boolean))],cells:target.columns.map(c=>({...c,value:row[c.key]??null})),continuationRows});
+   target.rows.push({id:r.calculationRowId,group:r.group,...groupTitle(year,r.group),sourceRefs:[...new Set([r.sourceRowId,r.recyclingSourceRowId,r.calculationRowId,security?.id].filter(Boolean))],cells:target.columns.map(c=>({...c,value:row[c.key]??null})),continuationRows});
    sums.set(r.table,addMoney(sums.get(r.table)||[0n,1n],net));
   }
   if(settlement.details.some(d=>d.status==='STAGING_CALCULATION'&&!ids.has(d.id)))return bad('MISSING_CALCULATION_ROWS');
@@ -233,6 +239,7 @@ export function build1990App3Draft({organizationId,year,organization,calculation
    t.summary={grossRub:rub(gross),offsetRub:rub(offset),offsetDecisionRefs:[...f.decisionRefs],payableRub:rub(payable)};
   }
  }catch{return bad('INVALID_CALCULATION_VALUES');}
+ orderTables(tables);
  if(attachments.some(a=>!a||!nonempty(a.name)||!nonempty(a.documentId)||a.verified!==true))return bad('ATTACHMENT_UNVERIFIED');
  return {status:'STAGING_REPORT_DRAFT',formId:'PP1990_APP3',organizationId,year,organization:profile,tables,attachments,source:{edition:'2025-12-30',source},officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }

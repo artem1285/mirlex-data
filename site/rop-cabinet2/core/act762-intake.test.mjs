@@ -49,3 +49,15 @@ test('ACT762 accounting matches exact masses and scope without turning accepted 
   executorInn:act.executorInn,customerInn:'123',periodCovered:true};
  assert.equal(checkAct762Accounting({act:external,sourceIds:['source'],accounting:{rows:[item],contract}}).length,1);
 });
+
+
+test('ACT762 accounting rejects duplicate source row IDs even when coverage would otherwise match',()=>{
+ const result=previewAct762Intake({...scope,act,tableText});
+ const duplicated=structuredClone(result.act);
+ duplicated.sites[0].rows.push({...duplicated.sites[0].rows[0]});
+ const item={...scope,verified:true,rowId:'r',registrySiteId:'s',group:1,inputKind:'waste',inputCode:'43412004514',
+  productCode:'20.16.51.110',documentId:'source',operationId:'op',reservationSourceId:'reservation',
+  converterVerified:true,converterEdition:'2026',acceptedKg:'100.125001',productKg:'90',sourceAvailableKg:'100.125001'};
+ assert.throws(()=>checkAct762Accounting({act:duplicated,sourceIds:['source'],accounting:{rows:[item]}}),
+  /ACT_ACCOUNTING_DUPLICATE_ROW_ID/);
+});

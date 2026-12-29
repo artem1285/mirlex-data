@@ -25,14 +25,11 @@ const annualHeadings=[
  [[8,11,'Информация об упаковке, вывезенной из Российской Федерации']]
 ];
 
-export function pp741Layout(draft){
- if(!Object.hasOwn(titles,draft.formId))return null;
- const o=draft.organization;
- const annual=draft.formId==='PP741_APP1';
+export function reportOrganizationFields(o,annual){
  const legal=o.type==='legal';
  const roleLabels={producer:'Производитель товаров',importer:'Импортер товаров'};
  const role=annual?(o.roles??[]).map(r=>roleLabels[r]).filter(Boolean).join(', '):roleLabels.importer;
- const fields=[
+ return [
   [legal?'1. Информация о юридическом лице':'2. Информация об индивидуальном предпринимателе',role],
   ...(legal?[
    ['Организационно-правовая форма юридического лица',o.legalForm],
@@ -52,11 +49,38 @@ export function pp741Layout(draft){
   ['Должность лица, заполняющего отчетность',o.preparerPosition],
   ['Фамилия, имя, отчество (при наличии) лица, заполняющего отчетность',o.preparerName]
  ];
+}
+
+export function pp741Layout(draft){
+ if(!Object.hasOwn(titles,draft.formId))return null;
+ const annual=draft.formId==='PP741_APP1';
  return {
   title:titles[draft.formId],section:sections[draft.formId],captions:captions[draft.formId],
   period:annual?['Отчетный год',draft.year]:['Дата ввоза товара, упаковки',draft.importDate],
-  fields,
+  fields:reportOrganizationFields(draft.organization,annual),
   columnGroups:annual?annualHeadings:[[],[]],
   attachmentsCaption:'К настоящей отчетности прилагаются следующие документы <'+(annual?37:12)+'>'
+ };
+}
+
+// PP742 uses the same official section I; only form captions and column bands differ.
+export function pp742Layout(draft){
+ if(!['PP742_APP1','PP742_APP2'].includes(draft.formId))return null;
+ const annual=draft.formId==='PP742_APP1';
+ return {
+  title:'Отчетность о выполнении самостоятельной утилизации отходов от использования товаров',
+  section:'Раздел II. Информация о товарах, упаковке, отходы от использования которых подлежат утилизации',
+  captions:annual?[
+   '1. Информация о товарах, упаковке, произведенных на территории Российской Федерации и при производстве которых не использовалось вторичное сырье, произведенное на территории Российской Федерации, и (или) ввезенных на территорию Российской Федерации <2>',
+   '2. Информация о товарах, упаковке, произведенных на территории Российской Федерации и при производстве которых использовалось вторичное сырье, произведенное на территории Российской Федерации <18>',
+   '3. Информация об упаковке товаров, ввезенных на территорию Российской Федерации <37>'
+  ]:[
+   '1. Информация о товарах, упаковке, ввезенных из государств, не являющихся членами Евразийского экономического союза <2>',
+   '2. Информация об упаковке товаров, ввезенных на территорию Российской Федерации <30>'
+  ],
+  period:['Отчетный год',draft.year],
+  fields:reportOrganizationFields(draft.organization,annual),
+  columnGroups:annual?[[],[],[]]:[[],[]],
+  attachmentsCaption:'К настоящей отчетности прилагаются следующие документы <'+(annual?48:47)+'>'
  };
 }

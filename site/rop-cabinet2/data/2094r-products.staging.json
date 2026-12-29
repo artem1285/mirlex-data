@@ -1,0 +1,404 @@
+{
+  "status": "STAGING_STIMULATION_CANDIDATES",
+  "source": "https://eec.eaeunion.org/upload/iblock/209/xml6m3sqic8f0jk07wolhbgchfgl3646/2094.pdf",
+  "effectiveFrom": "2024-03-01",
+  "purpose": "stimulated production, not mandatory share or ROP reduction",
+  "rows": [
+    {
+      "id": 1,
+      "name": "Цементы общестроительные, производимые с использованием сланцевой золы (с использованием золошлаковых смесей (золы-уноса)",
+      "minPercent": 6,
+      "codes": [
+        "23.51"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 2,
+      "name": "Бумага и картон и (или) изделия из них",
+      "minPercent": 15,
+      "codes": [
+        "17.12"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 3,
+      "name": "Изделия хозяйственные и санитарно-гигиенические и туалетные принадлежности",
+      "minPercent": 5,
+      "codes": [
+        "17.22"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 4,
+      "name": "Биотопливо твердое (древесные топливные гранулы - брикеты, пеллеты)",
+      "minPercent": 95,
+      "codes": [
+        "16.29.14.199"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 5,
+      "name": "Модифицированная асфальтобетонная смесь с использованием золошлаковых смесей (золы-уноса)",
+      "minPercent": 5,
+      "codes": [
+        "19.20.42.121",
+        "19.20.42.129",
+        "23.99.12.190",
+        "23.99.13.110",
+        "23.99.13.120"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 6,
+      "name": "Неформованные резинотехнические изделия",
+      "minPercent": 80,
+      "codes": [
+        "22.19.73"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 7,
+      "name": "Покрытия из резиновой крошки, резиновая плитка",
+      "minPercent": 80,
+      "codes": [
+        "22.19.73",
+        "22.19.73.140"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 8,
+      "name": "Минеральная вата или изделия из нее",
+      "minPercent": 5,
+      "codes": [
+        "23.99.19.112",
+        "23.99.19.110"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 9,
+      "name": "Изделия из стекловолокна прочие, кроме стеклотканей",
+      "minPercent": 20,
+      "codes": [
+        "23.14.12.190"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 10,
+      "name": "Бетоны для всех видов строительства с использованием золошлаковых смесей (золы-уноса), образующихся на тепловых электростанциях при совместном гидроудалении золы и шлака",
+      "minPercent": 10,
+      "codes": [
+        "23.63"
+      ],
+      "basis": "binder_mass",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 11,
+      "name": "Конструкционные и теплоизоляционные легкие бетоны с использованием золошлаковых смесей (золы-уноса) тепловых электростанций",
+      "minPercent": 10,
+      "codes": [
+        "23.63"
+      ],
+      "basis": "binder_mass",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 12,
+      "name": "Тяжелые, легкие, ячеистые бетоны и строительные растворы, сухие строительные смеси (с использованием в качестве компонента золошлаковых смесей (золы-уноса)",
+      "minPercent": 10,
+      "codes": [
+        "23.63"
+      ],
+      "basis": "binder_mass",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 13,
+      "name": "Укрепленные грунты в дорожном строительстве (с использованием золошлаковых смесей (золы-уноса) в качестве минерального вяжущего)",
+      "minPercent": 5,
+      "codes": [
+        "23.99.19.190"
+      ],
+      "basis": "binder_mass",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 14,
+      "name": "Силикатный бетон плотной структуры с использованием золошлаковых смесей (золы-уноса) в качестве вяжущего",
+      "minPercent": 10,
+      "codes": [
+        "23.63"
+      ],
+      "basis": "binder_mass",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 15,
+      "name": "Искусственные пористые заполнители - зольный и шлакозитовый гравий, глинозольный и глиношлаковый гравий и щебень, зольный аглопоритовый гравий и щебень, глинозольный и глиношлаковый песок, зольный аглопоритовый песок с использованием в качестве сырья золы-уноса, шлака и золошлаковых смесей",
+      "minPercent": 5,
+      "codes": [
+        "08.12.13.000"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 16,
+      "name": "Техногенные грунты, полученные с использованием отходов углеобогащения смесей, применяемые для технического этапа рекультивации нарушенных земель, обратной засыпки котлованов и выемок при проведении строительных работ, рекультивации свалок и полигонов твердых коммунальных отходов, планировки естественных неровностей рельефа и т.д.",
+      "minPercent": 10,
+      "codes": [
+        "23.99.19.190"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 17,
+      "name": "Бетоны жаростойкие с использованием золошлаковой смеси (золы-уноса)",
+      "minPercent": 10,
+      "codes": [
+        "23.63"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 18,
+      "name": "Шлакобетон с использованием золошлаковых смесей (золы-уноса)",
+      "minPercent": 10,
+      "codes": [
+        "23.63"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 19,
+      "name": "Гипсовые вяжущие, произведенные с использованием фосфогипса",
+      "minPercent": 25,
+      "codes": [
+        "23.52.20",
+        "23.62.10.000"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 20,
+      "name": "Изделия из полиэтилентерефталата (ПЭТ)",
+      "minPercent": 10,
+      "codes": [
+        "22.22.12",
+        "22.22.13",
+        "22.22.14",
+        "22.22.19",
+        "22.23",
+        "22.29",
+        "22.23.13.110"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 21,
+      "name": "Почвогрунты, грунты питательные, многокомпонентные искусственные почвогрунты и искусственные почвоподобные субстраты заводского исполнения, применяемые для благоустройства и озеленения территорий, сельского хозяйства, рекультивации и мелиорации",
+      "minPercent": 60,
+      "codes": [
+        "23.99.19.190"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 22,
+      "name": "Твердые поверхностные покрытия и элементы благоустройства, применяемые при ремонте объектов (покрытия из переработанных материалов, тротуарная плитка, бордюры, ограждения)",
+      "minPercent": 5,
+      "codes": [
+        "23.69"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 23,
+      "name": "Материал на основе фосфогипса для строительства защитного экрана полигонов твердых коммунальных отходов для использования в качестве изолирующего материала при эксплуатации полигонов твердых коммунальных отходов",
+      "minPercent": 50,
+      "codes": [
+        "23.99.19.190",
+        "41.20.20.729"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 24,
+      "name": "Материал для рекультивации нарушенных земель, полученный с использованием фосфогипса",
+      "minPercent": 50,
+      "codes": [
+        "23.99.19.190"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 25,
+      "name": "Термосульфат кальция, получаемый из фосфогипса",
+      "minPercent": 25,
+      "codes": [
+        "20.13.41.130"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 26,
+      "name": "Цементы общестроительные, произведенные с использованием фосфогипса в качестве регулятора сроков схватывания",
+      "minPercent": 2.5,
+      "codes": [
+        "23.51"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 27,
+      "name": "Цементы общестроительные, произведенные с использованием фосфогипса",
+      "minPercent": 25,
+      "codes": [
+        "23.51"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 28,
+      "name": "Серная кислота, произведенная из фосфогипса",
+      "minPercent": 25,
+      "codes": [
+        "20.13.24.122"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 29,
+      "name": "Сульфат аммония, произведенный из фосфогипса",
+      "minPercent": 50,
+      "codes": [
+        "20.13.41.130"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 30,
+      "name": "Цементы с использованием неприродного сульфата кальция",
+      "minPercent": 5,
+      "codes": [
+        "23.51"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 31,
+      "name": "Цементы с использованием железосодержащих шлаков медеплавильного и (или) цинкового производства, огарков колчеданных, образующихся при производстве серной кислоты",
+      "minPercent": 5,
+      "codes": [
+        "23.51"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 32,
+      "name": "Цементы и клинкеры, произведенные с использованием белитового (нефелинового) шлама в составе сырьевой шихты",
+      "minPercent": 5,
+      "codes": [
+        "23.51",
+        "23.51.11"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 33,
+      "name": "Портландцементный клинкер с использованием железосодержащих добавок шлаков черной металлургии",
+      "minPercent": 5,
+      "codes": [
+        "23.51.11"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 34,
+      "name": "Комплексные минеральные вяжущие (КМВ) с использованием шлаков доменных и электротермофосфорных гранулированных, золы-уноса, белитового шлама, золошлаковой смеси и пыли-уноса вращающихся печей",
+      "minPercent": 5,
+      "codes": [
+        "23.64"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 35,
+      "name": "Масла нефтяные смазочные, дистилляты тяжелые",
+      "minPercent": 10,
+      "codes": [
+        "19.20.29"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 36,
+      "name": "Материалы рулонные кровельные и гидроизоляционные",
+      "minPercent": 5,
+      "codes": [
+        "22.21.42.120"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 37,
+      "name": "Мастики и герметики",
+      "minPercent": 5,
+      "codes": [
+        "23.99.12.190",
+        "23.99.12.120"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    },
+    {
+      "id": 38,
+      "name": "Кирпич известково-зольный",
+      "minPercent": 10,
+      "codes": [
+        "23.61.11.131"
+      ],
+      "basis": "all_raw_materials",
+      "requiresVerifiedProductScope": true
+    }
+  ]
+}

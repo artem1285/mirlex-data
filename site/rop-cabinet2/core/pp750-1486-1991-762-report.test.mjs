@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build750Draft,PP750_TABLES} from './pp750-report.mjs';
+import {print1990Or750Form} from './pp1990-750-forms.mjs';
 import {build1486Drafts,PP1486_TABLES} from './pp1486-report.mjs';
 import {build1991ProductionDraft,build1991TechnicalDraft} from './pp1991-report.mjs';
 import {buildAct762Review,ACT762_COLUMNS} from './act762-report.mjs';
@@ -62,4 +63,79 @@ test('act 762 intake checks original reference and registry, not automatic mass 
  const x=buildAct762Review(input);assert.equal(x.status,'STAGING_ACT_REVIEW_PASS',x.reason);assert.equal(x.creditedMass,null);assert.equal(x.canFileWithAuthority,false);
  assert.equal(buildAct762Review({...input,original:{...original,storageVerified:false}}).reason,'ORIGINAL_DOCUMENT_REQUIRED');
  assert.equal(buildAct762Review({...input,period:{...period,actDate:'2026-11-02'}}).reason,'ACT_PERIOD_SCOPE_CONFLICT');
+});
+
+test('PP1991 declared balances reconcile both procedures without creating approved credit',async()=>{
+ const {build1991DeclaredBalance}=await import('./pp1991-report.mjs');
+ for(const procedure of ['ROP','SHARE']){
+  const row={id:'a',sourceLineId:'a',productKey:'p',organizationId:'org',year:2026,procedure,productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100',ropBaseMassKg:'100',totalUsedSecondaryKg:'30',eligibleUsedSecondaryKg:'20',usedEligibleSecondaryKg:'30',openingStockKg:'10',receivedKg:'30',otherInKg:'0',otherOutKg:'0',closingStockKg:'10'};
+  const input={...scope,procedure,rows:[row]};
+  const result=build1991DeclaredBalance(input);
+  assert.equal(result.status,'STAGING_DECLARED_MATERIAL_BALANCE',result.reason);
+  assert.deepEqual(cell(result,procedure==='ROP'?'secondaryShareRatio':'secondaryShare'),procedure==='ROP'?{numerator:'1',denominator:'5'}:{numerator:'3',denominator:'10'});
+  assert.equal(result.publicationAllowed,false);
+  assert.equal(result.canFileWithAuthority,false);
+  assert.equal(result.requiresTechnicalConfirmation,true);
+  for(const [changes,reason] of [[{closingStockKg:'11'},'STOCK_BALANCE_CONFLICT'],[{organizationId:'other'},'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED'],[{year:2027},'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED'],[{procedure:'other'},'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED'],[{receivedKg:'-1'},'INVALID_MATERIAL_MASS']]){
+   assert.equal(build1991DeclaredBalance({...input,rows:[{...row,...changes}]}).reason,reason);
+  }
+  assert.equal(build1991DeclaredBalance({...input,rows:[row,{...row,id:'b'}]}).reason,'PRODUCT_OR_MATERIAL_SCOPE_REQUIRED');
+  const multi=build1991DeclaredBalance({...input,rows:[row,{...row,id:'b',sourceLineId:'b'}]});
+  assert.equal(multi.status,'STAGING_DECLARED_MATERIAL_BALANCE',multi.reason);
+  assert.deepEqual(cell(multi,procedure==='ROP'?'secondaryShareRatio':'secondaryShare'),procedure==='ROP'?{numerator:'2',denominator:'5'}:{numerator:'3',denominator:'5'});
+ }
+});
+
+test('Manual 29.12 item 2.2 experiment mass form uses statutory organization and distinct signer fields',()=>{
+ const r={...scope,id:'r',sourceRowId:'annual1',table:1,group:10,sourceVerified:true,experimentAnnualRouteVerified:true,origin:'import_non_eaeu',name:'Мониторы',tnved:'8528000000',tnName:'Позиция',periodSplitVerified:true,normVerified:true,grossKg:'100',outsideExperimentKg:'50',experimentKg:'50',exportKg:'0',priorExportKg:'0',componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:35,prepaidKg:'5',paymentDocs:'Платеж',paymentEvidenceVerified:true};
+ const rows=[r,{...r,id:'r2',sourceRowId:'annual2',group:1,name:'Одеяла'},{...r,id:'r3',sourceRowId:'annual3'}];
+ const draft=build750Draft({...scope,appendix:2,rows});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.deepEqual(draft.tables[0].rows.map(row=>[row.id,row.cells[0].value]),[['r2','1'],['r','2'],['r3','3']]);
+ assert.equal(cell(draft,'remainingObligationKg'),'30');
+ const output=print1990Or750Form({status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:draft.formId,draft});
+ assert.equal(output.status,'DOCUMENT_READY',output.reason);
+ assert.match(output.content,/Раздел I\. Общие сведения &lt;1&gt;/);
+ assert.match(output.content,/Организационно-правовая форма юридического лица/);
+ assert.match(output.content,/Должность лица, заполняющего отчетность Эколог/);
+ assert.match(output.content,/Должностное лицо, ответственное за представление отчетности \(Ф\.И\.О\.\) <\/p>/);
+ assert.match(output.content,/Группа № 10.*Оборудование и инструменты/);
+ assert.match(output.content,/Наименование прилагаемого документа/);
+ assert.match(output.content,/Дата <\/p>/);
+ assert.equal(draft.canFileWithAuthority,false);
+});
+
+test('Manual 29.12 item 2.7 exact material balance and statutory PP1991 production mass',async()=>{
+ const {build1991DeclaredBalance,build1991DeclaredProduction}=await import('./pp1991-report.mjs');
+ for(const procedure of ['ROP','SHARE']){
+  const row={...scope,id:'a',sourceLineId:'a',productKey:'p',procedure,productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100.125',ropBaseMassKg:'19.500',totalUsedSecondaryKg:'30.125',eligibleUsedSecondaryKg:'20.125',usedEligibleSecondaryKg:'30.125',openingStockKg:'10',receivedKg:'30.125',otherInKg:'0',otherOutKg:'0',closingStockKg:'10'};
+  const balance=build1991DeclaredBalance({...scope,procedure,rows:[row]});
+  assert.equal(balance.status,'STAGING_DECLARED_MATERIAL_BALANCE',balance.reason);
+  const production=build1991DeclaredProduction({...scope,procedure,balance,applicationDate:procedure==='ROP'?'2027-03-15':'2026-12-29',technicalRevision:{formId:'PP1991_'+procedure+'_TECHNICAL',version:1,digest:'a'.repeat(64)}});
+  assert.equal(production.status,'STAGING_DECLARED_PRODUCTION_DRAFT',production.reason);
+  assert.equal(production.canFileWithAuthority,false);
+  assert.equal(cell(production,'totalRawMassKg'),'100.125');
+  if(procedure==='ROP'){
+   assert.equal(cell(balance,'ropBaseMassKg'),'19.500');
+   assert.equal(cell(production,'ropBaseMassKg'),'20');
+   assert.equal(cell(production,'eligibleUsedSecondaryKg'),'20.125');
+   assert.deepEqual(cell(production,'secondaryShareRatio'),cell(balance,'secondaryShareRatio'));
+   const second=build1991DeclaredBalance({...scope,procedure,rows:[{...row,ropBaseMassKg:'19.499'}]});
+   const below=build1991DeclaredProduction({...scope,procedure,balance:second,applicationDate:'2027-03-16',technicalRevision:{formId:'PP1991_ROP_TECHNICAL',version:1,digest:'a'.repeat(64)}});
+   assert.equal(cell(below,'ropBaseMassKg'),'19'); // overdue draft is still viewable
+   assert.equal(below.canFileWithAuthority,false);
+   const verified=build1991ProductionDraft({...scope,procedure,applicationDate:'2027-03-15',technicalConfirmation:{verified:true,organizationId:'org',procedure,registryNumber:'reg',reference:'ref'},rows:[{...row,sourceVerified:true,domesticProductionVerified:true,domesticSecondaryVerified:true,productScopeVerified:true,stockBalanceVerified:true}]});
+   assert.equal(cell(verified,'ropBaseMassKg'),'20');
+  }else assert.equal(cell(production,'usedEligibleSecondaryKg'),'30.125');
+ }
+});
+test('Manual 29.12 item 3.7 exact subgram PP1991 balance and statutory application',async()=>{
+ const {build1991DeclaredBalance,build1991DeclaredProduction}=await import('./pp1991-report.mjs');
+ const row={...scope,id:'a',sourceLineId:'a',productKey:'p',procedure:'ROP',productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100.123456789',ropBaseMassKg:'19.500000001',totalUsedSecondaryKg:'30.123456789',eligibleUsedSecondaryKg:'20.123456789',openingStockKg:'10',receivedKg:'30.123456789',otherInKg:'0',otherOutKg:'0',closingStockKg:'10'};
+ const b=build1991DeclaredBalance({...scope,procedure:'ROP',rows:[row]});
+ assert.equal(b.status,'STAGING_DECLARED_MATERIAL_BALANCE',b.reason);
+ assert.equal(b.productBalances[0].totalRawGrams,'100123.456789');
+ assert.equal(cell(b,'ropBaseMassKg'),'19.500000001');
+ const app=build1991DeclaredProduction({...scope,procedure:'ROP',balance:b,applicationDate:'2027-03-15',technicalRevision:{formId:'PP1991_ROP_TECHNICAL',version:1,digest:'a'.repeat(64)}});
+ assert.equal(cell(app,'ropBaseMassKg'),'20');assert.equal(cell(app,'totalRawMassKg'),'100.123456789');assert.deepEqual(cell(app,'secondaryShareRatio'),cell(b,'secondaryShareRatio'));
 });

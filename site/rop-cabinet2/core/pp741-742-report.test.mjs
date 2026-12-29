@@ -387,3 +387,49 @@ test('all PP741 group captions for 2026 match PP2414 and the form list',async()=
   assert.equal(item.groupTitle,formList.groups[item.group]);
  }
 });
+
+test('Manual 29.12 item 2.2 mass form legal group headings and corrected footnote',()=>{
+ const x=build741Draft({...scope,year:2027,rows:[{...row,year:2027,group:10,name:'Мониторы'}]});
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.match(x.tables[0].rows[0].groupTitle,/Группа № 10.*Оборудование и инструменты/);
+ assert.match(x.footnotes['29'],/по буквенному обозначению, и цифровому коду/);
+ assert.equal(cell(x,1,'requiredKg'),'50000');
+ assert.equal(x.canFileWithAuthority,false);
+});
+
+test('Manual 29.12 item 2.4 statutory annual fee mass rounding preserves analytical mass',()=>{
+ const massReport=build741Draft({...scope,rows:[{...row,grossKg:'1'}]});
+ const f=block2Fixture();
+ const input={...f.trusted,priorExports:[],decisions:[],serverEvidenceVerified:true,allocationControl:undefined,
+  rows:[{...f.trusted.rows[0],massInput:{...f.trusted.rows[0].massInput,grossKg:'1'},currentKg:'0',priorKg:'0'}]};
+ const calculation=calculateBlock2Bundle(input,f.trusted.rateData);
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ const exact=structuredClone(calculation);
+ assert.equal(calculation.results.settlement.totalPayableKopecks,'1000');
+ assert.deepEqual(calculation.results.settlement.details[0].feeMassKgExact,{numerator:'1',denominator:'2'});
+ assert.deepEqual(calculation.results.settlement.details[0].feeBasisKgExact,{numerator:'1',denominator:'1'});
+ const draft=build1990App1Draft({...scope,massReport,calculation,rows:[{massRowId:'r1',calculationRowId:'r1',table:1}]});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.equal(cell(draft,1,'feeMassKg'),'1');assert.equal(cell(draft,1,'feeRub'),'10');
+ assert.equal(draft.tables[0].summary.payableRub,'10');
+ assert.deepEqual(calculation,exact);
+ assert.equal(cell(massReport,1,'requiredKg'),'0.5');
+ assert.equal(draft.canFileWithAuthority,false);
+});
+
+test('Manual 29.12 item 2.8a profile signer fills draft but never certifies signature',async()=>{
+ const {buildDraftRevision}=await import('./draft-revisions.mjs');
+ const {exportPreparedReport}=await import('./prepared-report-export.mjs');
+ const draft=build741Draft({...scope,organization:{...organization,signerName:'Иванов Иван Иванович',signerAuthority:'Доверенность № 7'},rows:[row]});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.equal(draft.organization.signerName,'Иванов Иван Иванович');
+ assert.equal(draft.organization.signerAuthority,'Доверенность № 7');
+ assert.equal(draft.signatory,undefined);
+ assert.equal(draft.canFileWithAuthority,false);
+ const sourceIds=['invoice-1'],prepared={status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:draft.formId,sourceIds,draft,officialReportAllowed:false,canFileWithAuthority:false};
+ const revision={...buildDraftRevision({organizationId:'org',year:2026,reportId:draft.formId,sourceIds,body:prepared}),persisted:true};
+ const report=exportPreparedReport({prepared,revision,format:'html'});
+ assert.equal(report.status,'STAGING_EXPORT_PACKAGE',report.reason);
+ assert.match(report.content,/Иванов Иван Иванович/);
+ assert.equal(report.canFileWithAuthority,false);
+});

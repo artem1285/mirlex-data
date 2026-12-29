@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcileExportLotCapacity as run} from './export1486-lot-capacity.mjs';
+const lot=(x={})=>({organizationId:'org',year:2026,lotId:'L',availableGrams:'3000',sourceVerified:true,...x});
+const line=(x={})=>({organizationId:'org',year:2026,lotId:'L',documentType:'DT',documentNumber:'D',documentLine:'1',grams:'1250',evidenceVerified:true,...x});
+const base=()=>({organizationId:'org',year:2026,lots:[lot()],allocations:[line()]});
+test('exact capacity and remaining mass',()=>{const r=run({...base(),previouslyReserved:[line({documentLine:'2',grams:'750'})]});assert.equal(r.status,'STAGING');assert.equal(r.lots[0].remainingGrams,'1000');assert.equal(r.officialConfirmation,false)});
+test('overdraw across prior and new allocations blocked',()=>assert.equal(run({...base(),previouslyReserved:[line({documentLine:'2',grams:'2000'})]}).reason,'LOT_CAPACITY_EXCEEDED'));
+test('duplicate evidence across reservations blocked',()=>assert.equal(run({...base(),previouslyReserved:[line()]}).reason,'DOCUMENT_LINE_REUSED'));
+test('unknown lot and foreign organization blocked',()=>{assert.equal(run({...base(),allocations:[line({lotId:'X'})]}).reason,'UNKNOWN_LOT');assert.equal(run({...base(),lots:[lot({organizationId:'other'})]}).reason,'UNVERIFIED_LOT')});
+test('unverified source and allocation blocked',()=>{assert.equal(run({...base(),lots:[lot({sourceVerified:false})]}).reason,'UNVERIFIED_LOT');assert.equal(run({...base(),allocations:[line({evidenceVerified:false})]}).reason,'UNVERIFIED_ALLOCATION')});
+test('duplicate lot and empty claim blocked',()=>{assert.equal(run({...base(),lots:[lot(),lot()]}).reason,'DUPLICATE_LOT');assert.equal(run({...base(),allocations:[]}).reason,'INVALID_CONTEXT')});
+test('24-digit precision without floating point',()=>{const r=run({...base(),lots:[lot({availableGrams:'999999999999999999999999'})],allocations:[line({grams:'999999999999999999999998'})]});assert.equal(r.lots[0].remainingGrams,'1')});
+test('delimiter-safe document identity',()=>{const r=run({...base(),allocations:[line({documentNumber:'a:b',documentLine:'c'}),line({documentNumber:'a',documentLine:'b:c',grams:'750'})]});assert.equal(r.status,'STAGING')});

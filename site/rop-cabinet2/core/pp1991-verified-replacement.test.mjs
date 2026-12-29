@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {preview1991VerifiedReplacement as preview} from './pp1991-verified-replacement.mjs';
+const claim=(claimId,grams='40')=>({organizationId:'org',year:2026,procedure:'ROP_SECONDARY',claimId,grams,sourceId:'s',lineId:'1',decisionId:'d',revisionId:'r',evidenceVerified:true});
+const old=claim('old','40'),live=claim('live','10');
+const base={organizationId:'org',year:2026,procedure:'ROP_SECONDARY',previousRevision:'old-rev',currentRevision:'new-rev',previousClaims:[old],currentClaims:[claim('new','30')],activeClaims:[old,live],otherClaims:[live],decisions:[{organizationId:'org',year:2026,procedure:'ROP_SECONDARY',decisionId:'d',revisionId:'r',state:'CONFIRMED',grams:'100',evidenceVerified:true}],selectedRevision:'r',sourceLines:[{organizationId:'org',year:2026,sourceId:'s',lineId:'1',grams:'100',evidenceVerified:true}]};
+test('verified complete partition and replacement are staging only',()=>{const r=preview(base);assert.equal(r.status,'STAGING');assert.equal(r.verifiedPartition,true);assert.equal(r.decisionRemainingGrams,'60');assert.equal(r.officialConfirmation,false);});
+test('omitted active reservation blocks before capacity',()=>assert.equal(preview({...base,otherClaims:[]}).reason,'UNACCOUNTED_ACTIVE_CLAIM'));
+test('fabricated released reservation blocks',()=>assert.equal(preview({...base,previousClaims:[claim('fake')]}).reason,'CLAIM_NOT_ACTIVE'));
+test('modified released mass blocks',()=>assert.equal(preview({...base,previousClaims:[claim('old','41')]}).reason,'CLAIM_SNAPSHOT_MISMATCH'));
+test('overlapping partition blocks',()=>assert.equal(preview({...base,otherClaims:[old,live]}).reason,'DUPLICATE_PARTITION_CLAIM'));
+test('foreign procedure reservation remains counted',()=>{const x={...live,procedure:'MANDATORY_SHARE'};const r=preview({...base,activeClaims:[old,x],otherClaims:[x]});assert.equal(r.status,'STAGING');});
+test('foreign procedure source overclaim blocked',()=>{const x={...live,procedure:'MANDATORY_SHARE',grams:'80'};const r=preview({...base,activeClaims:[old,x],otherClaims:[x]});assert.equal(r.reason,'SOURCE_MASS_OVERCLAIMED');});
+test('unverified active claim blocked',()=>assert.equal(preview({...base,activeClaims:[old,{...live,evidenceVerified:false}]}).reason,'UNVERIFIED_ACTIVE_CLAIM'));
+test('invalid selected decision blocked',()=>assert.equal(preview({...base,selectedRevision:'unknown'}).reason,'AMBIGUOUS_SELECTED_DECISION'));
+test('no active snapshot fails closed',()=>assert.equal(preview({...base,activeClaims:undefined}).reason,'INVALID_CONTEXT'));

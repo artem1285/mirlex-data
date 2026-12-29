@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {reconcile1991ConfirmationClaims as run} from './pp1991-confirmation-ledger.mjs';
+const src={organizationId:'o',year:2026,sourceId:'a:b',lineId:'c',grams:'1000',evidenceVerified:true};
+const claim=(x={})=>({organizationId:'o',year:2026,procedure:'ROP_SECONDARY',claimId:'1',sourceId:'a:b',lineId:'c',grams:'400',evidenceVerified:true,...x});
+const args=()=>({organizationId:'o',year:2026,procedure:'ROP_SECONDARY',sourceLines:[src],newClaims:[claim()]});
+test('staged balance and no official confirmation',()=>{const r=run(args());assert.equal(r.status,'STAGING');assert.equal(r.newGrams,'400');assert.equal(r.remainingSources[0].remainingGrams,'600');assert.equal(r.officialConfirmation,false)});
+test('cross-procedure mass overclaim blocked',()=>assert.equal(run({...args(),priorClaims:[claim({procedure:'MANDATORY_SHARE',claimId:'p',grams:'800'})]}).reason,'SOURCE_MASS_OVERCLAIMED'));
+test('procedure mismatch blocked',()=>assert.equal(run({...args(),newClaims:[claim({procedure:'MANDATORY_SHARE'})]}).reason,'PROCEDURE_MISMATCH'));
+test('duplicate claim blocked',()=>assert.equal(run({...args(),priorClaims:[claim()]}).reason,'DUPLICATE_CLAIM'));
+test('unknown source blocked',()=>assert.equal(run({...args(),newClaims:[claim({lineId:'other'})]}).reason,'UNKNOWN_SOURCE_LINE'));
+test('foreign source blocked',()=>assert.equal(run({...args(),sourceLines:[{...src,organizationId:'other'}]}).reason,'UNVERIFIED_SOURCE'));
+test('unverified claim blocked',()=>assert.equal(run({...args(),newClaims:[claim({evidenceVerified:false})]}).reason,'UNVERIFIED_CLAIM'));
+test('delimiter-safe source identity',()=>{const r=run({...args(),sourceLines:[src,{...src,sourceId:'a',lineId:'b:c',grams:'500'}],newClaims:[claim(),claim({claimId:'2',sourceId:'a',lineId:'b:c',grams:'500'})]});assert.equal(r.status,'STAGING');assert.equal(r.newGrams,'900')});
+test('24-digit mass remains exact',()=>{const r=run({...args(),sourceLines:[{...src,grams:'999999999999999999999999'}],newClaims:[claim({grams:'999999999999999999999998'})]});assert.equal(r.remainingSources[0].remainingGrams,'1')});
