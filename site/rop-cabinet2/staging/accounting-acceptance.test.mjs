@@ -2811,3 +2811,55 @@ test('Manual 29.12 item 2.2 mass form HTML at four widths',{timeout:60000},async
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.3 recycling report HTML at four widths',{timeout:60000},async t=>{
+ const {build741Draft}=await import('../core/pp741-report.mjs');
+ const {build742Draft}=await import('../core/pp742-report.mjs');
+ const {build750Draft}=await import('../core/pp750-report.mjs');
+ const {print1990Or750Form}=await import('../core/pp1990-750-forms.mjs');
+ const {calculateBlock2Bundle}=await import('../core/block2-bundle.mjs');
+ const {block2Fixture}=await import('../server/block2-integration-fixture.mjs');
+ const {buildDraftRevision}=await import('../core/draft-revisions.mjs');
+ const {exportPreparedReport}=await import('../core/prepared-report-export.mjs');
+ const organization={id:'org',type:'legal',name:'ООО Учебный импорт',legalForm:'ООО',inn:'1234567890',kpp:'123456789',ogrn:'1234567890123',address:'Адрес испытания',registrationDocument:'Запись',okved:'22.22',okato:'12345678',oktmo:'12345678',phone:'123',preparerName:'Эколог',preparerPosition:'Специалист',roles:['producer','importer']};
+ const scope={organizationId:'org',year:2026,organization,attachments:[],serverEvidenceVerified:true};
+ const base={...scope,id:'r1',table:1,origin:'production_rf',name:blanket,okpd:'13.92.11.110',group:1,grossKg:'100000',normPercent:50,sourceVerified:true,classificationVerified:true,annual741RouteVerified:true,exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0',sourceRefs:['invoice-1']};
+ const massReport=build741Draft({...scope,appendix:1,rows:[base]});
+ const f=block2Fixture(),calc=calculateBlock2Bundle({...f.trusted,priorExports:[],decisions:[],serverEvidenceVerified:true,allocationControl:{...f.trusted.allocationControl,serverReservationVerified:true}},f.trusted.rateData);
+ const recycle={id:'recycle1',organizationId:'org',year:2026,group:1,table:1,massRowId:'r1',calculationRowId:'r1',sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'4000',priorKg:'2000',priorReportVerified:true,selfRecycledKg:'0',contractRecycledKg:'4000',registryNumber:'registry',actRefs:'act1',contractRefs:'contract1',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'4000'};
+ const annual=build742Draft({...scope,appendix:1,massReport,calculation:calc,rows:[recycle]});
+ assert.equal(annual.status,'STAGING_REPORT_DRAFT',annual.reason);
+ assert.ok(annual.tables[0].rows[0].groupTitle);
+ const prepared={status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:annual.formId,sourceIds:['invoice-1'],officialReportAllowed:false,canFileWithAuthority:false,draft:annual};
+ const revision={...buildDraftRevision({organizationId:'org',year:2026,reportId:'manual-742',sourceIds:prepared.sourceIds,body:prepared}),persisted:true};
+ const report742=exportPreparedReport({prepared,revision,format:'html'});
+ assert.equal(report742.status,'STAGING_EXPORT_PACKAGE',report742.reason);
+ const mass750=build750Draft({...scope,appendix:2,rows:[{...base,id:'import',sourceRowId:'annual1',origin:'import_non_eaeu',experimentAnnualRouteVerified:true,tnved:'1234567890',tnName:'Позиция',periodSplitVerified:true,normVerified:true,grossKg:'100',outsideExperimentKg:'50',experimentKg:'50',normPercent:50,prepaidKg:'5',paymentDocs:'Платеж',paymentEvidenceVerified:true}]});
+ const r={...scope,id:'u',sourceRowId:'import',table:1,group:1,sourceVerified:true,recyclingEvidenceVerified:true,currentKg:'30',priorKg:'5',priorReportVerified:true,selfRecycledKg:'0',contractRecycledKg:'30',registryNumber:'reg',actRefs:'act',contractRefs:'contract',outputName:'Продукция',outputOkpd:'22.22.19',outputKg:'30'};
+ const rec750=build750Draft({...scope,appendix:3,massReport:mass750,rows:[r]});
+ assert.equal(rec750.status,'STAGING_REPORT_DRAFT',rec750.reason);
+ const report750=print1990Or750Form({status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:rec750.formId,draft:rec750});
+ assert.equal(report750.status,'DOCUMENT_READY');
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage();
+  for(const [name,report] of [['742',report742],['750',report750]]){
+   await page.setContent(report.content);
+   for(const width of [320,390,777,1366]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.getByText('Раздел I. Общие сведения <1>',{exact:true}).isVisible());
+    assert.ok(await page.getByText(/Должность лица, заполняющего отчетность/).first().isVisible());
+    assert.ok(await page.getByText(/Группа № 1/).first().isVisible());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),name+' width '+width);
+    const metrics=await page.locator('.mx-form-table-scroll').evaluateAll(elements=>elements.map(e=>{
+     e.scrollLeft=e.scrollWidth;
+     return {client:e.clientWidth,scroll:e.scrollWidth,right:e.scrollWidth-e.clientWidth-e.scrollLeft};
+    }));
+    assert.ok(metrics.length>0&&metrics.every(e=>e.right<=2));
+    if(width<600)assert.ok(metrics.some(e=>e.scroll>e.client));
+    t.diagnostic(name+' @ '+width+': section I, group name, locally accessible numbered columns');
+   }
+  }
+  await page.close();
+ }finally{await browser.close();}
+});

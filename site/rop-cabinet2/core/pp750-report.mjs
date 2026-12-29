@@ -88,11 +88,11 @@ export function build750Draft({organizationId,year,appendix,organization,rows,at
    }
    const cells=target.columns.map(c=>({...c,value:row[c.key]??null}));
    if(cells.some(c=>c.value!==null&&!['string','number'].includes(typeof c.value)))return bad('INVALID_CELL',r.id);
-   const groupName=appendix===2&&year>=2026?pp2414.groups[r.group]?.name:null;
+   const groupName=year>=2026?pp2414.groups[r.group]?.name:null;
    target.rows.push({id:r.id,group:r.group,...(groupName?{groupTitle:'Группа № '+r.group+' \"'+groupName+'\"'}:{}),sourceRefs:[...new Set([r.sourceRowId,...(appendix===2&&r.shipments?r.shipments.map(s=>s.id):[])])],cells,continuationRows,allocationIds});
   }catch{return bad('INVALID_REPORT_MASS',r.id);}
  }
- if(appendix===2)for(const table of tables){table.rows.sort((a,b)=>a.group-b.group);table.rows.forEach((row,index)=>{row.cells[0].value=String(index+1);});}
+ for(const table of tables){table.rows.sort((a,b)=>a.group-b.group);table.rows.forEach((row,index)=>{row.cells[0].value=String(index+1);});}
  if(attachments.some(a=>!a||!str(a.name)||!str(a.documentId)||a.verified!==true||a.organizationId!==organizationId))return bad('ATTACHMENT_UNVERIFIED');
  return {status:'STAGING_REPORT_DRAFT',formId:'PP750_APP'+appendix,organizationId,year,organization:profile,source,tables,attachments,officialReportAllowed:false,canFileWithAuthority:false,requiresOfficialLayoutReview:true};
 }
