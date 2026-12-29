@@ -1,3 +1,4 @@
+import {exactKgUnits,decimalUnits,sumKg,roundedKg,validJournalKg,exactRequiredKg} from './journal-mass.mjs';
 import {workingRopClassification} from './working-rop-classification.mjs';
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import rates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
@@ -115,10 +116,7 @@ export function duplicatesWorkingSource(entry,operations){
 }
 const zeroMass={exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',
  selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0'};
-function requiredText(kg,percent){
- const n=BigInt(kg)*BigInt(percent);
- return String(n/100n)+(n%100n?'.'+String(n%100n).padStart(2,'0').replace(/0$/,''):'');
-}
+const requiredText=exactRequiredKg;
 
 export function prepareWorkingFee({organizationId,year,profile,operations,confirmedPayments=[],verifiedEvidence,asOf=new Date().toISOString().slice(0,10)}){
  const issues=[],plannedIssues=[],records=[],reports={},reportSources={},releaseQuotes={},releaseReports={},releaseChoices=[],massReleaseReports={},massReleaseChoices=[];
@@ -176,7 +174,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   }
   const date=new Date(entry.date);
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==entry.date||
-     !entry.date.startsWith(year+'-')||typeof entry.quantity!=='string'||!/^\d{1,12}$/.test(entry.quantity)||BigInt(entry.quantity)<=0n){
+     !entry.date.startsWith(year+'-')||!validJournalKg(entry.quantity)){
    fail('INVALID_OPERATION_MASS_OR_PERIOD',entry.id);continue;
   }
   if(seenIds.has(entry.id)||recordSource(entry,legal)){fail('DUPLICATE_OPERATION_LINE',entry.id);continue;}
@@ -238,11 +236,11 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    continue;
   }
   const massKind=legal.section!==1?'packagingKg':shipment||line.origin==='import_eaeu'?'importedGoodsKg':'producedGoodsKg';
-  massByKind[massKind]=String(BigInt(massByKind[massKind])+BigInt(entry.quantity));
+  massByKind[massKind]=sumKg([massByKind[massKind],entry.quantity]);
   const key=JSON.stringify([line.origin,legal.table,legal.group,legal.code,legal.name,rate.coefficient,assessment?.status]);
   const row=aggregates.get(key)??fields;
   aggregates.set(key,row);
-  row.grossKg=String(BigInt(row.grossKg)+BigInt(entry.quantity));
+  row.grossKg=sumKg([row.grossKg,entry.quantity]);
   row.sourceRefs.push(entry.id);
   if(shipment)row.shipments.push({...shipment,annualRowId:row.id});
  }
@@ -256,7 +254,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const base={id:row.id,organizationId,year,group:row.group,productKey:row.id,formId,tyreEvidence:row.tyreEvidence,formRouteVerified:true,
    originEvidence:{verified:true,organizationId,year,productKey:row.id,origin:row.origin,eventDate,
     shipment,transitionVerified:row.origin==='import_non_eaeu',packagingAggregationVerified:true}};
-  totalGross+=BigInt(row.grossKg);requiredHundredths+=BigInt(row.grossKg)*BigInt(row.normPercent);
+  totalGross+=exactKgUnits(row.grossKg);requiredHundredths+=exactKgUnits(row.grossKg)*BigInt(row.normPercent);
   records.push({...row,okpd:row.okpd??row.code});
   if(experimentShipment){
    experiment.push({...row,experimentAnnualRouteVerified:true,normVerified:true,sourceRowId:row.id,
@@ -273,14 +271,25 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
      scopeVerified:true,massEvidenceVerified:true,normVerified:true}});
   }
  }
- const requiredKgExact=requiredText(requiredHundredths,1);
- const calculation={...empty.calculation,requiredKg:Number(requiredKgExact),requiredKgExact};
- const result={...empty,record:{grossKg:String(totalGross),exportKg:'0'},calculation};
+ const requiredKgExact=decimalUnits(requiredHundredths,11);
+ const calculation={...empty.calculation,requiredKg:Number(requiredKgExact),requiredKgExact,analyticalRequiredKgExact:requiredKgExact};
+ const result={...empty,record:{grossKg:decimalUnits(totalGross),exportKg:'0'},calculation};
  if(issues.length)return result;
  const profileReady=!!reportOrganization(profile,organizationId);
  const context={organizationId,year,organization:profile,serverEvidenceVerified:true,attachments:[]};
  const approved=attachWorkingEvidence({evidence:verifiedEvidence,organizationId,year,annual,experiment,calculationRows});
  if(approved.status==='BLOCKED'){fail(approved.reason,approved.rowId);return result;}
+ const exactExportTotal=sumKg([...annual,...experiment].map(r=>r.exportKg));
+ // PP 741: round each aggregate, not each underlying operation. Preserve exact
+ // record and source journal values for analytics. All supplied evidence has
+ // already been checked against exact original mass above.
+ for(const row of annual){
+  const c=calculationRows.find(c=>c.id===row.id);
+  for(const key of ['grossKg','exportKg','priorExportKg','componentsKg','defectiveKg','secondaryProductKg','selfComponentsKg','transferredComponentsKg','inputKg','ownInputKg','receivedInputKg']){
+   if(row[key]!=null)row[key]=roundedKg(row[key]);
+  }
+  for(const key of ['grossKg','exportKg','componentsKg'])c.massInput[key]=row[key];
+ }
  const verifiedContext={...context,attachments:approved.attachments};
  const submissionDate=(year+1)+'-04-15';
  function add(form,input,rows){
@@ -293,7 +302,15 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   const actualDates=new Set(rows.map(r=>r.importDate??null));
   // One factual date for the selected release; missing/conflicting dates remain missing.
   const importDate=actualDates.size===1?[...actualDates][0]:null;
-  const massInput={...context,appendix:2,rows,releaseDate,...(importDate?{importDate}:{})};
+  const byPosition=new Map();
+  for(const row of rows){
+   const key=JSON.stringify([row.table,row.group,row.code,row.name]);
+   const old=byPosition.get(key);
+   if(old){old.grossKg=sumKg([old.grossKg,row.grossKg]);old.sourceRefs.push(...row.sourceRefs);}
+   else byPosition.set(key,{...row,sourceRefs:[...row.sourceRefs]});
+  }
+  const combined=[...byPosition.values()];
+  const massInput={...context,appendix:2,rows:combined.map(r=>({...r,grossKg:roundedKg(r.grossKg)})),releaseDate,...(importDate?{importDate}:{})};
   const massReport=build741Draft(massInput);
   if(massReport.status==='BLOCKED'){for(const row of rows)fail(massReport.reason,row.id);continue;}
   const releaseId=rows[0].id;
@@ -302,7 +319,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   massReleaseChoices.push(choice);
   massReleaseReports[releaseId]={input:massInput,sourceIds};
   const input={...context,submissionDate:asOf,massReport,rateData:rates,
-   rows:rows.map(row=>({massRowId:row.id,table:row.table,group:row.group,tyreEvidence:row.tyreEvidence,preReleasePaymentRouteVerified:true}))};
+   rows:combined.map(row=>({massRowId:row.id,table:row.table,group:row.group,tyreEvidence:row.tyreEvidence,preReleasePaymentRouteVerified:true}))};
   const quote=build1990App2Draft(input);
   if(quote.status==='BLOCKED'){for(const row of rows)fail(quote.reason,row.id);continue;}
   const kopecks=quote.tables.reduce((sum,t)=>{
@@ -381,7 +398,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    secondary:secondary?{coefficient:secondary.coefficient,baseKg:secondary.baseKg,share:actual.secondaryShare,
     confirmation:actual.secondaryDocs}:null,
    sourceIds:position.sourceRefs,evidenceIds:approved.sourceIds,year,normPercent:position.normPercent,
-   grossKg:position.grossKg,exportKg:actual.exportKg,normBaseKg:massDetail?.baseKg??(exp?position.grossKg:null),
+   grossKg:position.grossKg,analyticalRequiredKg:exactRequiredKg(position.grossKg,position.normPercent),exportKg:actual.exportKg,normBaseKg:massDetail?.baseKg??(exp?position.grossKg:null),
    priorExportReductionGrams:massDetail?.priorExportReductionGrams??null,feeMassKg:detail.feeBasisKgExact??detail.remainingKgExact??null,
    requiredKg:mass(norm),creditedKg:mass(credit),
    prepaidKg:mass(payment),remainingKg:mass(subtractMoney(subtractMoney(norm,credit),payment)),
@@ -389,13 +406,19 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    accrued:detail.grossFeeKopecks??detail.gross,deduction:detail.deduction??null,feeAfterDeduction:detail.feeAfterDeduction??null,nextYearCandidateKg:detail.nextYearCandidateKgExact??null};
  });
  const display=([n,d])=>Number(n)/Number(d);
+ const finiteDecimal=([n,d])=>{
+  const negative=n<0n;if(negative)n=-n;
+  let value=String(n/d),rest=n%d,decimal='';
+  while(rest&&decimal.length<24){rest*=10n;decimal+=String(rest/d);rest%=d;}
+  return rest?String(Number(negative?-n:n)/Number(d)):(negative?'-':'')+value+(decimal?'.'+decimal:'');
+ };
  calculation.requiredKg=display(required);
- calculation.requiredKgExact=String(display(required));
+ calculation.requiredKgExact=finiteDecimal(required);
  calculation.requiredMass={numerator:String(required[0]),denominator:String(required[1])};
- calculation.recycledKg=String(display(credited));
- calculation.remainingKg=String(display(subtractMoney(subtractMoney(required,credited),prepaid)));
+ calculation.recycledKg=finiteDecimal(credited);
+ calculation.remainingKg=finiteDecimal(subtractMoney(subtractMoney(required,credited),prepaid));
  calculation.settlementForms=settlement.forms;
- result.record.exportKg=String([...annual,...experiment].reduce((sum,r)=>sum+BigInt(r.exportKg),0n));
+ result.record.exportKg=exactExportTotal;
  if(confirmedPayments.some(p=>approved.prepaymentKeys?.has(p.transactionId)||approved.prepaymentKeys?.has(p.documentId))){
   fail('PREPAYMENT_REUSED_AS_ANNUAL');return result;
  }

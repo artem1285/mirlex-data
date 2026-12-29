@@ -3206,3 +3206,35 @@ test('Manual 29.12 item 2.10 live normative preview updates from corrected organ
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 3.1 exact journal quantities and normative rounding at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,go,state,button}=await open(browser,'ООО Точная масса журнала',profiles.mixed);
+  const api=async(path,data)=>page.evaluate(async({path,data})=>{const r=await fetch('/api/'+path+'?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});return {status:r.status,result:await r.json()};},{path,data});
+  const item={type:'production',name:'Мониторы, подключаемые к компьютеру',code:'26.20.17.110',unitMassKg:'0.123456789',version:0};
+  const created=await api('nomenclature',item);assert.equal(created.status,201);
+  await page.reload();await tab('Поставки');await button('＋ Добавить операцию').click();
+  const reuse=area.locator('select[name=nomenclatureId]'),units=area.getByLabel('Количество единиц',{exact:true}),form=area.locator('.mx-journal-editor');
+  await reuse.selectOption(created.result.item.id);
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});await units.fill('3');
+   assert.equal(await form.locator('input[name=quantity]').inputValue(),'0.370370367');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': exact unit multiplication, no page overflow');
+  }
+  const input={type:item.type,date:'2026-03-01',name:item.name,code:item.code,reference:'УПД-1',quantity:'0,300000001',packagingStatus:'none',version:(await state()).state.version};
+  const first=await api('operation',input);assert.equal(first.status,200,JSON.stringify(first.result));
+  const second=await api('operation',{...input,quantity:'0.3',reference:'УПД-2',version:(await state()).state.version});assert.equal(second.status,200,JSON.stringify(second.result));
+  const current=await state();
+  assert.equal(current.state.operations[0].quantity,'0.300000001');
+  assert.equal(current.record.grossKg,'0.600000001');
+  assert.equal(current.massByKind.producedGoodsKg,'0.600000001');
+  assert.equal(current.calculation.analyticalRequiredKgExact,'0.21000000035');
+  assert.equal(current.calculation.positions[0].grossKg,'0.600000001');
+  // Explicitly discard the unsaved editor, then inspect current exact values.
+  page.on('dialog',dialog=>dialog.accept());await page.reload();await go('calculation');
+  await area.getByText(/Точная аналитическая масса до вычетов: 0,21000000035 кг/).waitFor();
+  await page.close();
+ }finally{await browser.close();}
+});

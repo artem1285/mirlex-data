@@ -1,3 +1,4 @@
+import {exactKgUnits,decimalUnits,validJournalKg,sumKg,kgScale} from './journal-mass.mjs';
 import {organizationErrors,organizationFields} from './organization-requisites.mjs';
 import {reportDeadline} from './report-deadlines.mjs';
 import {enumeration,packPurposes,packTypes,characteristicChoices,closurePurposes,closureNames,normalize868Details} from './pp868-fields.mjs';
@@ -76,7 +77,7 @@ INVALID_WORD_CARD:'Не удалось прочитать карточку Word.
  PROFILE_REQUIRED:'Сначала сохраните организацию.',
  ORGANIZATION_HAS_LINKS:'Организация не удалена: с ней связаны записи учёта, документы, номенклатура или история. Данные сохранены.',
  INVALID_PROFILE:'Проверьте реквизиты организации.',
- INVALID_INPUT:'Укажите название и положительную массу в целых килограммах.',
+ INVALID_INPUT:'Укажите название и положительную фактическую массу в кг.',
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
 let section='organization',kind=selector.value,current,loading=0,reportSection='Формы',accountSection='Журнал',calcSection='Утилизация',agency='Все';
 const isWorking=()=>['work','training'].includes(kind);
@@ -649,8 +650,15 @@ function actDocuments(){
 }
 
 const numbers=new Intl.NumberFormat('ru-RU');
-const kg=value=>numbers.format(Number(value))+' кг';
+const massNumbers=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:9});
+const kg=value=>{
+ if(typeof value==='string'&&/^\d+(?:\.\d{1,9})?$/.test(value)){
+  const [whole,fraction='']=value.split('.');return numbers.format(BigInt(whole))+(fraction.replace(/0+$/,'')?','+fraction.replace(/0+$/,''):'')+' кг';
+ }
+ return massNumbers.format(Number(value))+' кг';
+};
 // Presentation only: preserve every significant decimal digit without Number conversion.
+const positionsHaveFractionalGross=rows=>rows?.some(row=>String(row.grossKg).includes('.'));
 const exactUnitMass=value=>String(value).replace(',','.').replace(/(\.\d*?[1-9])0+$|\.0+$/,'$1').replace('.',',');
 const rub=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:0});
 const paymentRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:2});
@@ -791,7 +799,7 @@ const isPlannedSupply=op=>!op.archived&&['production','packaging','eaeu','nonEae
 function plannedSupplyNotice(){
  const rows=current.state.operations.filter(isPlannedSupply);
  if(!rows.length)return [];
- const sum=items=>items.reduce((mass,op)=>mass+BigInt(op.quantity),0n);
+ const sum=items=>sumKg(items.map(op=>op.quantity));
  return [node('p','Запланировано: товары '+kg(sum(rows.filter(op=>!supplyPackaging(op))))+
   ', упаковка '+kg(sum(rows.filter(supplyPackaging)))+'.'),
   node('small','Даты позже '+current.calculation.asOf.split('-').reverse().join('.')+
@@ -816,7 +824,7 @@ function overview({record,calculation,year,totals,massByKind,records=[]},amount,
  const hasGoods=['production','eaeu','nonEaeu'].some(key=>available.has(key))||goods.length>0;
  const hasPack=['packaging','eaeu','nonEaeu'].some(key=>available.has(key))||packs.length>0;
  const detail=(label,rows,pack=false)=>{
-  const mass=rows.reduce((sum,row)=>sum+Number(row.grossKg),0);
+  const mass=sumKg(rows.map(row=>String(row.grossKg)));
   const summary=node('summary',null,node('p',label),node('strong',kg(mass)));
   const content=node('div');
   for(const row of rows){
@@ -2798,7 +2806,7 @@ function draftPackagingEditor(readMaterials,readType){
   list.replaceChildren(...rows.map((row,index)=>node('p',null,
    node('span',row.materialName+' · '+row.referenceMarking+' · '+(row.actualMarking||'Фактическая маркировка не указана')+' · '+row.quantity+' кг '),
    button('Редактировать',()=>start(index)),button('Удалить',()=>{rows.splice(index,1);close();draw();}))),
-   node('p','Общая масса упаковки: '+rows.reduce((sum,row)=>sum+BigInt(row.quantity),0n)+' кг'));
+   node('p','Общая масса упаковки: '+sumKg(rows.map(row=>row.quantity))+' кг'));
  }
  function close(){editing=false;editor.hidden=true;editor.replaceChildren();}
  function start(index,preset){
@@ -2824,7 +2832,7 @@ function draftPackagingEditor(readMaterials,readType){
   material.setAttribute('aria-label',label);
   marking.setAttribute('aria-label','Справочная маркировка');
   const actual=requisite('Маркировка на упаковке','',previous?.actualMarking??'',{maxLength:40,required:false});
-  const mass=requisite('Масса материала, кг','',previous?.quantity??'',{maxLength:8,pattern:'[1-9][0-9]{0,7}',required:false});
+  const mass=requisite('Масса материала, кг','',previous?.quantity??'',{maxLength:18,pattern:'[0-9]{1,8}(?:[.,][0-9]{1,9})?',required:false});
   const domestic=readType()==='production';
   const code=requisite('Код ОКПД 2 упаковки','',previous?.code??'',{maxLength:12,required:false});
   const feedback=node('p');feedback.setAttribute('role','status');
@@ -2843,7 +2851,7 @@ function draftPackagingEditor(readMaterials,readType){
     const selected=materials[material.value===''?-1:Number(material.value)];
     const quantity=mass.querySelector('input').value;
     const okpd=code.querySelector('input').value.trim();
-    if(!selected||!marking.value||!/^[1-9][0-9]{0,7}$/.test(quantity)||domestic&&!okpd){
+    if(!selected||!marking.value||!validJournalKg(quantity)||domestic&&!okpd){
      feedback.textContent='Выберите материал, маркировку и укажите положительную массу. Для российской упаковки укажите код ОКПД 2.';
      return;
     }
@@ -3213,10 +3221,10 @@ function operationEditor(entry,allowed,cancel){
  const updateQuantityUnit=()=>{
   const payment=select.value==='payment';
   quantity.firstChild.textContent=payment?'Сумма платежа, руб.':'Фактическая масса, кг';
-  quantityInput.inputMode=payment?'decimal':'numeric';
-  quantityInput.maxLength=payment?11:8;
-  quantityInput.pattern=payment?'[0-9]{1,8}(?:[.,][0-9]{1,2})?':'[1-9][0-9]{0,7}';
-  quantityInput.title=payment?'Введите сумму в рублях с точностью до копеек.':'Введите от 1 до 99 999 999 целых килограммов.';
+  quantityInput.inputMode='decimal';
+  quantityInput.maxLength=payment?11:18;
+  quantityInput.pattern=payment?'[0-9]{1,8}(?:[.,][0-9]{1,2})?':'[0-9]{1,8}(?:[.,][0-9]{1,9})?';
+  quantityInput.title=payment?'Введите сумму в рублях с точностью до копеек.':'Введите фактическую массу в кг, до 9 знаков после запятой.';
  };
  select.addEventListener('change',updateQuantityUnit);
  updateQuantityUnit();
@@ -3588,7 +3596,7 @@ function operationEditor(entry,allowed,cancel){
     values.primaryDocumentType=documentType.value;
     values.primaryDocumentDate=documentDateInput.value;
    }
-   if(values.type==='payment')values.quantity=values.quantity.replace(',','.');
+   values.quantity=values.quantity.replace(',','.');
    if(draftPackaging?.rows.length)values.packagingRows=draftPackaging.rows;
    if(!values.distinctOperationReason?.trim())delete values.distinctOperationReason;
    const chosenDocument=primaryDocumentChoice(values.documentId);
@@ -3676,8 +3684,8 @@ function operationEditor(entry,allowed,cancel){
   const [whole,fraction='']=String(reusedItem.unitMassKg).split('.');
   const scale=10n**BigInt(fraction.length);
   const kg=BigInt(whole+fraction)*BigInt(unitsInput.value);
-  if(kg%scale||kg/scale>99999999n||kg===0n){if(calculatedQuantity&&quantityInput.value===calculatedQuantity)quantityInput.value='';calculatedQuantity='';massHint.textContent='Масса не является целым допустимым числом килограммов. Укажите фактическую массу.';return;}
-  quantityInput.value=calculatedQuantity=String(kg/scale);quantityInput.dispatchEvent(new Event('input',{bubbles:true}));
+  if(kg>=100000000n*scale||kg===0n){if(calculatedQuantity&&quantityInput.value===calculatedQuantity)quantityInput.value='';calculatedQuantity='';massHint.textContent='Масса превышает допустимый диапазон. Укажите фактическую массу.';return;}
+  quantityInput.value=calculatedQuantity=decimalUnits(kg,fraction.length);quantityInput.dispatchEvent(new Event('input',{bubbles:true}));
   massHint.textContent='Масса заполнена по количеству и массе единицы. Проверьте фактическую массу.';
  });
  reuse.addEventListener('change',()=>{
@@ -3698,7 +3706,7 @@ function operationEditor(entry,allowed,cancel){
     let quantity='';
     if(row.unitMassKg&&/^[1-9][0-9]{0,7}$/.test(unitsInput.value)){
      const [w,f='']=String(row.unitMassKg).split('.'),scale=10n**BigInt(f.length),mass=BigInt(w+f)*BigInt(unitsInput.value);
-     if(mass>0n&&mass%scale===0n&&mass/scale<=99999999n)quantity=String(mass/scale);
+     if(mass>0n&&mass<100000000n*scale)quantity=decimalUnits(mass,f.length);
     }
     draftPackaging.startPreset({materialIndex,referenceMarking:row.referenceMarking,actualMarking:row.actualMarking,quantity});
     panel.scrollIntoView({block:'nearest'});
@@ -3805,7 +3813,7 @@ function specializedOverview(scope,operations){
  const grid=(...cards)=>styled('div','mx-grid',null,...cards);
  const active=operations.filter(op=>!op.archived);
  const packaging=supplyPackaging;
- const sum=rows=>rows.reduce((total,row)=>total+Number(row.quantity),0);
+ const sum=rows=>sumKg(rows.map(row=>row.quantity));
  if(scope==='supply'){
   const total=card('Всего операций',String(active.filter(op=>!op.packagingParentId).length));
   total.classList.add('mx-supply-total');
@@ -3838,10 +3846,10 @@ function specializedOverview(scope,operations){
   const cardFor=(label,key)=>{
    const rows=active.filter(op=>kind(op)===key);
    const total=sum(rows);
-   const confirmed=rows.reduce((mass,row)=>mass+Number(current.verifiedExports?.[row.id]?.kg??0),0);
+   const confirmed=sumKg(rows.map(row=>String(current.verifiedExports?.[row.id]?.kg??'0')));
    return styled('article','mx-card',null,node('h3',label),node('p','Всего вывезено'),node('strong',kg(total)),
     node('hr'),node('p','Прошло проверку'),styled('strong','mx-registry-confirmed',kg(confirmed)),
-    node('p','Требует проверки'),node('strong',kg(total-confirmed)));
+    node('p','Требует проверки'),node('strong',kg(decimalUnits(exactKgUnits(total)-exactKgUnits(confirmed)))));
   };
   return node('div',null,grid(cardFor('Товары','goods'),cardFor('Упаковка','packaging')),
    node('p','Строки без категории: '+active.filter(op=>!kind(op)).length+'. Наличие документа не подтверждает вычет.'));
@@ -4531,8 +4539,8 @@ function workingAccounting({profile,state},children,supplyImport){
    }
    if(hasSeparateArchive&&!supplyRegistry){
     const proof=current.verifiedExports?.[entry.id];
-    const partial=exportRegistry&&proof&&BigInt(proof.kg)>0n&&BigInt(proof.kg)<BigInt(entry.quantity);
-    const verified=paymentRegistry?confirmedPayments.has(entry.id):Boolean(proof&&BigInt(proof.kg)===BigInt(entry.quantity));
+    const partial=exportRegistry&&proof&&exactKgUnits(proof.kg)>0n&&exactKgUnits(proof.kg)<exactKgUnits(entry.quantity);
+    const verified=paymentRegistry?confirmedPayments.has(entry.id):Boolean(proof&&exactKgUnits(proof.kg)===exactKgUnits(entry.quantity));
     const kind=current.exportCategories?.[entry.id]??entry.exportKind;
     const date=entry.date.split('-').reverse().join('.');
     const summary=node('summary',null,node('strong',paymentRegistry?entry.reference:entry.name),
@@ -4541,7 +4549,7 @@ function workingAccounting({profile,state},children,supplyImport){
       (kind==='goods'?'Товары: ':kind==='packaging'?'Упаковка: ':'Масса без категории: ')+kg(entry.quantity)),
      styled('small',verified?'mx-registry-confirmed':paymentRegistry?'mx-registry-recorded':'mx-registry-review',
       entry.archived?'В архиве':verified?(paymentRegistry?'Сопоставлен с источником':'Проверено'):paymentRegistry?'Внесён в учёт':partial?'Проверено '+kg(proof.kg)+' · требует проверки '+
-       kg(String(BigInt(entry.quantity)-BigInt(proof.kg))):'Требуется проверка'));
+       kg(decimalUnits(exactKgUnits(entry.quantity)-exactKgUnits(proof.kg))):'Требуется проверка'));
     const controls=[...actions.children].filter(child=>child.tagName==='LABEL'||['Изменить','Архивировать','Восстановить','Удалить из архива'].includes(child.textContent));
     for(const control of controls){
      if(control.tagName!=='BUTTON')continue;
@@ -4558,7 +4566,7 @@ function workingAccounting({profile,state},children,supplyImport){
     target.append(compactRegistryCard('mx-registry-entry',check,details,controls.filter(control=>control!==choice)));
    }else if(supplyRegistry){
     const packaging=entry.type==='packaging'||entry.packagingGroup||entry.packagingMaterial||entry.packagingMark||entry.code.includes('/');
-    const linkedMass=childIds.reduce((mass,id)=>mass+BigInt(sources.get(id).quantity),0n);
+    const linkedMass=sumKg(childIds.map(id=>sources.get(id).quantity));
     const packageLabel=packaging?kg(entry.quantity):childIds.length?kg(String(linkedMass)):entry.packagingStatus==='none'?'Без упаковки':'Не указана';
     const summary=node('summary',null,node('strong',entry.name),
      node('small',entry.date.split('-').reverse().join('.')+' · '+supplyOperationLabel(entry.type)),
@@ -4832,6 +4840,7 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  const content=[head,node('p','Расчёт по сохранённым операциям РОП-Учёта. Данные на '+c.asOf.split('-').reverse().join('.')+'.'),
   pills('Подразделы расчёта',['Утилизация','Экосбор'],calcSection,value=>{calcSection=value;})];
  content[2].classList.add('mx-calc-tabs');
+ if(c.analyticalRequiredKgExact!=null&&positionsHaveFractionalGross(c.positions))content.push(node('p','Точная аналитическая масса до вычетов: '+mass(c.analyticalRequiredKgExact)+'. Нормативные формы используют установленное для них округление.'));
  if(c.moneyRoundingReviewRequired)content.push(node('p','Суммы показаны предварительно, без округления до копеек. Правило округления требует проверки перед выпуском формы.'));
  const messages={
   VERIFIED_JOURNAL_EVIDENCE_OUTDATED:'Подтверждение относится к прежней версии операции. В расчёте оно не учтено.',
@@ -4949,6 +4958,7 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
   const secondary=p.secondary;
   const normative=fields(
    detail('Масса для расчёта',mass(p.normBaseKg)),normDetail(p),
+   ...(String(p.grossKg).includes('.')&&p.analyticalRequiredKg!=null?[detail('Аналитическая масса по нормативу до исключений',mass(p.analyticalRequiredKg))]:[]),
    detail('Необходимо утилизировать',mass(p.requiredKg)),detail('Учтено утилизации',mass(p.creditedKg)),
    ...(p.formId.startsWith('APP3_')?[detail('Масса с уплаченным экосбором',mass(p.prepaidKg))]:[]),
    ...(p.priorExportReductionGrams&&p.priorExportReductionGrams!=='0'?[detail('Зачтённый вывоз прошлых лет',mass({numerator:p.priorExportReductionGrams,denominator:'1000'}))]:[]),

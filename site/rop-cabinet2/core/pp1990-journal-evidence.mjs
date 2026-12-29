@@ -1,3 +1,4 @@
+import {exactKgUnits,decimalUnits} from './journal-mass.mjs';
 import {secondary1901} from './secondary1901.mjs';
 import {experimentMass,experimentMassJson} from './experiment-mass.mjs';
 
@@ -51,7 +52,7 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
   const scope={organizationId,year};
   if(entry.export){
    const x=entry.export;
-   if(x.verified!==true||!whole(x.kg)||BigInt(x.kg)>BigInt(r.grossKg)||
+   if(x.verified!==true||!whole(x.kg)||exactKgUnits(x.kg)>exactKgUnits(r.grossKg)||
       !evidence.sourceIds.includes(x.documentId)||exportDocuments.has(x.documentId)||
       !x.reference||!x.exporter)return deny('VERIFIED_EXPORT_SCOPE',r.id);
    exportDocuments.add(x.documentId);
@@ -75,7 +76,7 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
    for(const material of s.input.materials)materials.add(material.id);
    Object.assign(c,{formId:'APP1_T2',secondaryReportMappingVerified:true});
    Object.assign(c.massInput,{secondaryMode:'confirmed',secondary:s.input});
-   Object.assign(r,{secondaryProductKg:String(BigInt(r.grossKg)-BigInt(r.exportKg)),secondaryEvidenceVerified:true,
+   Object.assign(r,{secondaryProductKg:decimalUnits(exactKgUnits(r.grossKg)-exactKgUnits(r.exportKg)),secondaryEvidenceVerified:true,
     secondaryDocs:s.input.confirmation.reference,secondaryShare:s.share});
    recycling.set(r.id,{secondaryName:s.name,secondaryCode:s.code,secondaryKg:s.kg,secondaryMappingVerified:true});
   }
@@ -124,7 +125,7 @@ export function attachWorkingEvidence({evidence,organizationId,year,annual,exper
    if(c.massInput)Object.assign(c,{currentKg:x.currentKg,priorKg:x.priorKg,priorReportVerified:x.priorReportVerified});
   }
   if(c.experimentAmounts)c.experimentAmounts.requiredKg=experimentMassJson(
-   (experimentMass(r.grossKg)-experimentMass(r.exportKg))*BigInt(r.normPercent)/100n);
+   (experimentMass(r.grossKg,true)-experimentMass(r.exportKg))*BigInt(r.normPercent)/100n);
  }
  return {status:'BOUND',recycling,security,sourceIds:evidence.sourceIds,attachments:evidence.attachments,
   allocationControl:evidence.allocationControl,decisions:evidence.decisions??[],priorExports:evidence.priorExports??[],

@@ -1,3 +1,4 @@
+import {validJournalKg,exactKg,sumKg} from '../core/journal-mass.mjs';
 import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
 import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
@@ -200,8 +201,8 @@ export function operationInputError(input,profile,reportYear=year){
  if(input.secondaryDetails!==undefined&&input.secondaryDetails!==null&&(input.type!=='secondary'||!normalizeSecondaryDetails(input.secondaryDetails)))return 'Проверьте сведения о вторичном сырье.';
  const payment=input.type==='payment';
  if(payment?paymentKopecksFromJournal(input.quantity)===null:
-    typeof input.quantity!=='string'||!/^[1-9][0-9]{0,7}$/.test(input.quantity))
-  return payment?'Укажите положительную сумму в рублях с точностью до копеек.':'Укажите от 1 до 99 999 999 целых килограммов.';
+    !validJournalKg(input.quantity))
+  return payment?'Укажите положительную сумму в рублях с точностью до копеек.':'Укажите положительную фактическую массу в кг, до 9 знаков после запятой.';
  const activeYears=payment?[reportYear,reportYear+1]:[reportYear];
  const date=typeof input.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.date)?new Date(input.date):null;
  if(!date||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date||
@@ -226,7 +227,7 @@ export function normalizeOperation(input,profile,reportYear=year){
  const {code,packagingMark}=journalCodes(input);
  const sourceLine=input.sourceLine?.normalize('NFKC').trim().toLowerCase();
  const rop=workingRopClassification({...input,code,packagingMark},reportYear);
- return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
+ return {type:input.type,quantity:input.type==='payment'?input.quantity:exactKg(input.quantity),reference:input.reference.trim(),code,
   name:input.name.trim(),...(packagingMark?{packagingMark}:{}),...(rop?{ropStatus:rop.status}:{}),date:input.date,reportYear,...(importTypes.includes(input.type)&&input.importDate?{importDate:input.importDate}:{}),...(sourceLine?{sourceLine}:{}),...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
 }
 
@@ -246,7 +247,7 @@ export function workContext(organizationId,state,confirmedPayments=[],workingEvi
  let payments=0n;
  for(const entry of operations){
   if(entry.type==='payment')payments+=paymentKopecksFromJournal(entry.quantity)??0n;
-  else totals[entry.type]=String(BigInt(totals[entry.type]??'0')+BigInt(entry.quantity));
+  else totals[entry.type]=sumKg([totals[entry.type]??'0',entry.quantity]);
  }
  if(payments)totals.payment=formatJournalRubles(payments);
  const historicalRoles=operations.flatMap(entry=>['production','packaging'].includes(entry.type)?['producer']:

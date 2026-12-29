@@ -247,9 +247,9 @@ const identity=op=>JSON.stringify([op.reportYear,op.type,op.date,lower(op.name),
  op.type==='payment'?Number(op.quantity.replace(',','.')):op.quantity,lower(op.reference),op.sourceLine??null]);
 const inputQuantity=(value,type)=>{
  const valueText=String(value??'').trim();
- const compact=/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,2})?$/u.test(valueText)?
+ const compact=/^\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d{1,9})?$/u.test(valueText)?
   valueText.replace(/[ \u00a0\u202f]/gu,''):valueText;
- return type==='payment'&&/^\d+,\d{1,2}$/.test(compact)?compact.replace(',','.'):compact;
+ return /^\d+,\d{1,9}$/.test(compact)?compact.replace(',','.'):compact;
 };
 const inputDate=value=>{
  if(value instanceof Date)return Number.isFinite(value.getTime())?value.toISOString().slice(0,10):'';

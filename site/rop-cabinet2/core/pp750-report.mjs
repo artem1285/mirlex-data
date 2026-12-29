@@ -32,7 +32,7 @@ function shipmentMasses(shipments,{organizationId,year,row,used}){
   const aggregatedPackaging=row.table===2&&route.annualPackagingAggregationReview===true;
   if(route.status!=='APPLICABLE'&&!aggregatedPackaging)throw Error('SHIPMENT_ROUTE_CONFLICT');
   used.add(shipment.id);
-  const kg=mass(shipment.kg);
+  const kg=mass(shipment.kg,true);
   if(route.beforeRelease)inside+=kg;
   else outside+=kg;
  }
@@ -56,10 +56,10 @@ export function build750Draft({organizationId,year,appendix,organization,rows,at
      let split;
      try{split=shipmentMasses(r.shipments,{organizationId,year,row:r,used:usedShipments});}
      catch(e){return bad(e.message,r.id);}
-     if(Object.entries(split).some(([key,value])=>r[key]!=null&&mass(r[key])!==mass(value)))return bad('SHIPMENT_MASS_CONFLICT',r.id);
+     if(Object.entries(split).some(([key,value])=>r[key]!=null&&mass(r[key],true)!==mass(value,true)))return bad('SHIPMENT_MASS_CONFLICT',r.id);
      Object.assign(row,split);
     }
-    const gross=mass(row.grossKg),outside=mass(row.outsideExperimentKg),inside=mass(row.experimentKg),exp=mass(r.exportKg),priorExp=mass(r.priorExportKg),c=r.table===1?mass(r.componentsKg):0n;
+    const gross=mass(row.grossKg,true),outside=mass(row.outsideExperimentKg,true),inside=mass(row.experimentKg,true),exp=mass(r.exportKg),priorExp=mass(r.priorExportKg),c=r.table===1?mass(r.componentsKg):0n;
     if(gross!==outside+inside||exp+c>gross||exp>0n&&c>0n&&r.disjointMassVerified!==true||!Number.isInteger(r.normPercent)||r.normPercent<0||r.normPercent>100)return bad('MASS_BALANCE_CONFLICT',r.id);
     if(priorExp>0n&&r.priorExportFeePaidVerified!==true)return bad('PRIOR_EXPORT_FEE_EVIDENCE_REQUIRED',r.id);
     if((exp>0n||priorExp>0n)&&(!str(r.exporters)||!str(r.exportDocs)||r.exportEvidenceVerified!==true))return bad('EXPORT_EVIDENCE_REQUIRED',r.id);

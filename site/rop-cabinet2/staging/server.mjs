@@ -1,3 +1,4 @@
+import {exactKgUnits} from '../core/journal-mass.mjs';
 import calculationRates from '../data/pp1041.v2026-03-11.json' with {type:'json'};
 import {calculationRegisterId,calculationSnapshot,calculationWorkbook,completeCalculation,saveCalculationRevision} from '../server/calculation-register.mjs';
 import {draftXlsx} from '../core/draft-xlsx.mjs';
@@ -74,7 +75,7 @@ async function matchStoredRegistry(act,training){
  }catch{return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_UNAVAILABLE'};}
 }
 const assets=new Map(await Promise.all([
- ['/','index.html','text/html'],['/auth-entry','auth-entry.html','text/html'],['/auth-entry.mjs','auth-entry.mjs','text/javascript'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/pp868-fields.mjs','../core/pp868-fields.mjs','text/javascript'],['/report-deadlines.mjs','../core/report-deadlines.mjs','text/javascript'],['/style.css','style.css','text/css']
+ ['/','index.html','text/html'],['/auth-entry','auth-entry.html','text/html'],['/auth-entry.mjs','auth-entry.mjs','text/javascript'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/pp868-fields.mjs','../core/pp868-fields.mjs','text/javascript'],['/report-deadlines.mjs','../core/report-deadlines.mjs','text/javascript'],['/journal-mass.mjs','../core/journal-mass.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
 const organizationLookup=createOrganizationLookup(process.env.DADATA_API_KEY,fetch,code=>console.warn('DaData: '+code));
 const profileFields={
@@ -627,8 +628,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      if(entry.type!=='export'||!entry.sourceOperationId)continue;
      const source=nextPeriod.get(entry.sourceOperationId);
      const used=[...nextPeriod.values()].filter(op=>!op.archived&&op.type==='export'&&op.sourceOperationId===entry.sourceOperationId)
-      .reduce((sum,op)=>sum+BigInt(op.quantity),0n);
-     if(!source||source.archived||used>BigInt(source.quantity))throw blocked('EXPORT_SOURCE_MASS_EXCEEDED',422);
+      .reduce((sum,op)=>sum+exactKgUnits(op.quantity),0n);
+     if(!source||source.archived||used>exactKgUnits(source.quantity))throw blocked('EXPORT_SOURCE_MASS_EXCEEDED',422);
     }
     const guard=workingSourceGuard(period);
     const payments=state.operations.filter(op=>op.type==='payment'&&!op.archived);
@@ -776,8 +777,8 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      const expected=exportSourceKind(source);
      if(kind&&kind!==expected)throw blocked('INVALID_EXPORT_DETAILS',422);
      const used=period.filter(item=>item.id!==id&&!item.archived&&item.type==='export'&&item.sourceOperationId===source.id)
-      .reduce((sum,item)=>sum+BigInt(item.quantity),0n);
-     if(used+BigInt(op.quantity)>BigInt(source.quantity))throw blocked('EXPORT_SOURCE_MASS_EXCEEDED',422);
+      .reduce((sum,item)=>sum+exactKgUnits(item.quantity),0n);
+     if(used+exactKgUnits(op.quantity)>exactKgUnits(source.quantity))throw blocked('EXPORT_SOURCE_MASS_EXCEEDED',422);
      op.exportKind=expected;
     }else if(kind)op.exportKind=kind;
    }
@@ -947,7 +948,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
      const position=calculated.get(evidencePosition?.rowId);
      if(!position||proof?.verified!==true||position.exportKg!==proof.kg)continue;
      const matches=position.sourceIds.flatMap(id=>exportsByReference.get(JSON.stringify([proof.reference,id]))??[]);
-     if(matches.length!==1||BigInt(proof.kg)>BigInt(matches[0].quantity))continue;
+     if(matches.length!==1||exactKgUnits(proof.kg)>exactKgUnits(matches[0].quantity))continue;
      const {id,sourceOperationId}=matches[0];
      const links=linksByOperation.get(id)??[];
      links.push({sourceOperationId,group:position.group,kg:proof.kg});

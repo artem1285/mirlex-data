@@ -1,3 +1,4 @@
+import {exactKgUnits} from '../core/journal-mass.mjs';
 import {randomUUID} from 'node:crypto';
 import {workingJournalBinding} from './pp1990-working-documents.mjs';
 import {reserveExportEvidence} from '../core/export1486-evidence.mjs';
@@ -33,7 +34,7 @@ function checkedSources({organizationId,year,operations,positions,versions,revie
   const op=bind(id);
   if(op.type!==type||op.sourceOperationId!==position.rowId)fail('REVIEWED_MOVEMENT_MISMATCH');
   const used=(usage.get(id)??0n)+grams(kg);
-  if(used>grams(op.quantity))fail('REVIEWED_MOVEMENT_CAPACITY');
+  if(used*1000000n>exactKgUnits(op.quantity))fail('REVIEWED_MOVEMENT_CAPACITY');
   usage.set(id,used);
  }
  const entries=positions.map(({rowId,group,grossKg,exportReview,secondaryReview})=>{
