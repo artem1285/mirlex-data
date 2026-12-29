@@ -2210,3 +2210,51 @@ test('Manual 29.12 item 1.3 retain active accounting tab at four widths',{timeou
   }
  }finally{await browser.close();}
 });
+
+// Manual acceptance #4: search stored positions and the existing legal catalogue
+// independently; exercise code, name, marking, and an intentionally delayed legal response.
+test('Manual 29.12 item 1.4 independent ROP catalogue search at four widths',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab}=await open(browser,'ООО Раздельный поиск',profiles.mixed);
+  await tab('Номенклатура');
+  const extra=area.locator('.mx-nom-extra');
+  await extra.locator(':scope > summary').click();
+  const lookup=extra.locator('.mx-catalog-search'),query=lookup.getByRole('searchbox');
+  const results=lookup.locator('[role=status]'),find=lookup.getByRole('button',{name:'Найти в справочнике'});
+  const scope=extra.locator('select[name=catalogType]');
+  const search=async term=>{await query.fill(term);await find.click();await results.locator('table').waitFor()};
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   await scope.selectOption('production');await search('13 92 11 110');
+   await results.getByText('13.92.11.110',{exact:true}).first().waitFor();
+   await search('одеяла');
+   await results.getByText('Одеяла (кроме электрических одеял)',{exact:true}).first().waitFor();
+   await scope.selectOption('eaeu');
+   assert.equal(await results.locator('table').count(),0);
+   await search('6301 20 900 0');
+   await results.getByText('6301209000',{exact:true}).first().waitFor();
+   await search('PAP');
+   assert.ok(await results.getByText(/^PAP\//).count());
+   await search('PAP 20');
+   await results.getByText('PAP/20',{exact:true}).first().waitFor();
+   await query.fill('неттакойпозиции999');await find.click();
+   await results.getByText('В выбранной области справочника совпадений нет.').waitFor();
+   await query.fill('');assert.equal(await results.textContent(),'');
+   // Clear while a real matching response is in flight.
+   let release;
+   const hold=new Promise(resolve=>{release=resolve;});
+   let routed;
+   const seen=new Promise(resolve=>{routed=resolve;});
+   const handler=async route=>{const response=await route.fetch();routed();await hold;await route.fulfill({response});};
+   await page.route('**/api/catalog?*',handler);
+   await query.fill('PAP');await find.click();await seen;
+   await query.fill('');release();
+   await page.waitForTimeout(100);await page.unroute('**/api/catalog?*',handler);
+   assert.equal(await results.textContent(),'');assert.equal(await find.isEnabled(),true);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': searches by OKPD/name/TNVED/PAP/full mark, clear and delayed response; no page overflow');
+  }
+  await page.close();
+ }finally{await browser.close();}
+});

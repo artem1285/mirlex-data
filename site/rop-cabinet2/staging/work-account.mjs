@@ -2,6 +2,7 @@ import catalog from '../../../rop-2414.json' with {type:'json'};
 import {paymentKopecksFromJournal,formatJournalRubles} from '../core/pp1990-payment-balance.mjs';
 import {prepareWorkingFee,workingNormPercent} from '../core/pp1990-working-journal.mjs';
 import {goodsTnved,materialMark,workingRopClassification,normalizeRopCode} from '../core/working-rop-classification.mjs';
+import {okpdMatch,tnvedMatch,section3NumericMatch,section3MarkingMatch,textMatch} from '../core/rop-check-predicates.mjs';
 import {year} from './scenario.mjs';
 
 export const activities=['production','packaging','eaeu','nonEaeu'];
@@ -14,45 +15,70 @@ for(const row of catalog.data){
  const byCode=row.section===1?goodsByCode:packagingByCode;
  byCode.set(row.okpd,byCode.has(row.okpd)?null:row);
 }
-export function findProductionGoods(query,type,reportYear=year){
- const term=query.trim().toLocaleLowerCase('ru');
- if(term.length<2||term.length>150)return [];
- const results=[];
- for(const [code,row] of type==='packaging'?packagingByCode:goodsByCode){
-  if(!row||!(code.startsWith(term)||row.name.toLocaleLowerCase('ru').includes(term)))continue;
-  const group=catalog.groups[row.group];
-  results.push({code,name:row.name,group:row.group,groupName:group.name,norm:workingNormPercent(row.group,reportYear)});
-  if(results.length===30)break;
+function catalogResult(row,code,reportYear,match){
+ const group=catalog.groups[row.group];
+ return {code,name:row.name,group:row.group,groupName:group.name,norm:workingNormPercent(row.group,reportYear),
+  ...(match?.certainty!=='confirmed'?{candidate:true}:{}),score:match?.score??100};
+}
+const catalogQuery=query=>query.normalize('NFKC').replace(/\s+/gu,' ').trim();
+const numericQuery=term=>/^[\d .-]+$/.test(term);
+function finishCatalogSearch(results){
+ const unique=new Map();
+ for(const {score,...item} of results.sort((a,b)=>b.score-a.score)){
+  const key=JSON.stringify([item.code,item.name,item.group]);
+  if(!unique.has(key))unique.set(key,item);
+  if(unique.size===30)break;
  }
- return results;
+ return [...unique.values()];
+}
+export function findProductionGoods(query,type,reportYear=year){
+ const term=catalogQuery(query);
+ if(term.length<2||term.length>150)return [];
+ // Search the existing statutory rows with the same predicates used by the ROP
+ // verification. Ambiguous/wide results are candidates, not classification decisions.
+ const section=type==='packaging'?2:1,results=[];
+ for(const row of catalog.data){
+  if(row.section!==section||!row.okpd)continue;
+  const match=numericQuery(term)?okpdMatch(row,term):textMatch(row,term);
+  if(match)results.push(catalogResult(row,row.okpd,reportYear,match));
+ }
+ return finishCatalogSearch(results);
 }
 export function findImportGoods(query,reportYear){
- const term=query.trim().toLocaleLowerCase('ru').replace(/\s*\/\s*/g,'/');
+ const term=catalogQuery(query).replace(/\s*\/\s*/g,'/').toUpperCase();
  if(term.length<2||term.length>150)return [];
- const digits=term.replace(/\s/g,'');
- const mark=/^([a-z-]+)\/(\d+)$/.exec(term);
+ const numeric=numericQuery(term),digits=term.replace(/\D/g,'');
+ const mark=/^([A-Z-]{1,10})[ /](\d{1,2})$/.exec(term);
+ const letters=/^[A-Z-]{2,10}$/.test(term)?term:null;
  const results=[];
  for(const row of catalog.data){
   if(row.section===3){
-   if(!mark||!(mark[1]==='-'||row.markings?.includes(mark[1].toUpperCase())))continue;
-   const number=Number(mark[2]);
-   if(!row.packagingCodes?.some(code=>Number(code)===number)&&
-      !row.packagingRanges?.some(([start,end])=>number>=Number(start)&&number<=Number(end)))continue;
-   const group=catalog.groups[row.group];
-   results.push({code:mark[1].toUpperCase()+'/'+number,name:group.name,group:row.group,groupName:group.name,norm:workingNormPercent(row.group,reportYear)});
-  }else{
-   const numeric=/^\d{2,10}$/.test(digits);
-   for(const rule of row.tnRules??[]){
-    if(numeric?!(rule.codeDigits.startsWith(digits)||digits.startsWith(rule.codeDigits)):
-      !row.name.toLocaleLowerCase('ru').includes(term))continue;
-    const group=catalog.groups[row.group];
-    results.push({code:digits.length===10&&numeric?digits:rule.codeDigits,name:row.name,group:row.group,
-     groupName:group.name,norm:workingNormPercent(row.group,reportYear),candidate:Boolean(rule.isFrom||rule.codeDigits.length!==10)});
+   const marks=row.markings??[];
+   const matchMark=value=>value==='-'||Boolean(section3MarkingMatch(row,value))||marks.includes(value);
+   if(mark){
+    if(matchMark(mark[1])&&section3NumericMatch(row,mark[2]))
+     results.push(catalogResult(row,mark[1]+'/'+Number(mark[2]),reportYear,{certainty:'confirmed',score:100}));
+    continue;
+   }
+   if(!letters&&!numeric&&!textMatch(row,term))continue;
+   if(letters&&!matchMark(letters))continue;
+   if(numeric&&(digits.length>2||!section3NumericMatch(row,digits)))continue;
+   const numbers=new Set((row.packagingCodes??[]).map(Number));
+   for(const [low,high] of row.packagingRanges??[])for(let n=Number(low);n<=Number(high);n++)numbers.add(n);
+   for(const code of numbers)if(!numeric||code===Number(digits))
+    for(const letter of letters?[letters]:marks.length?marks:['-'])
+     results.push(catalogResult(row,letter+'/'+code,reportYear,{certainty:'candidate',score:letters||numeric?96:60}));
+  }else if(!mark&&!letters){
+   const match=numeric?tnvedMatch(row,term):textMatch(row,term);
+   if(!match)continue;
+   const rules=numeric?[match.rule]:(row.tnRules??[]);
+   for(const rule of rules)if(rule){
+    const code=numeric&&digits.length===10?digits:rule.codeDigits;
+    results.push(catalogResult(row,code,reportYear,{...match,certainty:rule.isFrom||code.length!==10?'candidate':match.certainty}));
    }
   }
-  if(results.length>=30)break;
  }
- return [...new Map(results.map(item=>[JSON.stringify([item.code,item.name,item.group]),item])).values()].slice(0,30);
+ return finishCatalogSearch(results);
 }
 
 export function packagingMaterials(){

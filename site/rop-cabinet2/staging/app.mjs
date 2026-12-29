@@ -2200,16 +2200,21 @@ function catalogSearch(onChoose,readType=()=> 'production',allCodes=false,onClea
  search.type='search';
  const output=node('div');
  const form=styled('div','mx-catalog-search',null,node('label',allCodes?'ОКПД 2, ТН ВЭД, маркировка или название по ПП № 2414':'Код или название по ПП № 2414',search),output);
+ search.placeholder=allCodes?'Например: 13.92.11.110, 6301, PAP или одеяла':'Например: 13.92.11.110 или одеяла';
+ output.setAttribute('role','status');
  const submit=node('button','Найти в справочнике');
  submit.type='button';
  output.before(submit);
+ const resetResults=()=>{++sequence;output.replaceChildren();submit.disabled=false;};
+ search.addEventListener('input',resetResults);
  search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();submit.click();}});
  submit.addEventListener('click',async event=>{
   event.preventDefault();
   const term=search.value.trim();
-  if(term.length<2){output.textContent='Укажите минимум два символа.';return;}
+  resetResults();
+  if(term.length<2){if(term)output.textContent='Укажите минимум два символа.';return;}
   submit.disabled=true;
-  const id=++sequence,type=readType();
+  const id=sequence,type=readType();
   try{
    const {items}=await request(endpoint('catalog',{q:term,type}));
    if(id!==sequence||type!==readType()||!form.isConnected)return;
@@ -2222,10 +2227,11 @@ function catalogSearch(onChoose,readType=()=> 'production',allCodes=false,onClea
     });return check;};
    output.replaceChildren(items.length?table([...(onChoose?['']:[]),allCodes?'Код или маркировка':'ОКПД 2','Наименование','Группа','Норматив'],items.map(item=>
     [...(onChoose?[choose(item)]:[]),item.code,item.name,item.group+' · '+item.groupName+(item.candidate?' · требуется сверка позиции':''),item.norm+' %'])):
-    node('p','В производственных позициях справочника совпадений нет.'));
-  }catch(error){showError(error);}
-  finally{submit.disabled=false;}
+    node('p','В выбранной области справочника совпадений нет.'));
+  }catch(error){if(id===sequence&&form.isConnected)output.textContent=error.message;}
+  finally{if(id===sequence)submit.disabled=false;}
  });
+ form.resetResults=resetResults;
  form.resetSelection=()=>{chosen=undefined;for(const check of output.querySelectorAll('input[type=checkbox]'))check.checked=false;};
  return form;
 }
@@ -2539,7 +2545,7 @@ function nomenclature(){
    selectedCandidate=filledName=undefined;
    search.resetSelection?.();
   }
-  type.addEventListener('change',resetChoice);codeInput.addEventListener('input',resetChoice);
+  type.addEventListener('change',()=>{resetChoice();search.resetResults();});codeInput.addEventListener('input',resetChoice);
   editor.replaceChildren(styled('section','mx-nom-compact-panel',null,form,lookup));
   refreshClassification();
  };
@@ -2679,10 +2685,11 @@ function nomenclature(){
  const lookupType=selectField('catalogType',[['production','ОКПД 2 · товары'],
   ['packaging','ОКПД 2 · упаковка'],['eaeu','ТН ВЭД ЕАЭС и маркировка']],'production');
  const lookup=catalogSearch(undefined,()=>lookupType.value,true);
- lookup.prepend(node('label','Область поиска',lookupType));
+ lookup.prepend(node('label','Область поиска в перечне',lookupType));
+ lookupType.addEventListener('change',()=>lookup.resetResults());
  const add=button('Добавить позицию',()=>start());add.className='mx-nom-add';
  add.setAttribute('aria-label','Добавить позицию');
- const extra=styled('details','mx-nom-extra',null,node('summary','Дополнительный поиск'),node('label','Вид позиции',filters),lookup);
+ const extra=styled('details','mx-nom-extra',null,node('summary','Фильтры и поиск по перечню ПП № 2414'),node('label','Вид сохранённой позиции',filters),lookup);
  return [styled('div','mx-nom-heading',null,node('h3','Номенклатура'),
   node('p','Здесь хранятся сведения о ваших товарах и упаковке. При добавлении записей в журнал можно выбирать ранее сохранённые позиции, не заполняя их повторно.'),
   styled('p','mx-nom-note','Новые позиции из журнала добавляются сюда автоматически.')),
@@ -2692,7 +2699,7 @@ function nomenclature(){
     draw();
    }));}),
    link('Экспорт Excel',endpoint('accounting-export',{register:'nomenclature'}))),
-  styled('label','mx-nom-search',null,styled('span','mx-nom-sr','Поиск по наименованию, артикулу и коду'),query),
+  node('small','Поиск по сохранённой номенклатуре'),styled('label','mx-nom-search',null,styled('span','mx-nom-sr','Поиск по наименованию, артикулу и коду'),query),
   extra,controls,editor,list,archive];
 }
 function markingOptions(material){
@@ -3547,6 +3554,7 @@ function operationEditor(entry,allowed,cancel){
    duplicateNotice.textContent='Позиция перечня выбрана. Проверьте код и наименование.';
    form.elements.code.focus();
   },()=>select.value,true));
+ select.addEventListener('change',()=>catalog.querySelector('.mx-catalog-search').resetResults());
  const positions=(current.nomenclature??[]).filter(item=>!item.archived&&allowed.includes(item.type));
  const reuse=selectField('nomenclatureId',[['','Выберите позицию'],...positions.map(item=>[item.id,item.code+' · '+item.name])],'');
  const massHint=node('p'),packageHint=node('div');
