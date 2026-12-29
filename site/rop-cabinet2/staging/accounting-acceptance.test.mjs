@@ -3265,3 +3265,57 @@ test('Manual 29.12 item 3.2 period-aware PP2414 search and amendment evidence at
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 3.3 scoped payment evidence and reports cannot leak or remain stale',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ const pool=new Pool({connectionString:process.env.MIRLEX_STAGING_DATABASE_URL});
+ try{
+  const a=await open(browser,'ООО Изоляция А',profiles.mixed);
+  const api=(page,path,method,input,params='')=>page.evaluate(async({path,method,input,params})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026'+params,{method,...(input===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(input)})});
+   return {status:r.status,result:await r.json()};
+  },{path,method,input,params});
+  const supply={type:'production',date:'2026-03-01',name:'Мониторы, подключаемые к компьютеру',code:'26.20.17.110',reference:'УПД-А-изолирован',quantity:'1000',packagingStatus:'none',version:(await a.state()).state.version};
+  const first=await api(a.page,'operation','PUT',supply);assert.equal(first.status,200);
+  const payment={type:'payment',code:'',date:'2026-12-01',name:'Платёж А',reference:'ПП-А-1',quantity:'50.25',version:(await a.state()).state.version};
+  assert.equal((await api(a.page,'operation','PUT',payment)).status,200);
+  const s=await a.state(),op=s.state.operations.find(o=>o.type==='payment'),owner=s.profile.id;
+  assert.equal(s.confirmedPaymentIds.length,0);
+  assert.equal((await pool.query('select current_database() as name')).rows[0].name,'mirlex_cabinet2_test');
+  const receipt='bank-receipt-isolation',transaction='transaction-isolation';
+  await pool.query('insert into mirlex2_pp1990_750_source values ($1,2026,$2,$3,true),($1,2026,$4,$3,true)',[owner,op.id,'v1',receipt]);
+  await pool.query("insert into mirlex2_pp1990_750_snapshot values ($1,2026,'PP1990_APP1',$2,$3,true)",[owner,{[op.id]:'v1',[receipt]:'v1'},{confirmedPayments:[{organizationId:owner,reportYear:2026,operationId:op.id,reference:op.reference,paymentDate:op.date,documentId:receipt,transactionId:transaction,formId:'APP1_T1',purpose:'annual_fee',verified:true,accountingReconciled:true,kopecks:'5025'}]}]);
+  const confirmed=await a.state();
+  assert.deepEqual(confirmed.confirmedPaymentIds,[op.id]);
+  assert.equal(confirmed.calculation.paymentBalance.remainingKopecks,String(BigInt(confirmed.calculation.feeKopecks)-5025n));
+  const saved=await api(a.page,'report','POST',undefined,'&form=PP868_APP5');assert.equal(saved.status,201,JSON.stringify(saved.result));
+  const revision=saved.result.revision.version;
+  const b=await open(browser,'ООО Изоляция Б',profiles.mixed);
+  const isolated=await b.state();assert.notEqual(isolated.profile.id,owner);
+  assert.equal(isolated.state.operations.length,0);assert.equal(isolated.confirmedPaymentIds.length,0);
+  assert.equal(isolated.history.some(x=>x.report_id==='PP868_APP5'),false);
+  const foreign=await api(b.page,'report','GET',undefined,'&form=PP868_APP5&version='+revision+'&format=json');
+  assert.ok(foreign.status>=400,JSON.stringify(foreign.result));
+  const foreignPreview=await api(b.page,'report-preview','GET',undefined,'&form=PP868_APP5');
+  assert.equal(foreignPreview.status,200);assert.equal(foreignPreview.result.sourceIds.length,0);
+  assert.doesNotMatch(JSON.stringify(foreignPreview.result),/УПД-А-изолирован|Мониторы, подключаемые/);
+  const stale=await api(a.page,'operation','PUT',{...payment,id:op.id,quantity:'51.25',version:confirmed.state.version});
+  assert.equal(stale.status,200,JSON.stringify(stale.result));
+  const edited=await a.state();
+  assert.equal(edited.confirmedPaymentIds.length,0);
+  assert.equal(edited.calculation.paymentBalance.remainingKopecks,edited.calculation.feeKopecks);
+  assert.equal(edited.totals.payment,'51.25');
+  const otherYear=await a.page.evaluate(async version=>{
+   const r=await fetch('/api/report?scenario=training&year=2027&form=PP868_APP5&version='+version+'&format=json');return r.status;
+  },revision);
+  assert.ok(otherYear>=400);
+  await a.page.reload();await a.go('calculation');await a.area.getByRole('button',{name:'Экосбор',exact:true}).click();
+  for(const width of [320,390,777,1366]){
+   await a.page.setViewportSize({width,height:844});
+   assert.ok(await a.area.locator('.mx-calc-payment > summary').getByText(/51,25/).isVisible());
+   assert.ok(await a.page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': updated recorded payment, stale bank match excluded');
+  }
+  await b.page.close();await a.page.close();
+ }finally{await pool.end();await browser.close();}
+});
