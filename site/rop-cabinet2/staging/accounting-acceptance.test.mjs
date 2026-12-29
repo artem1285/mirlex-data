@@ -3470,3 +3470,58 @@ test('Manual 29.12 item 3.8 SHARE scope separate from ROP list at four widths',{
   await page.close();
  }finally{await browser.close();}
 });
+
+// Final changed-chain check: exact decimal XLSX ingestion -> analytical mass -> statutory draft,
+// not a repetition of the accepted 1.16 registry/pagination scenario.
+test('Manual 29.12 final targeted exact large registry to current statutory draft',{timeout:150000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,go,state}=await open(browser,'ООО Итоговый точный учёт',profiles.mixed);
+  const api=(path,method,input,params='')=>page.evaluate(async({path,method,input,params})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026'+params,{method,...(input===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(input)})});
+   return {status:r.status,result:await r.json()};
+  },{path,method,input,params});
+  for(const [offset,count] of [[0,500],[500,500],[1000,1]]){
+   const rows=Array.from({length:count},(_,index)=>['production','2026-03-01','Мониторы точная модель '+(offset+index+1),'26.20.17.110','20.000000001','УПД-Т-'+(offset+index+1)]);
+   const file=draftXlsx([{name:'Журнал',rows:[['Вид операции','Дата','Наименование','Код','Количество','Документ'],...rows]}]).toString('base64');
+   const payload={name:'Точный-'+offset+'.xlsx',file};
+   const preview=await api('journal-import','POST',payload);assert.equal(preview.status,200,JSON.stringify(preview.result).slice(0,800));
+   assert.equal(preview.result.summary.valid,count);
+   const saved=await api('journal-import','POST',{...payload,proof:preview.result.proof});assert.equal(saved.status,200,JSON.stringify(saved.result).slice(0,800));
+   assert.equal(saved.result.count,count);
+  }
+  const baseline=await state();
+  assert.equal(baseline.state.operations.length,1001);
+  assert.ok(baseline.state.operations.every(r=>r.quantity==='20.000000001'));
+  assert.equal(baseline.calculation.analyticalRequiredKgExact,'7007.00000035035');
+  assert.equal(baseline.calculation.positions[0].sourceIds.length,1001);
+  const preview=await api('report-preview','GET',undefined,'&form=PP741_APP1');
+  assert.equal(preview.status,200,JSON.stringify(preview.result).slice(0,800));
+  assert.equal(preview.result.draft.tables[0].rows.reduce((sum,row)=>sum+Number(row.cells.find(c=>c.key==='grossKg').value),0),20020);
+  assert.match(preview.result.html,/Мониторы/);
+  await page.reload();await go('reports');
+  const group=area.locator('details.mx-report').filter({has:page.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true})}).first();
+  if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+  const card=group.locator('.mx-report-form-card').filter({has:page.locator('[data-report-form=PP741_APP1]')});
+  if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
+  await card.getByText('Предпросмотр нормативной формы',{exact:true}).waitFor();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   const scroll=card.locator('.mx-report-table-scroll:visible').first();
+   assert.ok(await scroll.count());
+   const reachable=await scroll.evaluate(e=>{e.scrollLeft=e.scrollWidth;return e.scrollWidth-e.clientWidth-e.scrollLeft<=2;});
+   assert.ok(reachable);
+   t.diagnostic('Width '+width+': 1001 exact imports, statutory table accessible');
+  }
+  const saved=await api('report','POST',undefined,'&form=PP741_APP1');
+  assert.equal(saved.status,201,JSON.stringify(saved.result).slice(0,800));
+  assert.equal(saved.result.prepared.journalSources.length,1001);
+  assert.equal(saved.result.canFileWithAuthority,false);
+  const exported=await page.evaluate(async version=>{const r=await fetch('/api/report?scenario=training&year=2026&form=PP741_APP1&version='+version+'&format=xlsx');return {status:r.status,size:(await r.arrayBuffer()).byteLength};},saved.result.revision.version);
+  assert.equal(exported.status,200);assert.ok(exported.size>1000);
+  const after=await state();assert.deepEqual(after.state.operations,baseline.state.operations);
+  assert.equal(after.calculation.analyticalRequiredKgExact,baseline.calculation.analyticalRequiredKgExact);
+  await page.close();
+ }finally{await browser.close();}
+});
