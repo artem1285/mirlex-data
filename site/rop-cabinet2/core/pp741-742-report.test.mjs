@@ -396,3 +396,23 @@ test('Manual 29.12 item 2.2 mass form legal group headings and corrected footnot
  assert.equal(cell(x,1,'requiredKg'),'50000');
  assert.equal(x.canFileWithAuthority,false);
 });
+
+test('Manual 29.12 item 2.4 statutory annual fee mass rounding preserves analytical mass',()=>{
+ const massReport=build741Draft({...scope,rows:[{...row,grossKg:'1'}]});
+ const f=block2Fixture();
+ const input={...f.trusted,priorExports:[],decisions:[],serverEvidenceVerified:true,allocationControl:undefined,
+  rows:[{...f.trusted.rows[0],massInput:{...f.trusted.rows[0].massInput,grossKg:'1'},currentKg:'0',priorKg:'0'}]};
+ const calculation=calculateBlock2Bundle(input,f.trusted.rateData);
+ assert.equal(calculation.status,'STAGING_BLOCK2_BUNDLE',calculation.reason);
+ const exact=structuredClone(calculation);
+ assert.equal(calculation.results.settlement.totalPayableKopecks,'1000');
+ assert.deepEqual(calculation.results.settlement.details[0].feeMassKgExact,{numerator:'1',denominator:'2'});
+ assert.deepEqual(calculation.results.settlement.details[0].feeBasisKgExact,{numerator:'1',denominator:'1'});
+ const draft=build1990App1Draft({...scope,massReport,calculation,rows:[{massRowId:'r1',calculationRowId:'r1',table:1}]});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.equal(cell(draft,1,'feeMassKg'),'1');assert.equal(cell(draft,1,'feeRub'),'10');
+ assert.equal(draft.tables[0].summary.payableRub,'10');
+ assert.deepEqual(calculation,exact);
+ assert.equal(cell(massReport,1,'requiredKg'),'0.5');
+ assert.equal(draft.canFileWithAuthority,false);
+});

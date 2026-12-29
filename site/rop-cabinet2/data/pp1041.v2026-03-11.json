@@ -17,7 +17,8 @@
     "method": "https://www.consultant.ru/document/cons_doc_LAW_466694/3e04bab65209da2e1d8aa55bfad3f3ec7f4515b4/",
     "official_original": "https://publication.pravo.gov.ru/document/0001202408020031",
     "official_amendment_258": "https://publication.pravo.gov.ru/document/0001202603130029",
-    "verification": "Transcribed from consolidated tables; primary publication and independent row comparison pending."
+    "verification": "29.12.2026: all 52 groups, 156 base rates and 156 table coefficients independently matched the complete consolidated 11.03.2026 PDF hosted by RPN. Group 5 distinguishes the general table value and the special rule from 01.01.2026; signed original and official tyre evidence remain pending.",
+    "rpn_consolidated": "https://rpn.gov.ru/upload/iblock/fc2/0e7pc912xbjs03g7m0r65jn7ok4mfhha/PP_RF_1041.pdf"
   },
   "group_5_special": {
     "from": "2026-01-01",

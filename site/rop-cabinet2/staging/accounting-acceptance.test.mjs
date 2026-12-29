@@ -2863,3 +2863,56 @@ test('Manual 29.12 item 2.3 recycling report HTML at four widths',{timeout:60000
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.4 fee report print layouts at four widths',{timeout:60000},async t=>{
+ const {build741Draft}=await import('../core/pp741-report.mjs');
+ const {build1990App1Draft,build1990App2Draft,PP1990_APP3_TABLES}=await import('../core/pp1990-report.mjs');
+ const {annualImportReportEdition}=await import('../core/pp1990-edition.mjs');
+ const {calculateBlock2Bundle}=await import('../core/block2-bundle.mjs');
+ const {block2Fixture}=await import('../server/block2-integration-fixture.mjs');
+ const {print1990Or750Form}=await import('../core/pp1990-750-forms.mjs');
+ const rates=JSON.parse(await readFile(new URL('../data/pp1041.v2026-03-11.json',import.meta.url)));
+ const organization={id:'org',type:'legal',name:'ООО Учебный импорт',legalForm:'ООО',inn:'1234567890',kpp:'123456789',ogrn:'1234567890123',address:'Адрес испытания',registrationDocument:'Запись',okved:'22.22',okato:'12345678',oktmo:'12345678',phone:'123',preparerName:'Эколог',preparerPosition:'Специалист',roles:['producer','importer']};
+ const scope={organizationId:'org',year:2026,organization,attachments:[],serverEvidenceVerified:true};
+ const base={...scope,id:'r1',table:1,origin:'production_rf',name:blanket,okpd:'13.92.11.110',group:1,grossKg:'100000',normPercent:50,sourceVerified:true,classificationVerified:true,annual741RouteVerified:true,exportKg:'0',priorExportKg:'0',componentsKg:'0',defectiveKg:'0',secondaryProductKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',inputKg:'0',ownInputKg:'0',receivedInputKg:'0',sourceRefs:['invoice-1']};
+ const massReport=build741Draft({...scope,appendix:1,rows:[base]});
+ const f=block2Fixture();
+ const calculation=calculateBlock2Bundle({...f.trusted,priorExports:[],decisions:[],serverEvidenceVerified:true,rows:[{...f.trusted.rows[0],currentKg:'0',priorKg:'0'}],allocationControl:undefined},f.trusted.rateData);
+ const fee1=build1990App1Draft({...scope,massReport,calculation,rows:[{massRowId:'r1',calculationRowId:'r1',table:1}]});
+ assert.equal(fee1.status,'STAGING_REPORT_DRAFT',fee1.reason);
+ assert.ok(fee1.tables[0].rows[0].groupTitle);
+ const releaseDate='2026-09-10';
+ const mass2=build741Draft({...scope,appendix:2,releaseDate,rows:[{...base,releaseDate,origin:'import_non_eaeu',tnName:'Позиция',tnved:'8528000000',group:10,name:'Мониторы',grossKg:'100',normPercent:35,preRelease741RouteVerified:true,shipment:{kind:'goods',productListed:true,classificationVerified:true}}]});
+ assert.equal(mass2.status,'STAGING_REPORT_DRAFT',mass2.reason);
+ const fee2=build1990App2Draft({...scope,massReport:mass2,rateData:rates,rows:[{massRowId:'r1',table:1,group:10,preReleasePaymentRouteVerified:true}]});
+ assert.equal(fee2.status,'STAGING_REPORT_DRAFT',fee2.reason);
+ assert.ok(fee2.tables[0].rows[0].groupTitle);
+ // Print-only schema fixture for app.3: not a repeat of the accepted financial workflow.
+ const fee3={formId:'PP1990_APP3',organizationId:'org',year:2026,organization,attachments:[],applicableEdition:annualImportReportEdition({year:2026,submissionDate:'2027-04-15'}),
+  tables:PP1990_APP3_TABLES.map(table=>({...table,rows:[{id:'row-'+table.table,group:10,groupTitle:'Группа № 10 «Оборудование и инструменты»',cells:table.columns.map(c=>({...c,value:'графа-'+c.number}))}]}))};
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage();
+  for(const draft of [fee1,fee2,fee3]){
+   const report=print1990Or750Form({status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:draft.formId,draft});
+   assert.equal(report.status,'DOCUMENT_READY',report.reason);
+   await page.setContent(report.content);
+   if(draft===fee3)assert.match(report.content,/2027-01-01|31 декабря 2027 г\./);
+   for(const width of [320,390,777,1366]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.getByText('Должность лица, заполняющего расчет Специалист',{exact:true}).isVisible());
+    assert.ok(await page.getByText('Должностное лицо, ответственное за представление расчета (Ф.И.О.)',{exact:true}).isVisible());
+    assert.ok(await page.getByText(/Группа №/).first().isVisible());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),draft.formId+' width '+width);
+    const metrics=await page.locator('.mx-form-table-scroll').evaluateAll(elements=>elements.map(e=>{
+     e.scrollLeft=e.scrollWidth;
+     return {client:e.clientWidth,scroll:e.scrollWidth,right:e.scrollWidth-e.clientWidth-e.scrollLeft};
+    }));
+    assert.ok(metrics.length>0&&metrics.every(e=>e.right<=2));
+    if(width<600)assert.ok(metrics.some(e=>e.scroll>e.client));
+    t.diagnostic(draft.formId+' @ '+width+': complete fields, all columns accessible through local scroll');
+   }
+  }
+  await page.close();
+ }finally{await browser.close();}
+});
