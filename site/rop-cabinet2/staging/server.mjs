@@ -70,7 +70,7 @@ async function matchStoredRegistry(act,training){
  }catch{return {status:'REVIEW_REQUIRED',reason:'REGISTRY_SOURCE_UNAVAILABLE'};}
 }
 const assets=new Map(await Promise.all([
- ['/','index.html','text/html'],['/auth-entry','auth-entry.html','text/html'],['/auth-entry.mjs','auth-entry.mjs','text/javascript'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/style.css','style.css','text/css']
+ ['/','index.html','text/html'],['/auth-entry','auth-entry.html','text/html'],['/auth-entry.mjs','auth-entry.mjs','text/javascript'],['/app.mjs','app.mjs','text/javascript'],['/guide.mjs','guide.mjs','text/javascript'],['/organization-requisites.mjs','../core/organization-requisites.mjs','text/javascript'],['/pp868-fields.mjs','../core/pp868-fields.mjs','text/javascript'],['/style.css','style.css','text/css']
 ].map(async ([path,file,mime])=>[path,{mime,bytes:await readFile(new URL(file,import.meta.url))}])));
 const organizationLookup=createOrganizationLookup(process.env.DADATA_API_KEY,fetch,code=>console.warn('DaData: '+code));
 const profileFields={

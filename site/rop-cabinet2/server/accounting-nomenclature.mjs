@@ -1,3 +1,4 @@
+import {normalize868Details} from '../core/pp868-fields.mjs';
 import {randomUUID} from 'node:crypto';
 import {normalizeRopCode} from '../core/working-rop-classification.mjs';
 
@@ -112,7 +113,9 @@ export function positionPackaging(rows,year,normalizePackagingDetails){
   const identity=JSON.stringify([group,name,reference]);
   if(seen.has(identity))return null;
   seen.add(identity);
-  result.push({group,materialName:name,referenceMarking:reference,actualMarking:material.actualMarkingRaw??'',unitMassKg:mass===''?null:mass.replace(',','.')});
+  const pp868=row.pp868===undefined?undefined:normalize868Details(row.pp868,{kind:'packaging',group});
+  if(pp868===null)return null;
+  result.push({group,materialName:name,referenceMarking:reference,actualMarking:material.actualMarkingRaw??'',unitMassKg:mass===''?null:mass.replace(',','.'),...(pp868===undefined?{}:{pp868})});
  }
  return result;
 }
@@ -128,6 +131,12 @@ export async function saveNomenclature(pool,organizationId,edit,{uuid,activities
   fields.details={...fields.details,packaging};
  }
  const {type}=edit;
+ if(edit.pp868!==undefined){
+  const pp868=normalize868Details(edit.pp868,{kind:'product',type});
+  if(pp868===null)return {status:422,reason:'INVALID_NOMENCLATURE'};
+  if(fields.details?.packaging?.length)delete pp868.hasPackaging;
+  fields.details={...fields.details,pp868};
+ }
  const code=normalizeRopCode(type,edit.code);
  // A catalogue position may be outside the ROP list or require clarification.
  // Validate identifier structure, not the result of ROP classification.

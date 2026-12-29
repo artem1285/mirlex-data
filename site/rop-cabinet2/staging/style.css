@@ -1414,3 +1414,9 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-import-date{margin:8px 0 0;padding:0;border:0;min-width:0;max-width:100%}
 #mirlex-cabinet2 .mx-import-date:not([hidden]){display:block;max-width:360px}
 #mirlex-cabinet2 .mx-import-date[hidden]{display:none}
+
+#mirlex-cabinet2 .mx-868-details{margin:8px 0;padding:8px;border:1px solid var(--mx-line);border-radius:8px;min-width:0}
+#mirlex-cabinet2 .mx-868-details>summary{cursor:pointer;font-weight:500}
+#mirlex-cabinet2 .mx-868-grid{margin-top:8px;min-width:0}
+#mirlex-cabinet2 .mx-868-grid>label[hidden],#mirlex-cabinet2 .mx-868-details[hidden]{display:none}
+@media(max-width:600px){#mirlex-cabinet2 .mx-868-grid{grid-template-columns:1fr}}

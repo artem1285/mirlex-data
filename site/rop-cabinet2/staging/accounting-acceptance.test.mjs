@@ -3063,3 +3063,53 @@ test('Manual 29.12 item 2.8b actual import date appears only for imported suppli
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.8c optional PP868 product and package fields persist',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,button,tab,state}=await open(browser,'ООО Сведения 868',profiles.mixed);
+  await tab('Номенклатура');await button('Добавить позицию').click();
+  const form=area.locator('.mx-nom-compact-form');
+  await form.locator('[name=type]').selectOption('eaeu');
+  await form.locator('[name=name]').fill(blanket);await form.locator('[name=code]').fill('6301209000');await form.locator('[name=unitMassKg]').fill('0.123456789');
+  const main=form.locator(':scope > .mx-868-details');
+  await main.locator('summary').click();
+  await main.locator('[data-pp868=standard]').fill('ГОСТ 123');
+  await main.locator('[data-pp868=trademark]').fill('Учебный знак');
+  const packaging=form.locator('.mx-nom-packaging');
+  await packaging.locator(':scope > summary').click();await button('Добавить упаковку').click();
+  await packaging.getByLabel('Поиск упаковки по ПП № 2414').fill('PETE 33');
+  const material=packaging.getByLabel('Материал и группа по ПП № 2414');await material.selectOption({index:1});
+  await packaging.getByLabel('Обозначение по перечню').selectOption({index:1});
+  await packaging.getByLabel('Масса упаковки на единицу продукции, кг').fill('0.012345678');
+  const extra=packaging.locator('.mx-868-details');await extra.locator('summary').click();
+  await extra.locator('[data-pp868=packPurpose]').selectOption('2');await extra.locator('[data-pp868=packType]').selectOption('14');
+  await extra.locator('[data-pp868=packCharacteristics]').selectOption('1');
+  await extra.locator('[data-pp868=bodyMassGrams]').fill('10.123456789');
+  await extra.locator('[data-pp868=extraPresence]').selectOption('no');
+  await extra.locator('[data-pp868=closurePresence]').selectOption('yes');
+  await extra.locator('[data-pp868=closureType]').selectOption('11');await extra.locator('[data-pp868=closureName]').selectOption('2');
+  await extra.locator('[data-pp868=closureMassGrams]').fill('2.222221211');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});
+   assert.equal(await extra.locator('[data-pp868=extraMassGrams]').isVisible(),false);
+   assert.ok(await extra.locator('[data-pp868=closureMassGrams]').isVisible());
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': conditional optional PP868 fields, exact decimals, no page overflow');
+  }
+  await button('Сохранить упаковку').click();await button('Сохранить позицию').click();
+  await page.getByText('Позиция сохранена.').waitFor();
+  const saved=(await state()).nomenclature[0];
+  assert.equal(saved.details.pp868.trademark,'Учебный знак');
+  assert.equal(saved.details.packaging[0].pp868.bodyMassGrams,'10.123456789');
+  assert.equal(saved.details.packaging[0].pp868.closureMassGrams,'2.222221211');
+  assert.equal(saved.details.packaging[0].unitMassKg,'0.012345678');
+  assert.equal(saved.details.packaging[0].pp868.extraMassGrams,undefined);
+  await page.reload();await tab('Номенклатура');await area.getByRole('button',{name:'Изменить позицию'}).first().click();
+  await main.locator('summary').click();assert.equal(await main.locator('[data-pp868=trademark]').inputValue(),'Учебный знак');
+  await packaging.locator(':scope > summary').click();await button('Редактировать упаковку').click();
+  await extra.locator('summary').click();assert.equal(await extra.locator('[data-pp868=bodyMassGrams]').inputValue(),'10.123456789');
+  assert.equal((await state()).state.operations.length,0);
+  await page.close();
+ }finally{await browser.close();}
+});
