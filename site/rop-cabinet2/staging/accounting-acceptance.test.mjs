@@ -2302,3 +2302,39 @@ test('Manual 29.12 item 1.5 Russian nomenclature Excel round trip',{timeout:9000
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #6: regular-weight document names in the existing cards/table/archive.
+test('Manual 29.12 item 1.6 document filenames regular at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,state}=await open(browser,'ООО Документы шрифт',profiles.mixed);
+  const api=(path,method,data)=>page.evaluate(async({path,method,data})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026',{method,headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+   return {status:r.status,body:await r.json()};
+  },{path,method,data});
+  for(const name of ['Учебная_накладная_с_длинным_названием_123456789012345678901234567890.pdf','Архив_учебный.pdf']){
+   const r=await api('document','POST',{file:Buffer.from('%PDF-1.4\n% '+name+'\n%%EOF').toString('base64'),fileName:name,mimeType:'application/pdf'});
+   assert.equal(r.status,201,JSON.stringify(r.body));
+  }
+  const doc=(await state()).documentRegistry.find(item=>item.fileName==='Архив_учебный.pdf');
+  assert.equal((await api('document-registry','PUT',{action:'archive',items:[{id:doc.id,revision:doc.revision}]})).status,200);
+  await page.reload();await tab('Документы');await button('Реестр документов').click();
+  const archive=area.locator('.mx-doc-archive');
+  await archive.locator(':scope > summary').click();
+  const labels=area.locator('.mx-doc-card-title strong');
+  const check=async()=>{
+   const styles=await labels.evaluateAll(elements=>elements.map(e=>getComputedStyle(e).fontWeight));
+   assert.deepEqual(styles,['400','400']);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+  };
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   await check();
+   assert.equal(await area.locator('.mx-doc-registry-reference:not(.mx-compact-registry-card) button[aria-label="Изменить документ"]').count(),1);
+   await area.getByLabel('Вид реестра').selectOption('Таблица');await check();
+   await area.getByLabel('Вид реестра').selectOption('Карточки');
+   t.diagnostic('Width '+width+': regular weight 400 in cards, archive and table; existing tools and page geometry retained');
+  }
+  await page.close();
+ }finally{await browser.close();}
+});
