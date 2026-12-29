@@ -2067,8 +2067,11 @@ function primaryDocuments(){
  async function versions(item){
   try{
    const {originals,history}=await request(endpoint('document-registry',{id:item.id}));
-   linking.replaceChildren(node('h4','История документа'),table(['Версия файла','Имя оригинала','Дата загрузки','Скачать'],originals.map(row=>[String(row.version),row.fileName,String(row.uploadedAt).slice(0,10),link('Скачать версию '+row.version,fileUrl({...row,id:item.id}))])),
-    table(['Редакция реквизитов','Дата','Название','Вид','Номер','Дата документа','Состояние'],history.map(row=>[String(row.revision),String(row.changedAt).slice(0,10),row.snapshot.title??'',documentKindLabel(row.snapshot.kind),row.snapshot.number??'',row.snapshot.date??'',row.snapshot.archived?'Архив':'Действует'])),button('Закрыть историю',()=>linking.replaceChildren()));
+   if(!linking.isConnected)return;
+   const title=node('h4','История документа');title.tabIndex=-1;
+   linking.replaceChildren(title,table(['Версия файла','Имя оригинала','Дата загрузки','Скачать'],originals.map(row=>[String(row.version),row.fileName,String(row.uploadedAt).slice(0,10),link('Скачать версию '+row.version,fileUrl({...row,id:item.id}))])),
+    table(['Редакция реквизитов','Дата','Название','Вид','Номер','Дата документа','Состояние'],history.map(row=>[String(row.revision),String(row.changedAt).slice(0,10),row.snapshot.title??'',documentKindLabel(row.snapshot.kind),row.snapshot.number??'',row.snapshot.date??'',row.snapshot.cleared?'Скрыт из архива':row.snapshot.archived?'Архив':'Действует'])),button('Закрыть историю',()=>linking.replaceChildren()));
+   title.focus({preventScroll:true});linking.scrollIntoView({block:'nearest'});
   }catch(error){showError(error);}
  }
  function sync(){
@@ -2131,8 +2134,11 @@ function primaryDocuments(){
  for(const control of [query,scope,kind,mime])control.addEventListener('input',draw);
  pickAll.addEventListener('change',()=>{for(const item of visible)if(pickAll.checked)selected.add(item.id);else selected.delete(item.id);draw();});
  draw();
- const archive=styled('details','mx-doc-archive mx-accounting-archive mx-nom-archive',null,compactArchiveSummary('Архив удалённых документов ('+archived.length+')'),archiveActions,archiveFeedback,archiveList);
- const retained=styled('details','mx-accounting-archive mx-doc-retained',null,node('summary','История скрытых документов'),...cleared.map(item=>styled('article','mx-card',null,node('p',item.title),styled('div','mx-pills',null,link('Скачать оригинал',fileUrl(item)),button('История версий',()=>versions(item)),documentRegistryIcon('Восстановить документ','restore',()=>confirmChange('restore',[item]))))));
+ const archive=styled('details','mx-doc-archive mx-accounting-archive mx-nom-archive',null,compactArchiveSummary('Архив удалённых документов ('+archived.length+')'),
+  node('small','Восстановить — вернуть документ в реестр. Убрать из архива — перенести в историю скрытых документов без удаления оригинала и версий.'),archiveActions,archiveFeedback,archiveList);
+ const retained=styled('details','mx-accounting-archive mx-doc-retained',null,node('summary','История скрытых документов'),
+  node('p','Здесь документы, убранные из видимого архива. Они не удалены навсегда: оригиналы, версии и история сохранены. Можно скачать файл, открыть историю версий или восстановить документ в основной реестр.'),
+  ...cleared.map(item=>styled('article','mx-card',null,node('p',item.title),node('small','Скрыт из архива'),styled('div','mx-pills',null,link('Скачать оригинал',fileUrl(item)),button('История версий',()=>versions(item)),documentRegistryIcon('Восстановить документ','restore',()=>confirmChange('restore',[item]))))));
  return {'Загрузка':[form,...(current.training?[styled('div','mx-pills',null,...[
   ['production.pdf','Накладная PDF'],['contract.pdf','Договор PDF'],['act.tsv','Строки акта TSV']
  ].map(([file,label])=>link(label,endpoint('training-file',{file}))))]:[])],

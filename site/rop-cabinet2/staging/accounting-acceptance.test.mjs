@@ -2338,3 +2338,41 @@ test('Manual 29.12 item 1.6 document filenames regular at four widths',{timeout:
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #7: hidden is a retained state, not permanent deletion.
+// Seed with existing mutations; inspect the changed explanation, history and tools only.
+test('Manual 29.12 item 1.7 hidden document history at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,state}=await open(browser,'ООО История скрытых',profiles.mixed);
+  const api=(path,method,data)=>page.evaluate(async({path,method,data})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026',{method,headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+   return {status:r.status,body:await r.json()};
+  },{path,method,data});
+  const r=await api('document','POST',{file:Buffer.from('%PDF-1.4\n% hidden doc\n%%EOF').toString('base64'),fileName:'Документ_скрытый.pdf',mimeType:'application/pdf'});
+  assert.equal(r.status,201);
+  for(const action of ['archive','clear']){
+   const doc=(await state()).documentRegistry[0];
+   assert.equal((await api('document-registry','PUT',{action,items:[{id:doc.id,revision:doc.revision}]})).status,200);
+  }
+  const baseline=(await state()).documentRegistry;
+  await page.reload();await tab('Документы');await button('Реестр документов').click();
+  const retained=area.locator('.mx-doc-retained');
+  await retained.locator(':scope > summary').click();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   assert.ok(await retained.getByText(/не удалены навсегда/).isVisible());
+   assert.ok(await retained.getByRole('link',{name:'Скачать оригинал'}).isVisible());
+   assert.ok(await retained.getByRole('button',{name:'Восстановить документ'}).isVisible());
+   await retained.getByRole('button',{name:'История версий'}).click();
+   await area.getByRole('heading',{name:'История документа'}).waitFor();
+   await area.getByRole('cell',{name:'Скрыт из архива',exact:true}).waitFor();
+   assert.equal(await area.getByRole('heading',{name:'История документа'}).evaluate(el=>el===document.activeElement),true);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   await button('Закрыть историю').click();
+   t.diagnostic('Width '+width+': explanation, original/history/restore tools, hidden history status, no overflow');
+  }
+  assert.deepEqual((await state()).documentRegistry,baseline);
+  await page.close();
+ }finally{await browser.close();}
+});
