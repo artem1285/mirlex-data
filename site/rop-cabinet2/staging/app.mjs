@@ -3046,6 +3046,14 @@ function operationEditor(entry,allowed,cancel){
  const documentType=selectField('primaryDocumentType',documentKindOptions(),entry?.primaryDocumentType??'');
  const documentDate=journalDate('Дата документа','primaryDocumentDate',entry?.primaryDocumentDate??'',false,journalReference,compactAdd);
  const documentDateInput=documentDate.querySelector('input');
+ const importDate=journalDate('Фактическая дата ввоза','importDate',entry?.importDate??'',false,journalReference,compactAdd);
+ const importDatePanel=styled('fieldset','mx-import-date',null,importDate);
+ const syncImportDate=()=>{
+  const active=['eaeu','nonEaeu'].includes(select.value)&&!entry?.packagingParentId;
+  importDatePanel.hidden=!active;importDatePanel.disabled=!active;
+ };
+ select.addEventListener('change',syncImportDate);syncImportDate();
+
  let suggestedDocumentReference='',suggestedType='',suggestedDate='';
  const suggestDocumentReference=()=>{
   const text=reference.querySelector('input');
@@ -3401,7 +3409,7 @@ function operationEditor(entry,allowed,cancel){
    styled('div','mx-jrn-add-grid',null,code,quantity),packaging]:[
    node('h3','Сведения об операции'),styled('div','mx-grid',null,operationType,date),operationName,
    node('small','Укажите наименование товара или упаковки из первичного документа либо выберите сохранённую позицию номенклатуры.'),
-   styled('div','mx-grid',null,code,quantity),packaging]),
+   styled('div','mx-grid',null,code,quantity),packaging]),importDatePanel,
   styled('div','mx-card mx-journal-classification',null,node('strong','Проверка по ПП № 2414'),ropResult)):null;
  if(journal){
   const [filePicker,upload,result,explanation]=journalDocumentUpload;
@@ -4367,6 +4375,7 @@ function workingAccounting({profile,state},children,supplyImport){
     node('div',null,node('strong',operationLabels[entry.type]+' · '+entry.name),...(supplyRegistry?[]:[node('p',entry.date+' · '+entry.reference)]),...(entry.contract?[node('small','Договор · версия '+entry.contract.version)]:[])),
     node('strong',entry.type==='payment'?exactPaymentRubles(paymentKopecks(entry.quantity)):kg(entry.quantity))),
     ...(document?[link(document.name,fileUrl(document))]:[]),
+    ...(supplyRegistry&&(parent?.importDate??entry.importDate)?[node('small','Фактическая дата ввоза · '+(parent?.importDate??entry.importDate).split('-').reverse().join('.'))]:[]),
     ...(entry.primaryDocumentType||entry.primaryDocumentDate?[node('small',[documentKindOptions().find(([value])=>value===entry.primaryDocumentType)?.[1],entry.primaryDocumentDate?.split('-').reverse().join('.')].filter(Boolean).join(' · '))]:[]),
     ...(entry.sourceLine&&(entry.type!=='payment'||entry.importedFromWorkbook)?[node('small',(entry.type==='payment'?'Строка исходной книги Excel':'Строка первичного документа')+' · '+entry.sourceLine)]:[]),
     ...(entry.distinctOperationReason?[node('p','Причина самостоятельной операции · '+entry.distinctOperationReason)]:[]),

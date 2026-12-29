@@ -1409,3 +1409,8 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-calc-nomenclature-pages {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #mirlex-cabinet2 .mx-calc-nomenclature-pages > span {flex-basis:100%}
 @media(max-width:390px){#mirlex-cabinet2 .mx-calc-group-priority {grid-template-columns:minmax(0,1fr)}}
+
+/* Approved optional import date, isolated from existing form geometry. */
+#mirlex-cabinet2 .mx-import-date{margin:8px 0 0;padding:0;border:0;min-width:0;max-width:100%}
+#mirlex-cabinet2 .mx-import-date:not([hidden]){display:block;max-width:360px}
+#mirlex-cabinet2 .mx-import-date[hidden]{display:none}

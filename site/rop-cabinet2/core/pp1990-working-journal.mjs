@@ -199,6 +199,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
   values.push(line.listed);shipments.set(key,values);
  }
  const aggregates=new Map(),releases=new Map();
+ const byOperation=new Map(operations.map(entry=>[entry.id,entry]));
  for(const line of lines){
   const {entry,legal}=line;
   if(line.origin==='import_non_eaeu'&&legal.table===2){
@@ -231,7 +232,7 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
    if(assessment?.beforeRelease){
     const key=JSON.stringify([entry.reference,entry.date]);
     const release=releases.get(key)??[];
-    release.push({...fields,grossKg:entry.quantity,sourceRefs:[entry.id],shipment,releaseReference:entry.reference,preRelease741RouteVerified:true});
+    release.push({...fields,grossKg:entry.quantity,sourceRefs:[entry.id],shipment,releaseReference:entry.reference,importDate:(entry.packagingParentId?byOperation.get(entry.packagingParentId)?.importDate:entry.importDate),preRelease741RouteVerified:true});
     releases.set(key,release);
    }
    continue;
@@ -289,7 +290,10 @@ export function prepareWorkingFee({organizationId,year,profile,operations,confir
  }
  if(profileReady)for(const rows of releases.values()){
   const releaseDate=rows[0].releaseDate;
-  const massInput={...context,appendix:2,rows,releaseDate};
+  const actualDates=new Set(rows.map(r=>r.importDate??null));
+  // One factual date for the selected release; missing/conflicting dates remain missing.
+  const importDate=actualDates.size===1?[...actualDates][0]:null;
+  const massInput={...context,appendix:2,rows,releaseDate,...(importDate?{importDate}:{})};
   const massReport=build741Draft(massInput);
   if(massReport.status==='BLOCKED'){for(const row of rows)fail(massReport.reason,row.id);continue;}
   const releaseId=rows[0].id;

@@ -658,7 +658,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     if(activities.includes(existing.type))profile.activities=[...profile.activities,existing.type];
     if(flags.includes(existing.type))profile.flags=[...profile.flags,existing.type];
    }
-   const op=edit.archive===true?{...existing,archived:true}:normalizeOperation(edit,profile,year);
+   const op=edit.archive===true?{...existing,archived:true}:normalizeOperation({...edit,...(edit.importDate===undefined&&['eaeu','nonEaeu'].includes(edit.type)&&existing?.importDate?{importDate:existing.importDate}:{})},profile,year);
    if(!op)return reply(res,422,{reason:'INVALID_OPERATION',detail:operationInputError(edit,profile,year)});
    if(existing&&edit.archive!==true&&needsGroup40Reclassification(existing)&&
       needsGroup40Reclassification({...op,ropStatus:undefined})&&edit.reclassifyGroup40!==true){

@@ -3038,3 +3038,28 @@ test('Manual 29.12 item 2.8a organization signer fields persist separately at fo
   await app.page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 2.8b actual import date appears only for imported supplies',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,state}=await open(browser,'ООО Дата ввоза',profiles.mixed);
+  await tab('Поставки');await button('＋ Добавить операцию').click();
+  const form=area.locator('.mx-journal-editor'),type=form.locator('select[name=type]'),panel=form.locator('.mx-import-date');
+  await type.selectOption('production');assert.equal(await panel.isVisible(),false);
+  await type.selectOption('nonEaeu');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});
+   assert.ok(await panel.isVisible());
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': separate import date control, no horizontal overflow');
+  }
+  const input={type:'nonEaeu',date:'2026-12-31',importDate:'2026-12-01',name:'Брюки',code:'6103490001',reference:'ДТ-импорт',quantity:'20',packagingStatus:'none',version:(await state()).state.version};
+  const save=async input=>page.evaluate(async input=>{const r=await fetch('/api/operation?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(input)});return {status:r.status,result:await r.json()};},input);
+  assert.equal((await save({...input,importDate:'2026-02-31'})).status,422);
+  const saved=await save(input);assert.equal(saved.status,200,JSON.stringify(saved.result));
+  const result=(await state()).state.operations[0];assert.equal(result.importDate,'2026-12-01');assert.equal(result.date,'2026-12-31');
+  await page.reload();await tab('Поставки');
+  await area.getByText('Брюки',{exact:true}).waitFor();
+  await page.close();
+ }finally{await browser.close();}
+});

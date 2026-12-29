@@ -206,6 +206,11 @@ export function operationInputError(input,profile,reportYear=year){
  const date=typeof input.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.date)?new Date(input.date):null;
  if(!date||!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==input.date||
     !activeYears.includes(date.getUTCFullYear()))return 'Укажите существующую дату за '+activeYears.join(' или ')+' год.';
+ if(input.importDate!=null&&input.importDate!==''){
+  const imported=typeof input.importDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(input.importDate)?new Date(input.importDate):null;
+  if(!importTypes.includes(input.type)||!imported||!Number.isFinite(imported.getTime())||imported.toISOString().slice(0,10)!==input.importDate)
+   return 'Укажите действительную дату фактического ввоза только для импортной поставки.';
+ }
  if(input.packagingMark!=null&&!journalText(input.packagingMark,14))return 'Проверьте маркировку упаковки.';
  const {code,packagingMark}=journalCodes(input);
  if(packagingMark&&(!importTypes.includes(input.type)||code||!materialMark.test(packagingMark)))
@@ -222,7 +227,7 @@ export function normalizeOperation(input,profile,reportYear=year){
  const sourceLine=input.sourceLine?.normalize('NFKC').trim().toLowerCase();
  const rop=workingRopClassification({...input,code,packagingMark},reportYear);
  return {type:input.type,quantity:input.quantity,reference:input.reference.trim(),code,
-  name:input.name.trim(),...(packagingMark?{packagingMark}:{}),...(rop?{ropStatus:rop.status}:{}),date:input.date,reportYear,...(sourceLine?{sourceLine}:{}),...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
+  name:input.name.trim(),...(packagingMark?{packagingMark}:{}),...(rop?{ropStatus:rop.status}:{}),date:input.date,reportYear,...(importTypes.includes(input.type)&&input.importDate?{importDate:input.importDate}:{}),...(sourceLine?{sourceLine}:{}),...(input.type==='export'&&input.exportDetails?{exportDetails:normalizeExportDetails(input.exportDetails)}:{}),...(input.type==='secondary'&&input.secondaryDetails?{secondaryDetails:normalizeSecondaryDetails(input.secondaryDetails)}:{})};
 }
 
 export function workingProfile(organizationId,state){

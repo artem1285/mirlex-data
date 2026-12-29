@@ -304,3 +304,15 @@ test('experiment fee mass is preserved exactly in the calculation workbook',()=>
  assert.match(xml,/<c r="Q3" t="inlineStr"><is><t xml:space="preserve">0\.3<\/t>/);
  assert.doesNotMatch(xml,/undefined\/undefined/);
 });
+
+test('Manual 29.12 item 2.8b actual import date not replaced with planned customs release',async()=>{
+ const entry={...operation('f','nonEaeu','6103490001',experiment,'2026-12-20'),importDate:'2026-12-01'};
+ const input=prepare([entry]).massReleaseReports.f.input;
+ assert.equal(input.releaseDate,'2026-12-20');
+ assert.equal(input.importDate,'2026-12-01');
+ const result=await prepareProtectedReport({session:{authenticated:true,subjectId:'user'},request:{organizationId,year,formId:'PP741_APP2',sourceIds:['f']},authorize:()=>true,loadReportContext:scope=>({...scope,authenticated:true,serverEvidenceVerified:true,input})});
+ assert.equal(result.draft.importDate,'2026-12-01');
+ assert.equal(result.canFileWithAuthority,false);
+ const missing=prepare([{...entry,importDate:undefined}]).massReleaseReports.f.input;
+ assert.equal(missing.importDate,undefined);
+});
