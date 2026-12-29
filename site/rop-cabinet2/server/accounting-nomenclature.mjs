@@ -61,16 +61,20 @@ export async function changeNomenclature(pool,organizationId,edit,uuid){
    // The catalogue identity is type + code + normalized name, not either field alone.
    // Shared classifier codes must not prevent cleanup of unrelated positions.
    const identity=(type,code,name)=>JSON.stringify([type,normalizeRopCode(type,code),key(name)]);
-   const positions=new Set();
-   for(const op of [...state.operations,...history.map(entry=>entry.snapshot)]){
-    if(!['production','packaging','eaeu','nonEaeu'].includes(op.type))continue;
-    positions.add(identity(op.type,op.packagingMark||op.code||'',op.name??''));
+   const identities=operations=>new Set(operations.filter(op=>['production','packaging','eaeu','nonEaeu'].includes(op.type))
+    .map(op=>identity(op.type,op.packagingMark||op.code||'',op.name??'')));
+   const current=identities(state.operations),historical=identities(history.map(entry=>entry.snapshot));
+   const blocked=[],allowed=[];
+   for(const item of selected.rows){
+    const id=identity(item.type,item.code,item.name);
+    const reason=current.has(id)?'JOURNAL_OPERATION':historical.has(id)?'JOURNAL_HISTORY':null;
+    if(reason)blocked.push({id:item.id,name:item.name,code:item.code,reason});
+    else allowed.push(item.id);
    }
-   const linked=selected.rows.some(item=>positions.has(identity(item.type,item.code,item.name)));
-   if(linked){await client.query('ROLLBACK');return {status:409,reason:'NOMENCLATURE_LINKED'};}
-   const deleted=await client.query('delete from mirlex2_nomenclature where organization_id=$1 and id=any($2::uuid[]) and archived_at is not null',[organizationId,selected.rows.map(item=>item.id)]);
-   if(deleted.rowCount!==edit.items.length){await client.query('ROLLBACK');return {status:409,reason:'STATE_CONFLICT'};}
-   await client.query('COMMIT');return {status:200,count:deleted.rowCount};
+   if(!allowed.length){await client.query('ROLLBACK');return {status:409,reason:'NOMENCLATURE_LINKED',blocked};}
+   const deleted=await client.query('delete from mirlex2_nomenclature where organization_id=$1 and id=any($2::uuid[]) and archived_at is not null',[organizationId,allowed]);
+   if(deleted.rowCount!==allowed.length){await client.query('ROLLBACK');return {status:409,reason:'STATE_CONFLICT'};}
+   await client.query('COMMIT');return {status:200,count:deleted.rowCount,...(blocked.length?{blocked}:{})};
   }catch(error){await client.query('ROLLBACK');throw error;}finally{client.release();}
  }
  const fields=action==='edit'?positionFields(edit):{};

@@ -108,7 +108,7 @@ async function request(path,method='GET',data,organizationId){
  const response=await fetch(path,{method,...(method==='GET'?{}:{headers:mutationHeaders(organizationId)}),
   ...(data?{body:JSON.stringify(data)}:{})});
  const value=await response.json();
- if(!response.ok)throw Object.assign(Error(value.reason==='INVALID_OPERATION'&&value.detail?value.detail:stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields,sheet:value.sheet,part:value.part,row:value.row,existingIds:value.existingIds});
+ if(!response.ok)throw Object.assign(Error(value.reason==='INVALID_OPERATION'&&value.detail?value.detail:stateErrors[value.reason]??'Операция не выполнена ('+value.reason+').'),{reason:value.reason,fields:value.fields,sheet:value.sheet,part:value.part,row:value.row,existingIds:value.existingIds,blocked:value.blocked});
  return value;
 }
 const showError=error=>{status.textContent=error instanceof TypeError?'Нет связи с сервером. Повторите попытку.':error.message;};
@@ -2542,18 +2542,38 @@ function nomenclature(){
  let active=saved.filter(item=>!item.archived), archived=saved.filter(item=>item.archived);
  const selected=new Set(),opened=new Set();
  const controls=styled('div','mx-pills mx-nom-selection'), archiveControls=styled('div','mx-pills mx-nom-selection');
- const archiveList=node('div'),archiveFeedback=styled('p','mx-form-feedback');archiveFeedback.setAttribute('role','status');
+ const archiveList=node('div'),archiveFeedback=styled('div','mx-form-feedback mx-nom-archive-feedback');archiveFeedback.setAttribute('role','status');
  const archive=styled('details','mx-nom-archive mx-accounting-archive',null,compactArchiveSummary('Архив удалённых позиций ('+archived.length+')'),archiveControls,archiveFeedback,archiveList);
+ function explainProtected(target,blocked){
+  if(!target||!blocked?.length)return;
+  target.replaceChildren(node('p','Защищённые позиции оставлены в архиве:'),
+   node('ul',null,...blocked.map(item=>node('li',item.name+' · '+item.code+' — '+
+    (item.reason==='JOURNAL_HISTORY'?'Связана с историей сводного журнала.':'Связана с операцией сводного журнала.')))));
+ }
  async function apply(action,items,fields={}){
   if(action==='edit'&&!Object.keys(fields).length)return;
+  const scope=current,scenario=kind;
   try{
-   await request(endpoint('nomenclature'),'PUT',{action,items:items.map(({id,version})=>({id,version})),...fields});
+   const result=await request(endpoint('nomenclature'),'PUT',{action,items:items.map(({id,version})=>({id,version})),...fields});
+   if(current!==scope||!archive.isConnected)return;
    await load();
-   status.textContent='Обработано позиций: '+items.length+'.';
-  }catch(error){showError(error);archiveFeedback.textContent=error.message;}
+   if(kind!==scenario||accountSection!=='Номенклатура'||section!=='accounting')return;
+   if(action==='purge'){
+    status.textContent='Удалено позиций: '+result.count+'.'+(result.blocked?.length?' Защищено: '+result.blocked.length+'.':'');
+    if(result.blocked?.length){
+     const retained=workspace.querySelector('.mx-nom-archive');
+     if(retained){retained.open=true;explainProtected(retained.querySelector('.mx-nom-archive-feedback'),result.blocked);}
+    }
+   }else status.textContent='Обработано позиций: '+items.length+'.';
+  }catch(error){
+   if(current!==scope||!archive.isConnected)return;
+   showError(error);
+   if(action==='purge'&&error.blocked?.length){archive.open=true;explainProtected(archiveFeedback,error.blocked);}
+   else archiveFeedback.textContent=error.message;
+  }
  }
  async function confirm(action,items){
-  if(await registryConfirm(action,(action==='purge'?'Удалить навсегда (без возможности восстановления)':action==='archive'?'Переместить в архив':'Восстановить')+' позиций: '+items.length+'?'))
+  if(await registryConfirm(action,(action==='purge'?'Удалить навсегда (без возможности восстановления)':action==='archive'?'Переместить в архив':'Восстановить')+' позиций: '+items.length+'?'+(action==='purge'?' Связанные с журналом или его историей позиции останутся в архиве.':'')))
    void apply(action,items);
  }
  function bulkEdit(items){

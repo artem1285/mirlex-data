@@ -2128,3 +2128,49 @@ test('Manual 29.12 item 1.1 guarded organization removal at four widths',{timeou
   await protectedOrg.page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #2: mixed archival purge must not let a protected row
+// block an independent row with the same classifier code.
+test('Manual 29.12 item 1.2 mixed nomenclature archive at four widths',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  for(const width of [320,390,777,1366]){
+   const app=await open(browser,'ООО Смешанный архив '+width,profiles.mixed);
+   const {page,area,tab,button,state}=app;
+   const api=(path,data)=>page.evaluate(async({path,data})=>{
+    const r=await fetch('/api/'+path+'?scenario=training&year=2026',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});
+    return {status:r.status,body:await r.json()};
+   },{path,data});
+   const linkedPayload={type:'production',date:'2026-03-01',name:blanket,code:'13.92.11.110',reference:'Учебный УПД',quantity:'20',version:(await state()).state.version};
+   assert.equal((await api('operation',linkedPayload)).status,200);
+   const created=await api('nomenclature',{type:'production',code:linkedPayload.code,name:'Одеяло без операций '+width,version:0});
+   assert.equal(created.status,201,JSON.stringify(created.body));
+   let data=await state();
+   const linked=data.nomenclature.find(item=>item.name===blanket),independent=data.nomenclature.find(item=>item.id===created.body.item.id);
+   assert.ok(linked&&independent);
+   const archived=await api('nomenclature',{action:'archive',items:[linked,independent].map(({id,version})=>({id,version}))});
+   assert.equal(archived.status,200);
+   const baseline=await state();
+   await page.reload();await tab('Номенклатура');
+   await page.setViewportSize({width,height:width<600?844:900});
+   const archive=area.locator('.mx-nom-archive');
+   await archive.locator(':scope > summary').click();
+   await archive.locator('input[type=checkbox]').first().check();
+   await button('Удалить выбранные навсегда').click();
+   await button('Подтвердить очистку').click();
+   await archive.getByText('Защищённые позиции оставлены в архиве:').waitFor();
+   await archive.getByText(blanket+' · '+linked.code+' — Связана с операцией сводного журнала.',{exact:true}).waitFor();
+   assert.equal(await archive.locator('.mx-nomenclature-card').count(),1);
+   const final=await state();
+   assert.equal(final.nomenclature.some(item=>item.id===independent.id),false);
+   assert.equal(final.nomenclature.find(item=>item.id===linked.id).archived,true);
+   assert.deepEqual(final.state.operations,baseline.state.operations);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   assert.ok(await archive.locator('.mx-nom-archive-feedback').isVisible());
+   await page.reload();await tab('Номенклатура');
+   assert.equal((await state()).nomenclature.some(item=>item.id===independent.id),false);
+   t.diagnostic('Width '+width+': independent position removed, protected position retained and explained, journal unchanged');
+   await page.close();
+  }
+ }finally{await browser.close();}
+});
