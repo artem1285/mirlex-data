@@ -2174,3 +2174,39 @@ test('Manual 29.12 item 1.2 mixed nomenclature archive at four widths',{timeout:
   }
  }finally{await browser.close();}
 });
+
+// Manual acceptance #3: opening the accounting section after reload must not
+// reset the current subsection, including after saving a catalogue edit.
+test('Manual 29.12 item 1.3 retain active accounting tab at four widths',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  for(const width of [320,390,777,1366]){
+   const {page,area,nav,tab,button,state}=await open(browser,'ООО Активная вкладка '+width,profiles.mixed);
+   await page.setViewportSize({width,height:width<600?844:900});
+   await tab('Номенклатура');
+   await button('Добавить позицию').click();
+   const form=area.locator('.mx-nom-compact-form');
+   await form.locator('[name=type]').selectOption('production');
+   await form.locator('[name=name]').fill(blanket);
+   await form.locator('[name=code]').fill('13.92.11.110');
+   await button('Сохранить позицию').click();
+   await page.getByText('Позиция сохранена.').waitFor();
+   assert.equal(await nav.getByRole('button',{name:'Номенклатура',exact:true}).getAttribute('aria-pressed'),'true');
+   await page.reload();
+   await area.locator('.mx-nomenclature-card').filter({hasText:blanket}).waitFor();
+   assert.equal(await nav.getByRole('button',{name:'Номенклатура',exact:true}).getAttribute('aria-pressed'),'true');
+   await area.getByRole('button',{name:'Изменить позицию'}).first().click();
+   await form.locator('[name=unitMassKg]').fill('0,35');
+   await button('Сохранить позицию').click();
+   await page.getByText('Позиция сохранена.').waitFor();
+   assert.equal(await nav.getByRole('button',{name:'Номенклатура',exact:true}).getAttribute('aria-pressed'),'true');
+   await page.reload();
+   await area.locator('.mx-nomenclature-card').filter({hasText:blanket}).waitFor();
+   assert.equal(await nav.getByRole('button',{name:'Номенклатура',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(Number((await state()).nomenclature[0].unitMassKg),0.35);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': save, edit, reload preserve nomenclature and its data');
+   await page.close();
+  }
+ }finally{await browser.close();}
+});

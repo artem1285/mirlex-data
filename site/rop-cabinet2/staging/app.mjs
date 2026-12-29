@@ -134,6 +134,11 @@ async function load(reset=false){
   try{remembered=sessionStorage.getItem('mirlex-section-'+kind);}catch{}
   section=sections.some(control=>control.dataset.section===remembered)?remembered:
    result.state.visited?'overview':'organization';
+  // Restore the last accounting subsection for this specific organization and scenario.
+  // accounting() validates it against the currently available tabs.
+  accountSection='Журнал';
+  try{accountSection=sessionStorage.getItem('mirlex-account-section-'+kind+'-'+result.profile.id)||'Журнал';}catch{}
+
  }
  status.textContent=result.training?'Испытательное предприятие · только синтетические данные.':'';
  render();
@@ -4608,6 +4613,8 @@ function accounting({record,calculation,supplyImport}){
   tabs=tabs.filter(tab=>!accountingTypes[tab]||accountingTypes[tab].some(type=>available.has(type)));
   if(!tabs.includes(accountSection))accountSection='Журнал';
  }
+ if(!tabs.includes(accountSection))accountSection='Журнал';
+ try{sessionStorage.setItem('mirlex-account-section-'+kind+'-'+current.profile.id,accountSection);}catch{}
  const children=[styled('div','mx-line',null,node('h2','РОП-Учёт')),pills('Подразделы учёта',tabs,accountSection,value=>{accountSection=value;journalSourceSelection=null;if(value==='Журнал')journalTab='saved';})];
  if(isWorking())return workingAccounting(current,children,supplyImport);
  const isProducer=kind==='producer';
