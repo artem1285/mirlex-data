@@ -2781,3 +2781,33 @@ test('Manual 29.12 item 1.16 calculation hierarchy at 1001 positions',{timeout:1
   await page.close();
  }finally{await browser.close();}
 });
+
+// Generated statutory HTML, not a new report-card UI or a repeated workflow test.
+test('Manual 29.12 item 2.2 mass form HTML at four widths',{timeout:60000},async t=>{
+ const {build750Draft}=await import('../core/pp750-report.mjs');
+ const {print1990Or750Form}=await import('../core/pp1990-750-forms.mjs');
+ const organization={id:'org',type:'legal',name:'ООО Учебный импорт',legalForm:'ООО',inn:'1234567890',kpp:'123456789',ogrn:'1234567890123',address:'Адрес испытания',registrationDocument:'Запись',okved:'22.22',okato:'12345678',oktmo:'12345678',phone:'123',preparerName:'Эколог',preparerPosition:'Специалист',roles:['importer']};
+ const scope={organizationId:'org',year:2026,organization,attachments:[],serverEvidenceVerified:true};
+ const item={...scope,id:'r',sourceRowId:'annual1',table:1,group:10,sourceVerified:true,experimentAnnualRouteVerified:true,origin:'import_non_eaeu',name:'Мониторы учебные с длинным наименованием',tnved:'8528000000',tnName:'Позиция',periodSplitVerified:true,normVerified:true,grossKg:'100',outsideExperimentKg:'50',experimentKg:'50',exportKg:'0',priorExportKg:'0',componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:35,prepaidKg:'5',paymentDocs:'Платеж',paymentEvidenceVerified:true};
+ const draft=build750Draft({...scope,appendix:2,rows:[item]});
+ const output=print1990Or750Form({status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:draft.formId,draft});
+ assert.equal(output.status,'DOCUMENT_READY');
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage();
+  await page.setContent(output.content);
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});
+   await page.getByText('Должность лица, заполняющего отчетность Специалист',{exact:true}).waitFor();
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   const metrics=await page.locator('.mx-form-table-scroll').evaluateAll(elements=>elements.map(e=>{
+    e.scrollLeft=e.scrollWidth;
+    return {client:e.clientWidth,scroll:e.scrollWidth,right:e.scrollWidth-e.clientWidth-e.scrollLeft};
+   }));
+   assert.ok(metrics.every(e=>e.right<=2));
+   if(width<600)assert.ok(metrics.every(e=>e.scroll>e.client));
+   t.diagnostic('Width '+width+': complete fields, all columns accessible through local scroll');
+  }
+  await page.close();
+ }finally{await browser.close();}
+});

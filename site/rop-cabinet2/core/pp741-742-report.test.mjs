@@ -387,3 +387,12 @@ test('all PP741 group captions for 2026 match PP2414 and the form list',async()=
   assert.equal(item.groupTitle,formList.groups[item.group]);
  }
 });
+
+test('Manual 29.12 item 2.2 mass form legal group headings and corrected footnote',()=>{
+ const x=build741Draft({...scope,year:2027,rows:[{...row,year:2027,group:10,name:'Мониторы'}]});
+ assert.equal(x.status,'STAGING_REPORT_DRAFT',x.reason);
+ assert.match(x.tables[0].rows[0].groupTitle,/Группа № 10.*Оборудование и инструменты/);
+ assert.match(x.footnotes['29'],/по буквенному обозначению, и цифровому коду/);
+ assert.equal(cell(x,1,'requiredKg'),'50000');
+ assert.equal(x.canFileWithAuthority,false);
+});

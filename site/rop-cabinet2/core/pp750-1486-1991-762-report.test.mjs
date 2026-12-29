@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build750Draft,PP750_TABLES} from './pp750-report.mjs';
+import {print1990Or750Form} from './pp1990-750-forms.mjs';
 import {build1486Drafts,PP1486_TABLES} from './pp1486-report.mjs';
 import {build1991ProductionDraft,build1991TechnicalDraft} from './pp1991-report.mjs';
 import {buildAct762Review,ACT762_COLUMNS} from './act762-report.mjs';
@@ -83,4 +84,23 @@ test('PP1991 declared balances reconcile both procedures without creating approv
   assert.equal(multi.status,'STAGING_DECLARED_MATERIAL_BALANCE',multi.reason);
   assert.deepEqual(cell(multi,procedure==='ROP'?'secondaryShareRatio':'secondaryShare'),procedure==='ROP'?{numerator:'2',denominator:'5'}:{numerator:'3',denominator:'5'});
  }
+});
+
+test('Manual 29.12 item 2.2 experiment mass form uses statutory organization and distinct signer fields',()=>{
+ const r={...scope,id:'r',sourceRowId:'annual1',table:1,group:10,sourceVerified:true,experimentAnnualRouteVerified:true,origin:'import_non_eaeu',name:'Мониторы',tnved:'8528000000',tnName:'Позиция',periodSplitVerified:true,normVerified:true,grossKg:'100',outsideExperimentKg:'50',experimentKg:'50',exportKg:'0',priorExportKg:'0',componentsKg:'0',selfComponentsKg:'0',transferredComponentsKg:'0',normPercent:35,prepaidKg:'5',paymentDocs:'Платеж',paymentEvidenceVerified:true};
+ const rows=[r,{...r,id:'r2',sourceRowId:'annual2',group:1,name:'Одеяла'},{...r,id:'r3',sourceRowId:'annual3'}];
+ const draft=build750Draft({...scope,appendix:2,rows});
+ assert.equal(draft.status,'STAGING_REPORT_DRAFT',draft.reason);
+ assert.deepEqual(draft.tables[0].rows.map(row=>[row.id,row.cells[0].value]),[['r2','1'],['r','2'],['r3','3']]);
+ assert.equal(cell(draft,'remainingObligationKg'),'30');
+ const output=print1990Or750Form({status:'STAGING_PREPARED_REPORT',organizationId:'org',year:2026,formId:draft.formId,draft});
+ assert.equal(output.status,'DOCUMENT_READY',output.reason);
+ assert.match(output.content,/Раздел I\. Общие сведения &lt;1&gt;/);
+ assert.match(output.content,/Организационно-правовая форма юридического лица/);
+ assert.match(output.content,/Должность лица, заполняющего отчетность Эколог/);
+ assert.match(output.content,/Должностное лицо, ответственное за представление отчетности \(Ф\.И\.О\.\) <\/p>/);
+ assert.match(output.content,/Группа № 10.*Оборудование и инструменты/);
+ assert.match(output.content,/Наименование прилагаемого документа/);
+ assert.match(output.content,/Дата <\/p>/);
+ assert.equal(draft.canFileWithAuthority,false);
 });

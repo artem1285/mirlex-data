@@ -2,7 +2,6 @@ import {reportOrganization} from './report-organization.mjs';
 import {aggregateMass,massGrams} from './mass-rounding.mjs';
 import {experiment750} from './experiment-core.mjs';
 import pp2414 from '../../../rop-2414.json' with {type:'json'};
-import pp2394 from '../data/pp2394-original.staging.json' with {type:'json'};
 import pp741Form from '../data/pp741-form.v2026-05-30.json' with {type:'json'};
 // PP741 appendices 1 and 2, section II. Indexed columns are transcribed
 // from supplied forms and RPN consolidated edition 30.05.2026.
@@ -157,9 +156,8 @@ export function build741Draft({organizationId,year,appendix,releaseDate,importDa
   if(!Array.isArray(r.sourceRefs)||!r.sourceRefs.length||r.sourceRefs.some(x=>!text(x)))return fail('SOURCE_REFERENCES_REQUIRED',r.id);
   const catalogName=pp2414.groups[r.group]?.name;
   const catalogTitle=catalogName?'Группа № '+r.group+' "'+catalogName+'"':null;
-  // Form footnotes use the PP2394 lists. Require agreement with the PP2414
-  // group register and use only the reconciled edition, through 2026.
-  const groupTitle=year===2026&&catalogTitle===pp2394.groups[r.group]?catalogTitle:undefined;
+  // Footnotes 2/28 (app.1) and 2/8 (app.2) refer to PP2414 groups.
+  const groupTitle=(year===2026||year===2027)&&catalogTitle?catalogTitle:undefined;
   target.rows.push({id:r.id,group:r.group,...(groupTitle?{groupTitle}:{}),sourceRefs:[...r.sourceRefs],cells});
  }
  if(sources.size)return fail('UNMAPPED_MASS_SOURCE');

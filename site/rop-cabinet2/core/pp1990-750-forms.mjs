@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {expandReportRows} from './report-detail-rows.mjs';
+import {reportOrganizationFields} from './pp741-layout.mjs';
 
 const headings=JSON.parse(readFileSync(new URL('../data/pp1990-750-table-headings.json',import.meta.url),'utf8'));
 const footnotes=JSON.parse(readFileSync(new URL('../data/pp1990-750-footnotes.json',import.meta.url),'utf8'));
@@ -50,7 +51,7 @@ function applicationBody(draft){
   paragraph('Дата',f.applicationDate)+reportFootnotes(draft);
 }
 
-function reportTable(table,bands){
+function reportTable(table,bands,scrollable=false){
  if(!bands||bands.flatMap(b=>b.columns).length!==table.columns.length)throw Error('FORM_COLUMNS');
  for(const [i,column] of table.columns.entries())if(column.number!==i+1)throw Error('FORM_COLUMNS');
  const rows=expandReportRows(table);
@@ -62,12 +63,14 @@ function reportTable(table,bands){
   const body=rows.map(row=>{
    if(row.cells.length!==table.columns.length||row.cells.some((c,i)=>c.key!==table.columns[i].key))throw Error('FORM_COLUMNS');
    const groupHeader=row.group!==group&&row.group!=null?
-    '<tr><th colspan="'+band.columns.length+'">Группа № '+esc(row.group)+'</th></tr>':'';
+    '<tr><th colspan="'+band.columns.length+'">'+esc(row.groupTitle||'Группа № '+row.group)+'</th></tr>':'';
    group=row.group;
    return groupHeader+'<tr>'+band.columns.map(n=>'<td>'+esc(row.cells[n-1].value)+'</td>').join('')+'</tr>';
   }).join('');
-  return '<section><h3>Таблица '+table.table+(index?' (продолжение)':'')+'</h3><table><thead>'+
-   header+'<tr>'+band.columns.map(n=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></section>';
+  const grid='<table'+(scrollable?' style="--form-table-min:'+band.columns.length*82+'px"':'')+'><thead>'+
+   header+'<tr>'+band.columns.map(n=>'<th>'+n+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>';
+  return '<section><h3>Таблица '+table.table+(index?' (продолжение)':'')+'</h3>'+
+   (scrollable?'<div class="mx-form-table-scroll" tabindex="0" aria-label="Таблица '+table.table+'">'+grid+'</div>':grid)+'</section>';
  }).join('');
  const summary=table.summary;
  if(!summary)return tables;
@@ -90,6 +93,19 @@ function reportBody(draft){
  const bands=headings[draft.formId];
  if(draft.tables.length!==bands.length)throw Error('FORM_TABLES');
  const year=draft.formId==='PP1990_APP2'?'':paragraph('Отчетный год',draft.year);
+ if(draft.formId==='PP750_APP2'){
+  const captions=['1. Информация о товарах, упаковке, ввезенных из государств, не являющихся членами Евразийского экономического союза <2>',
+   '2. Информация об упаковке товаров, ввезенных на территорию Российской Федерации <24>'];
+  return '<h1>'+esc(titles[draft.formId])+'</h1>'+year+
+   '<h2>Раздел I. Общие сведения &lt;1&gt;</h2>'+reportOrganizationFields(o,false).map(([label,value])=>paragraph(label,value)).join('')+
+   '<h2>Раздел II. Информация о товарах, упаковке, ввезенных на территорию Российской Федерации</h2>'+
+   draft.tables.map((table,i)=>'<h3>'+esc(captions[i])+'</h3>'+reportTable(table,bands[i],true)).join('')+
+   '<h3>К настоящей отчетности прилагаются следующие документы &lt;38&gt;</h3><table><thead><tr><th>№ п/п</th><th>Наименование прилагаемого документа</th></tr></thead><tbody>'+
+   draft.attachments.map((d,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(d.name)+'</td></tr>').join('')+'</tbody></table>'+
+   '<p>Полноту и достоверность сведений, представленных в документе и прилагаемых к нему документах, подтверждаю.</p>'+
+   paragraph('Должностное лицо, ответственное за представление отчетности (Ф.И.О.)',draft.signatory?.name)+
+   paragraph('Дата',draft.signatory?.date)+reportFootnotes(draft);
+ }
  return '<h1>'+esc(titles[draft.formId])+'</h1>'+year+
   '<h2>Раздел I. Общие сведения</h2>'+paragraph('Наименование и адрес',profileText(o))+
   paragraph('ОГРН / ОГРНИП и документ о регистрации',[o.ogrn,o.registrationDocument].filter(Boolean).join(', '))+
@@ -114,8 +130,8 @@ export function print1990Or750Form(prepared){
   const edition=draft.applicableEdition?.edition??draft.source?.edition;
   const appendixCaption=act==='1990'?'к Правилам взимания экологического сбора':
    'к Положению о проведении эксперимента в отношении отдельных групп товаров, в том числе товаров в упаковке';
-  const content='<!doctype html><html lang="ru"><meta charset="utf-8"><title>'+esc(title)+'</title>'+
-   '<style>body{font:13px serif}h1{text-align:center}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid;padding:4px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}@media print{@page{size:'+ (isApplication(draft.formId)?'A4':'A3 landscape') +';margin:12mm}section+section{break-before:page}}</style>'+
+  const content='<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title>'+
+   '<style>body{font:13px serif}h1{text-align:center}table{width:100%;border-collapse:collapse;table-layout:fixed}td,th{border:1px solid;padding:4px;overflow-wrap:anywhere}thead{display:table-header-group}tr{break-inside:avoid}@media print{@page{size:'+ (isApplication(draft.formId)?'A4':'A3 landscape') +';margin:12mm}section+section{break-before:page}}@media screen{.mx-form-table-scroll{max-width:100%;overflow-x:auto}.mx-form-table-scroll>table{min-width:var(--form-table-min)}}@media print{.mx-form-table-scroll{overflow:visible}}</style>'+
    '<p><strong>ЧЕРНОВИК MIRLEX — НЕ ДЛЯ ПОДАЧИ.</strong></p>'+
    paragraph('Приложение № '+appendix+' '+appendixCaption,edition?'(редакция '+edition+')':'')+body+'</html>';
   return {status:'DOCUMENT_READY',fileName:draft.formId+'-'+prepared.year+'.html',content,

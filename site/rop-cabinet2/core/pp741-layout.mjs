@@ -25,14 +25,11 @@ const annualHeadings=[
  [[8,11,'Информация об упаковке, вывезенной из Российской Федерации']]
 ];
 
-export function pp741Layout(draft){
- if(!Object.hasOwn(titles,draft.formId))return null;
- const o=draft.organization;
- const annual=draft.formId==='PP741_APP1';
+export function reportOrganizationFields(o,annual){
  const legal=o.type==='legal';
  const roleLabels={producer:'Производитель товаров',importer:'Импортер товаров'};
  const role=annual?(o.roles??[]).map(r=>roleLabels[r]).filter(Boolean).join(', '):roleLabels.importer;
- const fields=[
+ return [
   [legal?'1. Информация о юридическом лице':'2. Информация об индивидуальном предпринимателе',role],
   ...(legal?[
    ['Организационно-правовая форма юридического лица',o.legalForm],
@@ -52,10 +49,15 @@ export function pp741Layout(draft){
   ['Должность лица, заполняющего отчетность',o.preparerPosition],
   ['Фамилия, имя, отчество (при наличии) лица, заполняющего отчетность',o.preparerName]
  ];
+}
+
+export function pp741Layout(draft){
+ if(!Object.hasOwn(titles,draft.formId))return null;
+ const annual=draft.formId==='PP741_APP1';
  return {
   title:titles[draft.formId],section:sections[draft.formId],captions:captions[draft.formId],
   period:annual?['Отчетный год',draft.year]:['Дата ввоза товара, упаковки',draft.importDate],
-  fields,
+  fields:reportOrganizationFields(draft.organization,annual),
   columnGroups:annual?annualHeadings:[[],[]],
   attachmentsCaption:'К настоящей отчетности прилагаются следующие документы <'+(annual?37:12)+'>'
  };
