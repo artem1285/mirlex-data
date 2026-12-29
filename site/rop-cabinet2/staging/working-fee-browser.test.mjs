@@ -104,9 +104,10 @@ test('mixed journal entries drive PP1990 and PP750 in Chromium and keep previous
   await workspace.getByRole('button',{name:'Утилизация',exact:true}).click();
   await navigation.locator('[data-section="reports"]').click();
   const prepare=async(name,card,formId,releaseReference)=>{
-   const details=workspace.locator('details').filter({has:page.locator('summary').getByText(card,{exact:true})});
-   if(!await details.getAttribute('open').then(value=>value!==null))await details.locator('summary').click();
-   const row=details.locator('.mx-row').filter({has:page.getByText(name,{exact:true})});
+   const details=workspace.locator('details.mx-report').filter({has:page.locator('summary').getByText(card,{exact:true})});
+   if(!await details.getAttribute('open').then(value=>value!==null))await details.locator(':scope > summary').click();
+   const row=details.locator('[data-report-form='+formId+']');
+   const inner=row.locator('..');if(await inner.getAttribute('open')===null)await inner.locator(':scope > summary').click();
    let releaseId;
    if(releaseReference){
     const select=row.getByRole('combobox',{name:'Поставка для довыпускного расчёта'});
@@ -308,7 +309,8 @@ test('Non-EAEU importer uploads an Excel original, calculates the fee and downlo
   await area.locator('.mx-calc-totals > details').first().getByText(fee,{exact:true}).first().waitFor();
   await area.getByRole('button',{name:'Перейти к отчётности'}).click();
   const reports=area.locator('details.mx-report').filter({hasText:'Документы эксперимента'});
-  await reports.locator('summary').click();
+  await reports.locator(':scope > summary').click();
+  const inner=reports.locator('[data-report-form=PP1990_APP3]').locator('..');if(await inner.getAttribute('open')===null)await inner.locator(':scope > summary').click();
   const annual='Годовой расчёт экосбора по эксперименту';
   const response=page.waitForResponse(r=>r.url().includes('form=PP1990_APP3')&&r.request().method()==='POST');
   await reports.locator('.mx-row').filter({hasText:annual}).getByRole('button',{name:'Подготовить черновик'}).click();

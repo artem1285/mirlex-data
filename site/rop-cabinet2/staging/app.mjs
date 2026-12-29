@@ -5438,16 +5438,16 @@ function prepareReport(id,available=true){
  action.disabled=!available;
  const ready=styled('small','mx-report-status',available?'Черновик доступен':'Нужны сведения');
  const live=reportLivePreview(id,release,current,ready);
- const row=styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:sole?[sole]:[]),action);
+ const row=styled('div','mx-line mx-row',null,node('span',formNames[id]),...(release?[release]:sole?[sole]:[]),...(available?[action]:[]));
  const basis=id==='SURETY_299'?'Приказ № 299':id==='PP750_INTENT_NOTICE'?'ПП № 750':'ПП № '+(id.match(/^PP(\d+)/)?.[1]??'')+(id.match(/_APP(\d+)$/)?' · приложение № '+id.match(/_APP(\d+)$/)[1]:'');
  const details=styled('details','mx-report-form-card',null,node('summary',null,node('strong',formNames[id]),node('small',basis),ready,node('small',reportDeadline(id,current.year))),row,live.preview);
  const openKey=current.profile.id+':'+current.year+':'+id;
  details.open=openedReportForms.has(openKey);
  details.addEventListener('toggle',()=>{if(!details.isConnected)return;if(details.open&&isWorking()){openedReportForms.add(openKey);live.update();}else openedReportForms.delete(openKey);});
  row.dataset.reportForm=id;
+ row.dataset.reportAvailable=String(available);
  if(!isWorking())return row;
  if(/^PP1991_(ROP|SHARE)_APP1$/.test(id))row.append(balancePreview);
- row.dataset.reportForm=id;
  return details;
 }
 

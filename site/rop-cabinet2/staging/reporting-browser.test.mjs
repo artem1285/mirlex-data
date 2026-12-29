@@ -68,10 +68,13 @@ async function open(browser,name,profile,{complete=true,selected=[]}={}){
   else await area.locator('article').filter({hasText:reference}).first().waitFor();
   return (await response.json()).state.operations.find(op=>op.reference===reference);
  }
- const draftActions=()=>area.locator('.mx-report .mx-row > span').allTextContents();
+ // Existing assertions count the previously supported forms; PP868 has separate targeted checks.
+ const draftActions=()=>area.locator('[data-report-available=true]:not([data-report-form^=PP868_]) > span').allTextContents();
  async function prepare(formId,choice){
   const row=area.locator('[data-report-form='+formId+']');
   const card=row.locator('..');
+  const group=row.locator('xpath=ancestor::details[contains(@class,"mx-report") and not(contains(@class,"mx-report-form-card"))]');
+  if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
   if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
   if(choice)await row.getByRole('combobox').selectOption({label:choice});
   const pending=page.waitForResponse(response=>response.url().includes('form='+formId)&&response.request().method()==='POST');
@@ -292,7 +295,7 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   const name='ООО Корректировка';
   const app=await open(browser,name,['production'],{complete:false});
   await app.go('reports');
-  const card=app.area.locator('details').filter({has:app.page.locator('summary').getByText(descriptions.PP741_APP1,{exact:true})});
+  const card=app.area.locator('details.mx-report').filter({has:app.page.locator('summary').getByText(descriptions.PP741_APP1,{exact:true})});
   await card.locator(':scope > summary').click();
   await card.getByText(/В карточке организации заполните:.*Регистрационный документ.*Должность/).waitFor();
   await card.getByText(/В журнале за 2026 год нужна активная операция/).waitFor();
@@ -328,7 +331,7 @@ test('Reporting explains missing sources, preserves a prior draft after correcti
   await app.area.getByRole('heading',{name:'История черновиков'}).waitFor();
   const old=await app.page.evaluate(async href=>await(await fetch(href)).text(),v1.HTML.href);
   assert.equal(old,v1.HTML.bytes.toString());
-  await app.area.locator('.mx-report').first().locator('summary').click();
+  await app.area.locator('.mx-report').first().locator(':scope > summary').click();
   await app.go('organization');
   await app.area.locator('input[value=packaging]').check();
   await app.button('Сохранить и перейти к учёту').click();
@@ -531,7 +534,7 @@ test('Mixed browser organization exports reviewed applications, release security
   const formula=await app.prepare('PP741_APP1');
   assert.equal(formula.prepared.journalSources.find(row=>row.id===production.id).original.name,replacement.name);
   assert.equal(annual.prepared.journalSources.find(row=>row.id===production.id).original.name,doc.name);
-  assert.equal(await app.area.locator('[data-report-form=PP742_APP1]').count(),0);
+  assert.equal(await app.area.locator('[data-report-form=PP742_APP1][data-report-available=true]').count(),0);
   assert.equal((await app.state()).calculation.evidenceWarning,'VERIFIED_JOURNAL_EVIDENCE_OUTDATED');
 
   for(const [section,reference,quantity] of [
@@ -551,7 +554,7 @@ test('Mixed browser organization exports reviewed applications, release security
    assert.equal((await app.state()).state.operations.find(op=>op.reference===reference).quantity,quantity);
   }
   await app.go('reports');
-  assert.equal(await app.area.locator('[data-report-form=PP1990_APP8]').count(),0);
+  assert.equal(await app.area.locator('[data-report-form=PP1990_APP8][data-report-available=true]').count(),0);
   const current=await app.state();
   assert.equal(current.reviewedSourceIssues.PP1990_APP8,'VERIFIED_JOURNAL_EVIDENCE_OUTDATED');
   const declarations=current.calculation;
@@ -959,7 +962,7 @@ test('Responsive cabinet and calculation-to-reporting handoff',{timeout:90000},a
   await page.locator('#period').selectOption('2027');
   await area.getByText(/В журнале за 2027 год/).first().waitFor({state:'attached'});
   assert.equal(await area.locator('[data-saved-report]').count(),0);
-  assert.equal(await area.locator('[data-report-form="PP1990_APP1"]').count(),0);
+  assert.equal(await area.locator('[data-report-form="PP1990_APP1"][data-report-available=true]').count(),0);
   t.diagnostic(JSON.stringify({responsiveChecks:checks,standardFeeKopecks:actualFee,experimentFeeKopecks:experimentFee,matchingDrafts:3}));
  }finally{await browser.close();}
 });

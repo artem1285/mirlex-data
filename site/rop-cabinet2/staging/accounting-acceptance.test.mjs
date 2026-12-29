@@ -599,7 +599,7 @@ test('Organization through all eight accounting tabs, persisted operations and r
   await go('calculation');
   await area.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();
   await go('reports');
-  await area.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
+  await area.locator('details.mx-report > summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
   await button('Подготовить черновик').click();
   await area.getByRole('heading',{name:'История черновиков'}).waitFor();
   const download=page.waitForEvent('download');
@@ -3200,6 +3200,13 @@ test('Manual 29.12 item 2.10 live normative preview updates from corrected organ
   assert.equal(partial.result.canSavePartial,true);
   assert.match(partial.result.html,/Мониторы/);
   assert.equal(partial.result.draft.tables[0].rows[0].cells.find(c=>c.key==='grossKg').value,'20');
+  await page.reload();await go('reports');
+  if(await group.getAttribute('open')===null)await group.locator(':scope > summary').click();
+  if(await card.getAttribute('open')===null)await card.locator(':scope > summary').click();
+  await card.getByText('Предпросмотр нормативной формы',{exact:true}).waitFor();
+  assert.equal(await card.locator('[data-report-form=PP741_APP1]').getAttribute('data-report-available'),'false');
+  assert.equal(await card.getByRole('button',{name:'Подготовить черновик',exact:true}).count(),0);
+  assert.equal(await card.getByRole('button',{name:'Сохранить предварительный черновик',exact:true}).count(),1);
   const saved=await api('report-preview','POST',undefined,'&form=PP741_APP1');
   assert.equal(saved.status,201,JSON.stringify(saved.result));
   assert.equal(saved.result.prepared.draft.partial,true);assert.equal(saved.result.canFileWithAuthority,false);

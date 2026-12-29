@@ -313,7 +313,7 @@ test('Word → Excel preview → journal → calculation → downloaded report, 
   assert.ok(reportState.forms.includes('PP741_APP1'),JSON.stringify({
    forms:reportState.forms,issues:reportState.calculation.issues,warning:reportState.calculation.reportWarning
   }));
-  await area.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
+  await area.locator('details.mx-report > summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
   await button('Подготовить черновик').click();
   await area.getByRole('heading',{name:'История черновиков'}).waitFor();
   const download=page.waitForEvent('download');
@@ -496,7 +496,7 @@ test('Twenty batches of 500, concurrent tabs, lost response and journal performa
    await firstArea.getByRole('heading',{name:'РОП-Расчёт'}).waitFor();
   });
   await first.locator('[data-section=reports]').click();
-  await firstArea.locator('summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
+  await firstArea.locator('details.mx-report > summary').getByText('Отчётность о массе товаров и упаковки',{exact:true}).click();
   await measure('reportAndDownload10000',async()=>{
    const saved=first.waitForResponse(response=>response.url().includes('form=PP741_APP1')&&response.request().method()==='POST');
    await firstArea.getByRole('button',{name:'Подготовить черновик'}).click();
