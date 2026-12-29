@@ -72,6 +72,7 @@ INVALID_WORD_CARD:'Не удалось прочитать карточку Word.
  CONTRACT_PERIOD_CONFLICT:'Дата операции вне срока договора.',
  CONTRACT_PARTY_OR_PERIOD_CONFLICT:'Исполнитель или период акта не соответствует договору.',
  PROFILE_REQUIRED:'Сначала сохраните организацию.',
+ ORGANIZATION_HAS_LINKS:'Организация не удалена: с ней связаны записи учёта, документы, номенклатура или история. Данные сохранены.',
  INVALID_PROFILE:'Проверьте реквизиты организации.',
  INVALID_INPUT:'Укажите название и положительную массу в целых килограммах.',
  STAGING_SERVER_ERROR:'Тестовый сервер временно недоступен.'};
@@ -703,6 +704,25 @@ function syncSecondaryFlag(scope){
  if(!production)secondary.checked=false;
  secondary.closest('label').title=production?'':'Доступно при производстве товаров или упаковки';
 }
+function removeOrganizationControl(profile){
+ const control=button('Удалить из списка',async()=>{
+  const scope=current,scenario=kind;
+  if(!await registryConfirm('remove-organization','Удалить сохранённую карточку «'+profile.name+'» из списка? '
+    +'Если в кабинете есть связанные записи или история, удаление будет запрещено. Учётная запись MIRLEX не удаляется.'))return;
+  control.disabled=true;
+  const token=++loading;
+  try{
+   await request(endpoint('state',{},scenario),'DELETE',{version:scope.state.version},profile.id);
+   if(token!==loading||kind!==scenario)return;
+   await load();
+   if(kind===scenario){navigate('organization');status.textContent='Организация удалена из списка. Связанные данные не удалялись.';}
+  }catch(error){if(token===loading)showError(error);}
+  finally{control.disabled=false;}
+ });
+ control.className='mx-org-remove';
+ control.setAttribute('aria-label','Удалить организацию из списка');
+ return control;
+}
 function organization({profile}){
  const roles=[['production','Производство товаров'],['packaging','Производство упаковки'],['eaeu','Импорт из ЕАЭС'],['nonEaeu','Импорт не из ЕАЭС']];
  const extra=isWorking()?[['shortName','Сокращённое наименование'],['legalForm','Организационно-правовая форма'],['registrationDocument','Документ о внесении записи в ЕГРЮЛ / ЕГРИП'],
@@ -710,7 +730,7 @@ function organization({profile}){
   .map(([key,title])=>requisite(title,key,profile[key]??'',{required:false})):[];
 
  return [
-  node('h2','Организация'),node('p','Заполните реквизиты и укажите виды деятельности организации. MIRLEX определит применимые разделы учёта и использует сохранённые сведения при подготовке отчётности.'),
+  isWorking()&&current.state.visited&&profile.name?styled('div','mx-line mx-org-title',null,node('h2','Организация'),removeOrganizationControl(profile)):node('h2','Организация'),node('p','Заполните реквизиты и укажите виды деятельности организации. MIRLEX определит применимые разделы учёта и использует сохранённые сведения при подготовке отчётности.'),
   edit('Наименование организации или ИП','name',profile.name,'accounting','text',[
    requisite('ИНН','inn',profile.inn??'',{pattern:'[0-9]{10}|[0-9]{12}',maxLength:12}),
    requisite('КПП','kpp',profile.kpp??'',{pattern:'[0-9]{9}',maxLength:9,required:false}),
@@ -1766,8 +1786,9 @@ function compactArchiveSummary(label){return node('summary',null,journalReferenc
 // Shared confirmation: preserve each register's own mutation and revision checks.
 function registryConfirm(action,message){
  const restoring=action==='restore',permanent=action==='purge'||action==='clear'||action==='hide-archived';
- const title=restoring?'Восстановление':permanent?'Очистка архива':'Архивирование';
- const label=restoring?'Подтвердить восстановление':permanent?'Подтвердить очистку':'Подтвердить архивирование';
+ const removingOrganization=action==='remove-organization';
+ const title=removingOrganization?'Удаление организации':restoring?'Восстановление':permanent?'Очистка архива':'Архивирование';
+ const label=removingOrganization?'Подтвердить удаление':restoring?'Подтвердить восстановление':permanent?'Подтвердить очистку':'Подтвердить архивирование';
  const dialog=styled('dialog','mx-registry-confirm',null);
  const heading=node('h3',title);heading.id='mx-registry-confirm-title';
  dialog.setAttribute('aria-labelledby',heading.id);

@@ -159,7 +159,49 @@ const accountMarkup=accountActions.flatMap((url,index)=>url?
  accountLabels[index]+'</a></p>']:[]).join('')+(accountActions.some(url=>!url)?
  '<p>Если нужная ссылка отсутствует, обратитесь к администратору MIRLEX.</p>':'');
 const authCookie=authenticatedOnly&&publicUrl?'__Host-mirlex2_session':'mirlex2_session';
+// Removal of an empty saved profile must not race a write based on that profile.
+// Normal writes keep their existing optimistic concurrency and do not block each other.
+const profileWrites=new Map();
+function guardProfileRemoval(organizationId,removing){
+ const scope=profileWrites.get(organizationId)??{writes:0,removing:false};
+ if(scope.removing||removing&&scope.writes)throw blocked('STATE_CONFLICT',409);
+ if(removing)scope.removing=true;else scope.writes++;
+ profileWrites.set(organizationId,scope);
+ return ()=>{
+  if(removing)scope.removing=false;else scope.writes--;
+  if(!scope.removing&&!scope.writes)profileWrites.delete(organizationId);
+ };
+}
+// All existing Cabinet 2 dependent tables; deliberately include archives and all years.
+const organizationDependents=[
+ 'mirlex2_operation_history','mirlex2_nomenclature','mirlex2_document_registry','mirlex2_act_original',
+ 'mirlex2_contract_revision','mirlex2_act_intake','mirlex2_report_revision','mirlex2_report_head',
+ 'mirlex2_pp1990_750_source','mirlex2_pp1990_750_snapshot'
+];
+async function removeEmptyOrganization(organizationId,version){
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  await client.query("SET LOCAL lock_timeout='2s'");
+  // Lock the current profile; preserve its immutable authenticated scope, never delete related rows.
+  const {rows:[saved]}=await client.query('select visited,version,operations from mirlex2_demo_scenario where organization_id=$1 for update',[organizationId]);
+  if(!saved||!saved.visited||saved.version!==version)throw blocked('STATE_CONFLICT',409);
+  await client.query('LOCK TABLE '+organizationDependents.join(', ')+' IN SHARE MODE');
+  const {rows:[related]}=await client.query('select '+organizationDependents.map(table=>
+   'exists(select 1 from '+table+' where organization_id=$1)').join(' or ')+' as linked',[organizationId]);
+  if(saved.operations.length||related.linked)throw blocked('ORGANIZATION_HAS_LINKS',409);
+  // Only reset the empty cabinet card; account/membership and every data table remain untouched.
+  await client.query("update mirlex2_demo_scenario set name='',gross_kg='0',profile_details='{}'::jsonb,visited=false,version=version+1 where organization_id=$1",[organizationId]);
+  await client.query('COMMIT');
+ }catch(error){
+  await client.query('ROLLBACK').catch(()=>{});
+  if(error.code==='55P03'||error.code==='40P01')throw blocked('STATE_CONFLICT',409);
+  throw error;
+ }finally{client.release();}
+}
+
 const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async(req,res)=>{
+ let releaseProfileWrite;
  res.setHeader('X-Content-Type-Options','nosniff');
  res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('Content-Security-Policy',"default-src 'self'; object-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; frame-ancestors "+frameAncestors);
@@ -246,6 +288,11 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
    return reply(res,status,result);
   }
   const organizationId=identity?.organizationId??browser+':'+kind;
+  const removingOrganization=working&&url.pathname==='/api/state'&&req.method==='DELETE';
+  if(removingOrganization&&req.headers['x-mirlex-organization']!==organizationId)
+   throw blocked('ORGANIZATION_CONTEXT_CHANGED',409);
+  if(working&&req.method!=='GET')releaseProfileWrite=guardProfileRemoval(organizationId,removingOrganization);
+
   const session={authenticated:true,subjectId:identity?.subjectId??browser};
   const authorize=async scope=>scope.subjectId===session.subjectId&&scope.organizationId===organizationId&&scope.year===year;
   const database=createReportDatabase({pool,authorize:(_client,scope)=>authorize(scope),
@@ -278,6 +325,13 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   await pool.query('insert into mirlex2_demo_scenario(organization_id,name,gross_kg) values($1,$2,$3) on conflict do nothing',[organizationId,example.name,example.grossKg]);
   const loadState=async()=> (await pool.query('select operations,profile_details as "profileDetails",name,gross_kg as "grossKg",version,visited from mirlex2_demo_scenario where organization_id=$1',[organizationId])).rows[0];
   let state=await loadState();
+  if(removingOrganization){
+   const edit=await body(req);
+   if(!Number.isSafeInteger(edit?.version))throw blocked('INVALID_INPUT');
+   await removeEmptyOrganization(organizationId,edit.version);
+   return reply(res,200,{removed:true});
+  }
+
   const documentAuth=(_client,scope)=>authorize(scope);
   if(working&&url.pathname==='/api/packaging-materials'&&req.method==='GET'){
    return reply(res,200,{materials:packagingMaterials()});
@@ -1314,7 +1368,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
   if(!error.status)console.error(reason);
   if(!res.headersSent)reply(res,status,{reason});
   else res.destroy();
- }
+ }finally{releaseProfileWrite?.();}
 });
 const {values}=parseArgs({options:{port:{type:'string'},host:{type:'string'},strictPort:{type:'boolean'}}});
 const host=values.host||process.env.MIRLEX_STAGING_BIND||'127.0.0.1';

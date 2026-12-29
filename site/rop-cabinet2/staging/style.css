@@ -1353,3 +1353,9 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
  #mirlex-cabinet2 #workspace .mx-grid:has(> .mx-journal-date) {grid-template-columns:minmax(0,1fr)}
  #mirlex-cabinet2 #workspace .mx-utilization-overview {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Only the newly authorized action in Organization; existing header/forms unchanged. */
+#mirlex-cabinet2 .mx-org-title{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between}
+#mirlex-cabinet2 .mx-org-title h2{margin:0}
+#mirlex-cabinet2 .mx-org-remove{max-width:100%;white-space:normal;color:#a52b2b;border-color:#a52b2b}
+#mirlex-cabinet2 .mx-org-remove:is(:hover,:focus-visible){color:#a52b2b;border-color:#a52b2b}

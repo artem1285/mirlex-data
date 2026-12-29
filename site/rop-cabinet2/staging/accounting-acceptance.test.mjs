@@ -18,11 +18,11 @@ const profiles={mixed:[['production','packaging','eaeu','nonEaeu'],['export','se
  packaging:[['packaging'],['recycling'],['Номенклатура','Документы','Поставки','Утилизация','Платежи','Журнал']]};
 const blanket='Одеяла (кроме электрических одеял)';
 
-async function open(browser,name,profile){
+async function open(browser,name,profile,scenario='training'){
  const page=await browser.newPage({acceptDownloads:true});
  const area=page.locator('#workspace');
  await page.goto(base);
- await page.locator('#scenario').selectOption('training');
+ await page.locator('#scenario').selectOption(scenario);
  const requisites={name,inn:'0199999992',kpp:'987654321',ogrn:'1260199999993',address:'Адрес испытания',
   preparerName:'Эколог',legalForm:'ООО',registrationDocument:'Лист записи',okved:'13.92',
   okato:'12345678',oktmo:'12345678',phone:'+70000000000',preparerPosition:'Эколог'};
@@ -31,7 +31,7 @@ async function open(browser,name,profile){
  await area.getByRole('button',{name:'Сохранить и перейти к учёту'}).click();
  const nav=area.getByRole('navigation',{name:'Подразделы учёта'});
  await nav.waitFor();
- const state=()=>page.evaluate(async()=>await (await fetch('/api/state?scenario=training&year=2026')).json());
+ const state=()=>page.evaluate(async scenario=>await (await fetch('/api/state?scenario='+scenario+'&year=2026')).json(),scenario);
  const button=(name,root=area)=>root.getByRole('button',{name,exact:true});
  const tab=async name=>{
   await button(name,nav).click();
@@ -40,7 +40,7 @@ async function open(browser,name,profile){
  const go=key=>page.locator('[data-section="'+key+'"]').click();
  const cookie=(await page.context().cookies()).find(item=>item.name==='mirlex_demo');
  assert.ok(cookie?.value);
- return {page,area,nav,button,tab,go,state,owner:cookie.value+':training'};
+ return {page,area,nav,button,tab,go,state,owner:cookie.value+':'+scenario};
 }
 
 function words(alphabet,length){
@@ -2058,5 +2058,73 @@ test('Stage 5 responsive filled cabinet: 320, 390, 777, 1366 px',{timeout:150000
   assert.deepEqual(errors,[]);
   t.diagnostic('Responsive states: '+checked.length+'; '+checked.join(', '));
   assert.deepEqual(defects,[],JSON.stringify(defects,null,2));
+ }finally{await browser.close();}
+});
+
+
+// 29.12 manual acceptance, #1 only: removal of an empty saved organization,
+// conservative protection of linked data and history, at all required widths.
+test('Manual 29.12 item 1.1 guarded organization removal at four widths',{timeout:90000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const protectedOrg=await open(browser,'ООО Связанная организация',profiles.mixed,'work');
+  const before=await protectedOrg.state();
+  const api=(page,path,method,data,organizationId)=>page.evaluate(async({path,method,data,organizationId})=>{
+   const r=await fetch('/api/'+path,{method,headers:{'content-type':'application/json','X-Mirlex-Organization':organizationId},body:JSON.stringify(data)});
+   return {status:r.status,body:await r.json()};
+  },{path,method,data,organizationId});
+  // A record from a different reporting year must protect the profile even on the current year.
+  const seeded=await api(protectedOrg.page,'operation?scenario=work&year=2027','PUT',
+   {type:'production',date:'2027-01-01',name:blanket,code:'13.92.11.110',reference:'Защищённая запись',quantity:'20',version:before.state.version},before.profile.id);
+  assert.equal(seeded.status,200,JSON.stringify(seeded.body));
+  const protectedState=await protectedOrg.state();
+  await protectedOrg.page.reload();
+  await protectedOrg.go('organization');
+  const widths=[320,390,777,1366];
+  const geometry=async(page,dialog=false)=>{
+   const selector=dialog?'dialog[open]':'.mx-org-remove';
+   await page.locator(selector).waitFor();
+   const box=await page.locator(selector).boundingBox(),width=page.viewportSize().width;
+   assert.ok(box&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify({box,width,dialog}));
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+  };
+  for(const width of widths){
+   const app=await open(browser,'ООО Пустая организация '+width,profiles.mixed,'work');
+   await app.page.setViewportSize({width,height:width<600?844:900});
+   await app.go('organization');
+   const original=await app.state();
+   await geometry(app.page);
+   await app.button('Удалить организацию из списка').click();await geometry(app.page,true);
+   await app.button('Отмена').click();
+   assert.deepEqual((await app.state()).profile,original.profile);
+   const mismatched=await api(app.page,'state?scenario=work&year=2026','DELETE',{version:original.state.version},protectedState.profile.id);
+   assert.equal(mismatched.status,409);
+   const stale=await api(app.page,'state?scenario=work&year=2026','DELETE',{version:original.state.version-1},original.profile.id);
+   assert.equal(stale.status,409);
+   await app.button('Удалить организацию из списка').click();
+   await app.button('Подтвердить удаление').click();
+   await app.page.getByText('Организация удалена из списка. Связанные данные не удалялись.').waitFor();
+   const removed=await app.state();
+   assert.equal(removed.state.visited,false);assert.equal(removed.profile.name,'');assert.equal(removed.state.version,original.state.version+1);
+   assert.deepEqual(removed.state.profileDetails,{});
+   assert.equal(await app.page.locator('#scenario option[value=work]').textContent(),'Моя организация');
+   await app.page.reload();
+   await app.area.locator('input[name=name]').waitFor();
+   assert.equal(await app.area.locator('input[name=name]').inputValue(),'');
+   assert.equal(await app.page.getByRole('button',{name:'Удалить организацию из списка'}).count(),0);
+   await app.page.close();
+
+   await protectedOrg.page.setViewportSize({width,height:width<600?844:900});
+   await geometry(protectedOrg.page);
+   await protectedOrg.button('Удалить организацию из списка').click();await geometry(protectedOrg.page,true);
+   await protectedOrg.button('Подтвердить удаление').click();
+   await protectedOrg.page.getByText('Организация не удалена: с ней связаны записи учёта, документы, номенклатура или история. Данные сохранены.').waitFor();
+   assert.deepEqual((await protectedOrg.state()).profile,protectedState.profile);
+   assert.equal((await protectedOrg.state()).state.version,protectedState.state.version);
+   t.diagnostic('Width '+width+': cancelled, removed empty card, blocked wrong organization/stale version and linked other-year data; no page overflow');
+  }
+  const otherYear=await protectedOrg.page.evaluate(async()=>await(await fetch('/api/state?scenario=work&year=2027')).json());
+  assert.equal(otherYear.state.operations.length,1);assert.equal(otherYear.state.operations[0].quantity,'20');
+  await protectedOrg.page.close();
  }finally{await browser.close();}
 });
