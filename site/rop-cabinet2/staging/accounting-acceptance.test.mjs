@@ -2426,3 +2426,39 @@ test('Manual 29.12 item 1.8 supply filters reset and edit at four widths',{timeo
   }
  }finally{await browser.close();}
 });
+
+// Manual acceptance #9/#11/#13: compact supply form keeps existing inputs and document linkage.
+test('Manual 29.12 item 1.9 compact supply primary document at four widths',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,button,state}=await open(browser,'ООО Форма поставок',profiles.mixed);
+  const file=Buffer.from('%PDF-1.4\n% primary\n%%EOF').toString('base64');
+  const seed=await page.evaluate(async file=>{
+   const r=await fetch('/api/document?scenario=training&year=2026',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({file,fileName:'УПД-42.pdf',mimeType:'application/pdf',metadata:{kind:'delivery',number:'УПД-42',date:'2026-03-01',title:'УПД-42'}})});
+   return r.status;
+  },file);
+  assert.equal(seed,201);
+  const doc=(await state()).documentRegistry[0];
+  await page.reload();await tab('Поставки');
+  await button('＋ Добавить операцию').click();
+  const form=area.locator('.mx-journal-editor'),primary=form.locator('.mx-supply-primary');
+  assert.match(await form.locator('input[name=name]').getAttribute('placeholder'),/Например/);
+  assert.equal(await form.locator('select[name=type]').evaluate(el=>el.closest('label').firstChild.textContent),'Вид создаваемой операции');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   const grid=primary.locator('.mx-supply-primary-grid');
+   const columns=await grid.evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length);
+   assert.equal(columns,width<600?1:3);
+   await primary.locator('select[name=documentId]').selectOption(doc.id);
+   assert.equal(await primary.locator('input[name=reference]').inputValue(),'УПД-42');
+   await primary.locator('.mx-accounting-calendar-popup > summary').click();
+   const panel=primary.locator('.mx-calendar-compact-panel:visible');await panel.waitFor();
+   const box=await panel.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width+1);
+   await page.keyboard.press('Escape');
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': compact grid, saved document field populated, calendar on screen, no overflow');
+  }
+  assert.equal((await state()).state.operations.length,0);
+  await page.close();
+ }finally{await browser.close();}
+});

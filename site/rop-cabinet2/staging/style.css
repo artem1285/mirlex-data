@@ -1366,3 +1366,12 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-supply-type-filter{min-width:0;margin:0}
 #mirlex-cabinet2 .mx-supply-filter-result{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;justify-content:space-between}
 #mirlex-cabinet2 .mx-supply-filter-result > button{white-space:normal;max-width:100%}
+/* Compact document requisites in the supply editor only; use the existing fields/calendar. */
+#mirlex-cabinet2 .mx-supply-primary .mx-supply-primary-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.8fr);gap:10px 12px;align-items:start}
+#mirlex-cabinet2 .mx-supply-primary .mx-supply-document-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px 12px;align-items:end}
+#mirlex-cabinet2 .mx-supply-primary :is(.mx-supply-primary-grid,.mx-supply-document-controls) > *{min-width:0;margin:0}
+#mirlex-cabinet2 .mx-supply-primary .mx-supply-file-controls{min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#mirlex-cabinet2 .mx-supply-primary :is(input[type=file],.mx-supply-file-controls > *){max-width:100%;min-width:0}
+@media(max-width:600px){
+ #mirlex-cabinet2 .mx-supply-primary :is(.mx-supply-primary-grid,.mx-supply-document-controls){grid-template-columns:minmax(0,1fr)}
+}

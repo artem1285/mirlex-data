@@ -2956,6 +2956,7 @@ document.addEventListener('pointerdown',event=>{
 });
 function operationEditor(entry,allowed,cancel){
  const journal=['Журнал','Поставки'].includes(accountSection);
+ const supplyEditor=accountSection==='Поставки';
  const journalReference=accountSection==='Журнал';
  const compactAdd=journalReference&&!entry;
  const select=selectField('type',allowed.map(key=>[key,key==='payment'?'Уплата экологического сбора':supplyOperationLabel(key)]),entry?.type??allowed[0]);
@@ -3347,9 +3348,11 @@ function operationEditor(entry,allowed,cancel){
  reasonField.hidden=!entry?.distinctOperationReason;
  const submit=node('button',compactAdd?'Сохранить запись':'Сохранить операцию');
  submit.type='submit';
- const operationType=node('label',compactAdd?'Что учитываем':'Вид операции',select);
+ const operationType=node('label',compactAdd?'Что учитываем':supplyEditor?'Вид создаваемой операции':'Вид операции',select);
+ if(supplyEditor)select.setAttribute('aria-label','Вид операции');
  if(journalReference&&!compactAdd)operationType.append(node('small','Доступные операции определяются видами деятельности, указанными в разделе «Организация».'));
  const operationName=field('Наименование','name',entry?.name??'');
+ if(supplyEditor)operationName.querySelector('input').placeholder='Например: монитор ЖК или поддон деревянный';
  const syncPaymentName=()=>{const payment=select.value==='payment';operationName.firstChild.textContent=payment?'Назначение платежа':'Наименование';code.hidden=payment;if(payment)reference.firstChild.textContent='Номер платёжного поручения';else if(!journalReference)reference.firstChild.textContent='Реквизиты первичного документа';else reference.firstChild.textContent='Номер документа';};
  select.addEventListener('change',syncPaymentName);syncPaymentName();
  let suggestedSourceName='',suggestedSourceCode='';
@@ -3397,6 +3400,7 @@ function operationEditor(entry,allowed,cancel){
   const syncFile=()=>{clearFile.hidden=!queuedFile.files.length;};queuedFile.addEventListener('change',syncFile);syncFile();
   new MutationObserver(syncFile).observe(upload,{attributes:true,attributeFilter:['disabled']});
   let documentControls=[original,styled('div','mx-pills',null,filePicker,upload,clearFile)];
+  if(supplyEditor)documentControls=[styled('div','mx-supply-document-controls',null,original,styled('div','mx-pills mx-supply-file-controls',null,filePicker,upload,clearFile))];
   if(journalReference){
    const file=filePicker.querySelector('input');
    filePicker.firstChild.textContent='Загрузить документ';
@@ -3419,8 +3423,9 @@ function operationEditor(entry,allowed,cancel){
    documentControls=[styled('div','mx-journal-compact-actions',null,original,filePicker,upload,clearFile,filename),empty];
   }
   const documentKind=node('label','Вид документа',documentType);
-  const primary=styled('section','mx-card mx-journal-form-card',null,
-   ...(compactAdd?[styled('div','mx-jrn-add-grid',null,documentKind,reference,documentDate)]:[
+  const primary=styled('section','mx-card mx-journal-form-card'+(supplyEditor?' mx-supply-primary':''),null,
+   ...(compactAdd?[styled('div','mx-jrn-add-grid',null,documentKind,reference,documentDate)]:supplyEditor?[
+    node('h3','Первичный документ'),explanation,styled('div','mx-jrn-add-grid mx-supply-primary-grid',null,documentKind,reference,documentDate)]:[
     node('h3','Первичный документ'),explanation,documentKind,styled('div','mx-grid',null,reference,documentDate)]),
    ...documentControls,unlinkDocument,result,additional,securityLabel,actLabel);
   const [contractExplanation,createContract]=contractActions;
