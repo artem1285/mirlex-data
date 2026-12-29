@@ -1,7 +1,7 @@
 // PP1991, edition 02.06.2026 effective 01.09.2026. Separate procedures.
 // Registry extracts are issued by the authority, never synthesized here.
 import {reportOrganization} from './report-organization.mjs';
-import {massGrams} from './mass-rounding.mjs';
+import {exactKgUnits,roundedKg,decimalUnits} from './journal-mass.mjs';
 const source={edition:'2026-06-02',effectiveFrom:'2026-09-01',url:'https://www.consultant.ru/document/cons_doc_LAW_495351/',amendment:'https://base.garant.ru/414326567/'};
 const keys={ROP:['productName','productOkpd2','ropBaseMassKg','totalRawMassKg','secondaryName','secondaryOkpd2','grade','qualityCharacteristics','totalUsedSecondaryKg','eligibleUsedSecondaryKg','openingStockKg','suppliers','receiptDocumentsAndUpstreamConfirmation','closingStockKg','secondaryShareRatio','note'],SHARE:['productName','productOkpd2','totalRawMassKg','secondaryName','secondaryOkpd2','grade','qualityCharacteristics','usedEligibleSecondaryKg','openingStockKg','suppliers','receiptDocumentsAndUpstreamRegistry','closingStockKg','secondaryShare','note']};
 const labels={productName:'Наименование продукции',productOkpd2:'Код ОКПД 2 продукции',ropBaseMassKg:'Масса товаров, отходы от использования которых подлежат утилизации, кг (без норматива)',totalRawMassKg:'Общая масса сырья, кг',secondaryName:'Наименование вторичного сырья',secondaryOkpd2:'Код ОКПД 2 вторичного сырья',grade:'Марка, сорт',qualityCharacteristics:'Характеристики качества',totalUsedSecondaryKg:'Использовано вторичного сырья всего, кг',eligibleUsedSecondaryKg:'Масса учитываемого вторичного сырья, кг',usedEligibleSecondaryKg:'Масса учитываемого вторичного сырья, кг',openingStockKg:'Остаток на начало периода, кг',suppliers:'Поставщики',receiptDocumentsAndUpstreamConfirmation:'Документы о поступлении и подтверждении',receiptDocumentsAndUpstreamRegistry:'Документы о поступлении и реестровых записях',closingStockKg:'Остаток на конец периода, кг',secondaryShareRatio:'Доля вторичного сырья',secondaryShare:'Доля вторичного сырья',note:'Примечание'};
@@ -9,9 +9,9 @@ const str=x=>typeof x==='string'&&x.trim().length>0;
 const date=x=>typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
 const code=x=>typeof x==='string'&&/^\d{2}(?:\.\d{2}){2}(?:\.\d{3})?$/.test(x);
 const bad=(reason,rowId=null)=>({status:'BLOCKED',reason,rowId,officialReportAllowed:false,canFileWithAuthority:false});
-const gram=x=>massGrams(x,'kg');
+const gram=exactKgUnits; // exact nanokilograms internally; exported *Grams fields remain in grams.
 // PP1991 first rules, App. 1 sec. II note 4: round column 3 only in the application, not the material balance.
-const applicationMass=x=>((gram(x)+500n)/1000n).toString();
+const applicationMass=roundedKg;
 const applicationTables=(tables,procedure)=>procedure==='ROP'?tables.map(t=>({...t,rows:t.rows.map(r=>({...r,cells:r.cells.map(c=>c.key==='ropBaseMassKg'?{...c,value:applicationMass(c.value)}:c)}))})):tables;
 const fraction=(n,d)=>{let a=n,b=d;while(b)[a,b]=[b,a%b];const g=a||1n;return {numerator:(n/g).toString(),denominator:(d/g).toString()};};
 const attachmentsOk=(a,org)=>Array.isArray(a)&&a.every(x=>x&&x.organizationId===org&&x.verified===true&&str(x.name)&&str(x.documentId)&&str(x.kind))&&new Set(a.map(x=>x.documentId)).size===a.length;
@@ -77,7 +77,7 @@ export function build1991DeclaredBalance({procedure,organizationId,year,organiza
   }
   const field=procedure==='ROP'?'secondaryShareRatio':'secondaryShare';
   const output=rows.map(r=>({id:r.id,sourceRefs:[r.sourceLineId],productKey:r.productKey,cells:columns.map(c=>({...c,value:c.key===field?fraction(groups.get(r.productKey).eligible,groups.get(r.productKey).raw):r[c.key]??null}))}));
-  const productBalances=[...groups.entries()].map(([productKey,g])=>({productKey,productName:g.name,productOkpd2:g.code,totalRawGrams:g.raw.toString(),usedSecondaryGrams:g.used.toString(),eligibleSecondaryGrams:g.eligible.toString(),openingStockGrams:g.opening.toString(),receivedGrams:g.received.toString(),otherInflowGrams:g.otherIn.toString(),otherOutflowGrams:g.otherOut.toString(),closingStockGrams:g.closing.toString(),secondaryShare:fraction(g.eligible,g.raw),sourceRefs:rows.filter(r=>r.productKey===productKey).map(r=>r.sourceLineId)}));
+  const productBalances=[...groups.entries()].map(([productKey,g])=>({productKey,productName:g.name,productOkpd2:g.code,totalRawGrams:decimalUnits(g.raw,6),usedSecondaryGrams:decimalUnits(g.used,6),eligibleSecondaryGrams:decimalUnits(g.eligible,6),openingStockGrams:decimalUnits(g.opening,6),receivedGrams:decimalUnits(g.received,6),otherInflowGrams:decimalUnits(g.otherIn,6),otherOutflowGrams:decimalUnits(g.otherOut,6),closingStockGrams:decimalUnits(g.closing,6),secondaryShare:fraction(g.eligible,g.raw),sourceRefs:rows.filter(r=>r.productKey===productKey).map(r=>r.sourceLineId)}));
   return {status:'STAGING_DECLARED_MATERIAL_BALANCE',productBalances,formId:'PP1991_'+procedure+'_APP1',organizationId,year,organization:profile,tables:[{table:1,columns,rows:output}],source,officialReportAllowed:false,canFileWithAuthority:false,publicationAllowed:false,requiresTechnicalConfirmation:true,requiresOfficialLayoutReview:true};
  }catch{return bad('INVALID_MATERIAL_MASS');}
 }

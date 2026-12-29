@@ -129,3 +129,13 @@ test('Manual 29.12 item 2.7 exact material balance and statutory PP1991 producti
   }else assert.equal(cell(production,'usedEligibleSecondaryKg'),'30.125');
  }
 });
+test('Manual 29.12 item 3.7 exact subgram PP1991 balance and statutory application',async()=>{
+ const {build1991DeclaredBalance,build1991DeclaredProduction}=await import('./pp1991-report.mjs');
+ const row={...scope,id:'a',sourceLineId:'a',productKey:'p',procedure:'ROP',productName:'Продукция',productOkpd2:'22.22.19',secondaryName:'Сырье',secondaryOkpd2:'38.32.33',totalRawMassKg:'100.123456789',ropBaseMassKg:'19.500000001',totalUsedSecondaryKg:'30.123456789',eligibleUsedSecondaryKg:'20.123456789',openingStockKg:'10',receivedKg:'30.123456789',otherInKg:'0',otherOutKg:'0',closingStockKg:'10'};
+ const b=build1991DeclaredBalance({...scope,procedure:'ROP',rows:[row]});
+ assert.equal(b.status,'STAGING_DECLARED_MATERIAL_BALANCE',b.reason);
+ assert.equal(b.productBalances[0].totalRawGrams,'100123.456789');
+ assert.equal(cell(b,'ropBaseMassKg'),'19.500000001');
+ const app=build1991DeclaredProduction({...scope,procedure:'ROP',balance:b,applicationDate:'2027-03-15',technicalRevision:{formId:'PP1991_ROP_TECHNICAL',version:1,digest:'a'.repeat(64)}});
+ assert.equal(cell(app,'ropBaseMassKg'),'20');assert.equal(cell(app,'totalRawMassKg'),'100.123456789');assert.deepEqual(cell(app,'secondaryShareRatio'),cell(b,'secondaryShareRatio'));
+});

@@ -34,7 +34,7 @@ export function reportPreviewMetrics(draft){
  if(draft.formId.startsWith('PP1486_'))return [metric('Документы',rows.length,'шт.'),metric('Документальная масса нетто',sum('netKg'))].filter(Boolean);
  if(draft.formId.startsWith('PP1991_')&&draft.productBalances?.length){
   const balances=draft.productBalances;
-  return [metric('Всего сырья',formatFraction([balances.reduce((n,r)=>n+BigInt(r.totalRawGrams),0n),1000n])),metric('Учитываемое вторсырьё',formatFraction([balances.reduce((n,r)=>n+BigInt(r.eligibleSecondaryGrams),0n),1000n]))];
+  return [metric('Всего сырья',formatFraction(balances.reduce((sum,r)=>{const [n,d]=asFraction(r.totalRawGrams);return addMoney(sum,[n,d*1000n]);},[0n,1n]))),metric('Учитываемое вторсырьё',formatFraction(balances.reduce((sum,r)=>{const [n,d]=asFraction(r.eligibleSecondaryGrams);return addMoney(sum,[n,d*1000n]);},[0n,1n])))];
  }
  const norms=[...new Set(fields('normPercent').filter(v=>v!=null))];
  return [metric('Масса товаров и упаковки',sum('grossKg')),metric('Норматив',norms.length===1?norms[0]:null,'%'),

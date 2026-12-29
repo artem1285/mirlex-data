@@ -3448,10 +3448,11 @@ function operationEditor(entry,allowed,cancel){
     p==='ROP'&&['ropBaseMassKg','totalUsedSecondaryKg','eligibleUsedSecondaryKg','receiptDocumentsAndUpstreamConfirmation'].includes(key)||
     p==='SHARE'&&['usedEligibleSecondaryKg','receiptDocumentsAndUpstreamRegistry'].includes(key));
    wrapper.hidden=!applicable;input.disabled=!applicable;
-   input.required=active&&applicable&&!['grade','qualityCharacteristics','suppliers','receiptDocumentsAndUpstreamConfirmation','receiptDocumentsAndUpstreamRegistry','note'].includes(key);
+   input.required=active&&applicable&&!['ropBaseMassKg','grade','qualityCharacteristics','suppliers','receiptDocumentsAndUpstreamConfirmation','receiptDocumentsAndUpstreamRegistry','note'].includes(key);
+   if(key==='ropBaseMassKg'){input.readOnly=true;input.value=current.state.operations.find(op=>op.id===source.value&&!op.archived)?.quantity??'';}
   }
  };
- select.addEventListener('change',syncMaterial);materialProcedure.addEventListener('change',syncMaterial);syncMaterial();
+ select.addEventListener('change',syncMaterial);materialProcedure.addEventListener('change',syncMaterial);source.addEventListener('change',syncMaterial);syncMaterial();
  const duplicateNotice=node('div');
  duplicateNotice.setAttribute('role','status');
  const reasonField=requisite('Причина самостоятельной операции','distinctOperationReason',entry?.distinctOperationReason??'',{maxLength:250,required:false});
@@ -3639,7 +3640,7 @@ function operationEditor(entry,allowed,cancel){
     additionalUnitApplicable:extraUnit.value==='yes',thirdParty:thirdParty.value==='yes',transferDocumentRefs:transfer.disabled?[]:[...transfer.selectedOptions].map(o=>o.value),
     ...Object.fromEntries(customsRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('customs'))delete values[key];
-   const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled).map(r=>[r.key,r.input.value]))}:null;
+   const secondaryDetails=select.value==='secondary'&&materialProcedure.value?{procedure:materialProcedure.value,...Object.fromEntries(materialRows.filter(r=>!r.input.disabled&&r.key!=='ropBaseMassKg').map(r=>[r.key,r.input.value]))}:null;
    for(const key of Object.keys(values))if(key.startsWith('material'))delete values[key];
    await saveOperation({...values,packagingGroup,materialReference,securityOriginal,recyclingAct:linkedAct,exportDetails,secondaryDetails,sourceOperationId:values.sourceOperationId??'',id:entry?.id,contractId:link?.id,contractVersion:link?.version},duplicateNotice,reasonField);
   }
@@ -5417,7 +5418,7 @@ function prepareReport(id,available=true){
       const balances=draft?.productBalances;
       balancePreview.replaceChildren();
       if(Array.isArray(balances)&&balances.length){
-       const grams=value=>typeof value==='string'&&/^-?\d+$/.test(value)?value+' г':'—';
+       const grams=value=>typeof value==='string'&&/^-?\d+(?:\.\d+)?$/.test(value)?value.replace('.',',')+' г':'—';
        const rows=balances.map(item=>[item.productName||item.productKey||'—',grams(item.openingStockGrams),grams(item.receivedGrams),grams(item.otherInflowGrams),grams(item.usedSecondaryGrams),grams(item.otherOutflowGrams),grams(item.closingStockGrams),String(item.secondaryShare??'—')]);
        balancePreview.append(node('p','Предварительный материальный баланс · данные заявителя, не подтверждение Минпромторга'),table(['Продукция','Начальный остаток','Поступление','Прочий приход','Использовано','Прочий расход','Конечный остаток','Доля'],rows));
        workspace.querySelectorAll('[data-report-form]').forEach(element=>{if(element.dataset.reportForm===id)element.append(balancePreview);});

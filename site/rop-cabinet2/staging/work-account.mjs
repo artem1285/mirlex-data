@@ -169,7 +169,7 @@ export function normalizeSecondaryDetails(value){
  if(Object.keys(value).some(k=>!fields.includes(k))||!['ROP','SHARE'].includes(value.procedure))return null;
  const out={};
  for(const k of fields){
-  if(value[k]===undefined)continue;
+  if(value[k]===undefined||k==='ropBaseMassKg')continue;
   if(!journalText(value[k],1000))return null;
   out[k]=value[k].trim();
  }

@@ -708,7 +708,7 @@ test('PP1991 both declared material routes preserve production linkage and draft
    await app.area.locator('select[name=sourceOperationId]').selectOption(production.id);
    await app.area.locator('select[name=materialProcedure]').selectOption(procedure);
    await app.fill({material_sourceLineId:procedure+'-1',material_secondaryName:'Вторсырьё',material_secondaryOkpd2:'38.32.33',material_totalRawMassKg:'100',material_openingStockKg:'10',material_receivedKg:'30',material_otherInKg:'0',material_otherOutKg:'0',material_closingStockKg:'10'});
-   if(procedure==='ROP')await app.fill({material_ropBaseMassKg:'1000',material_totalUsedSecondaryKg:'30',material_eligibleUsedSecondaryKg:'20'});
+   if(procedure==='ROP')await app.fill({material_totalUsedSecondaryKg:'30',material_eligibleUsedSecondaryKg:'20'});
    else await app.fill({material_usedEligibleSecondaryKg:'30'});
    const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
    await app.button(/^Сохранить (?:операцию|запись)$/).click();
@@ -752,7 +752,7 @@ test('PP1991 technical dossiers support both procedures, multiple sites and scop
    await app.area.locator('select[name=sourceOperationId]').selectOption(production.id);
    await app.area.locator('select[name=materialProcedure]').selectOption(procedure);
    await app.fill({material_sourceLineId:procedure+'-1',material_secondaryName:'Вторсырьё',material_secondaryOkpd2:'38.32.33',material_totalRawMassKg:'100',material_openingStockKg:'10',material_receivedKg:'30',material_otherInKg:'0',material_otherOutKg:'0',material_closingStockKg:'10'});
-   if(procedure==='ROP')await app.fill({material_ropBaseMassKg:'1000',material_totalUsedSecondaryKg:'30',material_eligibleUsedSecondaryKg:'20'});
+   if(procedure==='ROP')await app.fill({material_totalUsedSecondaryKg:'30',material_eligibleUsedSecondaryKg:'20'});
    else await app.fill({material_usedEligibleSecondaryKg:'30'});
    const pending=app.page.waitForResponse(r=>r.url().includes('/api/operation?')&&r.request().method()==='PUT');
    await app.button(/^Сохранить (?:операцию|запись)$/).click();

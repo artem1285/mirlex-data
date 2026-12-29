@@ -910,7 +910,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:10000},async
     const rows=entries.map(op=>{
      const source=production.get(op.sourceOperationId);
      return {...op.secondaryDetails,id:op.id,organizationId,year,procedure,
-      productKey:source?.id,productName:source?.name,productOkpd2:source?.code};
+      productKey:source?.id,productName:source?.name,productOkpd2:source?.code,...(procedure==='ROP'?{ropBaseMassKg:source?.quantity}:{})};
     });
     const result=build1991DeclaredBalance({procedure,organizationId,year,organization:reportingProfile,rows});
     const sourceIds=[...new Set(entries.flatMap(op=>[op.id,op.sourceOperationId]).filter(Boolean))];

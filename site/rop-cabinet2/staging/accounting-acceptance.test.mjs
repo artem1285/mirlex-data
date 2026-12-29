@@ -3396,3 +3396,38 @@ test('Manual 29.12 item 3.5 preliminary metrics and exact fee in report preview 
   await page.close();
  }finally{await browser.close();}
 });
+
+test('Manual 29.12 item 3.7 PP1991 base automatically tracks linked production mass',{timeout:60000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,tab,go,state,button}=await open(browser,'ООО Точная ведомость вторсырья',profiles.mixed);
+  const api=(path,method,input,params='')=>page.evaluate(async({path,method,input,params})=>{
+   const r=await fetch('/api/'+path+'?scenario=training&year=2026'+params,{method,...(input===undefined?{}:{headers:{'content-type':'application/json'},body:JSON.stringify(input)})});return {status:r.status,result:await r.json()};
+  },{path,method,input,params});
+  const source={type:'production',date:'2026-03-01',name:blanket,code:'13.92.11.110',reference:'Ведомость',quantity:'19.500000001',packagingStatus:'none',version:(await state()).state.version};
+  const created=await api('operation','PUT',source);assert.equal(created.status,200);
+  const op=(await state()).state.operations[0];
+  await page.reload();await tab('Журнал');await button('Добавить запись').click();
+  await area.locator('.mx-jrn-add-details > summary').click();await area.locator('select[name=type]').selectOption('secondary');
+  await area.locator('select[name=sourceOperationId]').selectOption(op.id);
+  await area.locator('select[name=materialProcedure]').selectOption('ROP');
+  const mass=area.locator('input[name=material_ropBaseMassKg]');
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:844});assert.equal(await mass.inputValue(),'19.500000001');
+   assert.ok(await mass.evaluate(el=>el.readOnly));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   t.diagnostic('Width '+width+': ROP base directly from source, read-only');
+  }
+  const input={type:'secondary',date:'2026-03-02',name:'Вторсырьё',code:'',reference:'Баланс',quantity:'3.123456789',sourceOperationId:op.id,version:(await state()).state.version,secondaryDetails:{procedure:'ROP',sourceLineId:'v1',secondaryName:'Вторсырьё',secondaryOkpd2:'38.32.33',totalRawMassKg:'10.123456789',ropBaseMassKg:'999',totalUsedSecondaryKg:'3.123456789',eligibleUsedSecondaryKg:'2.123456789',openingStockKg:'1',receivedKg:'3.123456789',otherInKg:'0',otherOutKg:'0',closingStockKg:'1'}};
+  const saved=await api('operation','PUT',input);assert.equal(saved.status,200,JSON.stringify(saved.result));
+  const balance=await api('report-preview','GET',undefined,'&form=PP1991_ROP_APP1');
+  assert.equal(balance.status,200,JSON.stringify(balance.result));
+  assert.equal(balance.result.draft.tables[0].rows[0].cells.find(c=>c.key==='ropBaseMassKg').value,'19.500000001');
+  assert.equal((await state()).state.operations[1].secondaryDetails.ropBaseMassKg,undefined);
+  const changed=await api('operation','PUT',{...source,id:op.id,quantity:'19.499999999',version:(await state()).state.version});
+  assert.equal(changed.status,200,JSON.stringify(changed.result));
+  const revised=await api('report-preview','GET',undefined,'&form=PP1991_ROP_APP1');
+  assert.equal(revised.result.draft.tables[0].rows[0].cells.find(c=>c.key==='ropBaseMassKg').value,'19.499999999');
+  assert.equal(revised.result.draft.canFileWithAuthority,false);
+  await page.close();
+ }finally{await browser.close();}
+});
