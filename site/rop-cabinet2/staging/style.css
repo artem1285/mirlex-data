@@ -1399,3 +1399,13 @@ html:has(#mirlex-cabinet2) {scrollbar-gutter:stable}
 #mirlex-cabinet2 .mx-payment-editor .mx-payment-actions{flex-wrap:wrap}
 @media(max-width:600px){#mirlex-cabinet2 .mx-payment-editor .mx-payment-core{grid-template-columns:minmax(0,1fr)}}
 #mirlex-cabinet2 .mx-registry-recorded{color:#53645a;font-weight:400}
+
+/* Существующая иерархия расчёта: приоритет итогов и ограниченная страница номенклатуры. */
+#mirlex-cabinet2 .mx-calc-group-priority {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#mirlex-cabinet2 .mx-calc-group-priority .mx-calc-field:first-child:last-child {grid-column:1/-1}
+#mirlex-cabinet2 .mx-accounting-visual .mx-calc-group-priority .mx-calc-field strong {font-size:clamp(18px,2.4vw,23px);font-weight:550;color:#1f2a32}
+#mirlex-cabinet2 .mx-calc-position-line {display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-calc-nomenclature-list {display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}
+#mirlex-cabinet2 .mx-calc-nomenclature-pages {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#mirlex-cabinet2 .mx-calc-nomenclature-pages > span {flex-basis:100%}
+@media(max-width:390px){#mirlex-cabinet2 .mx-calc-group-priority {grid-template-columns:minmax(0,1fr)}}

@@ -2712,3 +2712,72 @@ test('Manual 29.12 item 1.15 exact group 10 preliminary fee',{timeout:60000},asy
   await page.close();
  }finally{await browser.close();}
 });
+
+// Manual acceptance #20/#25–27: actual 1001 journal nomenclature positions,
+// compact group summary, bounded rendering and the final position accessible.
+test('Manual 29.12 item 1.16 calculation hierarchy at 1001 positions',{timeout:150000},async t=>{
+ const browser=await chromium.launch({executablePath:process.env.MIRLEX_CHROMIUM_BINARY,args:['--no-sandbox']});
+ try{
+  const {page,area,go,state}=await open(browser,'ООО Тысяча позиций',profiles.mixed);
+  const post=payload=>page.evaluate(async payload=>{
+   const r=await fetch('/api/journal-import?scenario=training&year=2026',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+   return {status:r.status,body:await r.json()};
+  },payload);
+  for(const [offset,count] of [[0,500],[500,500],[1000,1]]){
+   const rows=Array.from({length:count},(_,index)=>{
+    const i=offset+index+1;
+    return ['production','2026-03-01','Мониторы учебная модель '+String(i).padStart(4,'0'),'26.20.17.110','20','УПД-'+i];
+   });
+   const payload={name:'Модели-'+offset+'.xlsx',file:draftXlsx([{name:'Журнал',rows:[['Вид операции','Дата','Наименование','Код','Количество','Документ'],...rows]}]).toString('base64')};
+   const preview=await post(payload);
+   assert.equal(preview.status,200,JSON.stringify(preview.body).slice(0,800));
+   assert.equal(preview.body.summary.valid,count,JSON.stringify(preview.body.rows?.filter(r=>r.error).slice(0,3)));
+   assert.ok(preview.body.proof);
+   const saved=await post({...payload,proof:preview.body.proof});
+   assert.equal(saved.status,200,JSON.stringify(saved.body));assert.equal(saved.body.count,count);
+  }
+  const baseline=await state();
+  assert.equal(baseline.state.operations.length,1001);
+  assert.equal(baseline.calculation.issues.length,0,JSON.stringify(baseline.calculation.issues.slice(0,5)));
+  assert.equal(baseline.calculation.positions.length,1);
+  assert.equal(baseline.calculation.positions[0].group,10);
+  assert.equal(baseline.calculation.positions[0].remainingKg.numerator,'7007');
+  assert.equal(baseline.calculation.positions[0].sourceIds.length,1001);
+  await page.reload();await go('calculation');
+  const goods=area.locator('.mx-calc-totals > .mx-calc-category').first();
+  const group=goods.locator('.mx-calc-position').first();
+  for(const width of [320,390,777,1366]){
+   await page.setViewportSize({width,height:width<600?844:900});
+   await goods.locator(':scope > summary').click();await group.locator(':scope > summary').getByText(/7[\s\u00a0\u202f]+007 кг/).waitFor();
+   await group.locator(':scope > summary').click();
+   const nom=group.locator('.mx-calc-nomenclature');
+   assert.equal(await nom.locator('.mx-calc-source').count(),0);
+   await nom.locator(':scope > summary').click();
+   await nom.locator('.mx-calc-source').first().waitFor();
+   assert.equal(await nom.locator('.mx-calc-source').count(),50);
+   await nom.getByRole('button',{name:'Далее',exact:true}).click();
+   assert.equal(await nom.locator('.mx-calc-source').count(),50);
+   const search=nom.getByRole('searchbox');
+   await search.fill('Модель 1001'); // case-insensitive existing registry normalization
+   assert.equal(await nom.locator('.mx-calc-source').count(),1);
+   await nom.getByText('Мониторы учебная модель 1001',{exact:true}).waitFor();
+   await nom.getByText('20 кг',{exact:true}).waitFor();
+   await nom.getByText(/Группа № 10/).waitFor();
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   await search.fill('');await nom.locator(':scope > summary').click();
+   await group.locator(':scope > summary').click();await goods.locator(':scope > summary').click();
+   // Fee view shows the same group's remaining mass and exact preliminary amount.
+   await area.getByRole('button',{name:'Экосбор',exact:true}).click();
+   await goods.locator(':scope > summary').click();
+   await group.locator(':scope > summary').getByText(/7[\s\u00a0\u202f]+007 кг/).waitFor();
+   assert.ok(await group.locator(':scope > summary').getByText(/Начислено экосбора/).isVisible());
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+   await area.getByRole('button',{name:'Утилизация',exact:true}).click();
+   t.diagnostic('Width '+width+': 1001 actual distinct items, 50 rendered/page, exact 7007 kg and searchable model 1001');
+  }
+  const after=await state();
+  assert.deepEqual(after.calculation,baseline.calculation);
+  assert.deepEqual(after.state.operations,baseline.state.operations);
+  await page.close();
+ }finally{await browser.close();}
+});

@@ -4899,14 +4899,18 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
  const groupCard=rows=>{
   const p=rows[0],norms=[...new Set(rows.map(r=>r.normPercent))],sourceIds=ids(rows),proof=evidence(rows);
   const title=styled('div','mx-calc-position-title',null,node('span','Группа № '+p.group),node('span',p.groupName),
-   eco?detail(feeLabel('Начислено экосбора'),shownFee(accrued(rows))):
-    node('small','Норматив утилизации — '+norms.join(' / ')+' %'),
-   ...(!eco?[node('small','Осталось: '+mass(total(rows,'remainingKg')))]:[]));
+   styled('div','mx-calc-group-priority',null,
+    detail('Осталось утилизировать',mass(total(rows,'remainingKg'))),
+    ...(eco?[detail(feeLabel('Начислено экосбора'),shownFee(accrued(rows)))]:[])),
+   node('small','Норматив утилизации — '+norms.join(' / ')+' %'));
   const result=collapsible('mx-card mx-calc-position',title);
   if(rows.length===1)result.append(...positionFields(p));
   else{
    result.append(fields(detail('Масса для расчёта',mass(total(rows,'normBaseKg'))),detail('Необходимо утилизировать',mass(total(rows,'requiredKg'))),detail('Учтено утилизации',mass(total(rows,'creditedKg')))));
-   for(const item of rows)result.append(collapsible('mx-calc-expand',node('span',item.name+' · '+origin[item.origin]+' · '+item.code),...positionFields(item)));
+   for(const item of rows)result.append(collapsible('mx-calc-expand',styled('div','mx-calc-position-line',null,
+    node('span',item.name+' · '+origin[item.origin]+' · '+item.code),
+    detail('Осталось утилизировать',mass(item.remainingKg)),
+    ...(eco?[detail(feeLabel('Начислено экосбора'),shownFee(item.accrued))]:[])),...positionFields(item)));
   }
   if(!eco){
    const related=proof.filter(id=>operations.get(id).type==='recycling'&&sourceIds.includes(operations.get(id).sourceOperationId));
@@ -4916,14 +4920,36 @@ function workingSettlement({record,calculation:c,totals,calculationHistory=[],ca
   const nomenclature=new Map();
   for(const id of sourceIds){
    const op=operations.get(id),key=JSON.stringify([op.name,op.code,op.packagingMark]);
-   const item=nomenclature.get(key)??{op,ids:[],kg:0n};item.ids.push(id);item.kg+=BigInt(op.quantity);nomenclature.set(key,item);
+   const item=nomenclature.get(key)??{op,ids:[],operations:[]};
+   item.ids.push(id);item.operations.push(op);nomenclature.set(key,item);
   }
-  if(nomenclature.size)result.append(collapsible('mx-calc-expand',node('strong','Номенклатура ('+nomenclature.size+')'),
-   ...[...nomenclature.values()].map(({op,ids,kg:quantity})=>source('РОП-Учёт → Журнал',ids,[node('strong',op.name),node('small',op.packagingMark||op.code),detail('Масса по журналу',mass(String(quantity)))]))));
+  if(nomenclature.size){
+   const entries=[...nomenclature.values()],list=styled('div','mx-calc-nomenclature-list');
+   const controls=styled('div','mx-pills mx-calc-nomenclature-pages'),query=node('input');
+   query.type='search';query.placeholder='Поиск по наименованию или коду';query.setAttribute('aria-label','Поиск номенклатуры группы');
+   let page=0;
+   const update=()=>{
+    const term=registrySearchText(query.value);
+    const matches=entries.filter(({op})=>!term||[op.name,op.code,op.packagingMark].some(v=>registrySearchText(v??'').includes(term)));
+    const last=Math.max(0,Math.ceil(matches.length/50)-1);page=Math.min(page,last);
+    list.replaceChildren(...matches.slice(page*50,page*50+50).map(({op,ids,operations:items})=>
+     source('РОП-Учёт → Журнал',ids,[node('strong',op.name),node('small',[op.packagingMark||op.code,'Группа № '+p.group].filter(Boolean).join(' · ')),
+      detail('Масса по журналу',mass(sum(items,item=>item.quantity)))])));
+    const prev=button('Назад',()=>{page--;update();}),next=button('Далее',()=>{page++;update();});
+    prev.disabled=page===0;next.disabled=page===last;
+    controls.replaceChildren(node('span','Найдено: '+matches.length+' · '+(page+1)+' / '+(last+1)),prev,next);
+    if(!matches.length)list.append(node('p','Нет совпадений.'));
+   };
+   query.addEventListener('input',()=>{page=0;update();});
+   const disclosure=collapsible('mx-calc-expand mx-calc-nomenclature',node('strong','Номенклатура ('+nomenclature.size+')'),
+    ...(entries.length>50?[query,controls]:[]),list);
+   disclosure.addEventListener('toggle',()=>{if(disclosure.open&&!list.childNodes.length)update();});
+   result.append(disclosure);
+  }
   if(sourceIds.length)result.append(button('Открыть исходные операции',()=>openJournalSources(sourceIds)));
   if(proof.length)result.append(button('Открыть подтверждения расчёта',()=>openJournalSources(proof)));
   if(eco)result.append(rateHistory(p));
-  else result.append(detail('Осталось утилизировать',mass(total(rows,'remainingKg'))));
+
   return result;
  };
  const kinds=[['Товары',positions.filter(p=>p.groupType==='product')],['Упаковка',positions.filter(p=>p.groupType!=='product')]];
