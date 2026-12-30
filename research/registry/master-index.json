@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_on": "2026-12-20",
+  "updated_on": "2026-12-31",
   "source_of_truth": "GitHub repository artem1285/mirlex-data",
   "archives": [
     {
@@ -1644,6 +1644,17 @@
       "ids": [
         "IND-WOOD-001"
       ]
+    },
+    {
+      "path": "research/registry/radar-2026-12-31-rop004-008-pp1782-2414.json",
+      "cards": 2,
+      "ids": [
+        "ROP-004",
+        "ROP-008"
+      ],
+      "status": "RESEARCH_ONLY_VERIFIED_LEGAL_TEXT_MIRRORS_OFFICIAL_PORTAL_READ_PENDING",
+      "source_radar": "Жёсткий радар MIRLEX",
+      "expert_target": "ROP_EXPERT"
     }
   ],
   "permanent_id_policy": {
