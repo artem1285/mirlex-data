@@ -125,8 +125,27 @@
       "load radar index from current GitHub default branch",
       "resolve referenced rule path and radar ID",
       "do not infer legal violation from fact-finding rule",
-      "log source SHA and refresh status"
-    ]
+      "log source SHA and refresh status",
+      "verify exact indexed path coverage for selected radar IDs; use radar_retrieval_fallback on incomplete response",
+      "demonstrate evidence application in the concrete task; retain original legal and release gates"
+    ],
+    "radar_retrieval_fallback": {
+      "version": "2026-12-31",
+      "mandatory_for": [
+        "ECO_EXPERT",
+        "ROP_EXPERT"
+      ],
+      "trigger": "get_radar_card returns complete:false, missing indexed paths, an error, or no records despite a matching index entry; for large registries prefer exact indexed batches directly.",
+      "steps": [
+        "Load live get_radar_registry_index. For each selected relevant radar ID enumerate only exact distinct registry paths whose ids array contains that ID; never scan all registry files.",
+        "If get_radar_card is used, accept only records with exact matching card.id and source among those expected paths. If incomplete, do not repeat the same failing bulk call; use get_radar_batch(path) individually for every missing expected path. If index is unavailable, do not certify completeness.",
+        "For every batch verify ok=true, source equals requested path, and extract every matching exact nested id; preserve source path, record evidence, status and provenance. Do not equate transport success with presence of the requested ID.",
+        "Compare confirmed distinct source paths to the expected set. Mark COMPLETE_BY_BATCH only if all paths are verified; otherwise PARTIAL with missing paths and errors. Keep the original get_radar_card complete/error status distinct. Do not claim a repaired server from this fallback.",
+        "Apply retrieved evidence only within its actual context, legal force, date, and RESEARCH_ONLY or other existing status. Independently revalidate relevant current legal texts and distinguish confirmed facts from hypotheses. Convert relevant cases into discriminating questions, document checks and preventive/defensive steps, citing the source records and underlying evidence where relevant.",
+        "For an operational check, record expected/verified paths, specific question or decision changed by evidence, and unknowns. Retrieval and case application are separate checks. Never claim training, independent autonomous execution or legal approval from readback alone."
+      ],
+      "no_automatic_activation": true
+    }
   },
   "release_gate": [
     "rule schema valid",
